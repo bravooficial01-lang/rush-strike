@@ -243,7 +243,47 @@ const FIELDS = actionFields<typeof Actions>();
 // junto da versão, discreto e no mesmo estilo; mesmo crédito
 // no rodapé da tela de entrada pra ficar consistente. Só
 // texto: lógica, músicas e gemido intactos.
-const GAME_VERSION = "v199";
+// v200: apertar JOGAR no lobby com o modo RANQUEADA
+// selecionado abre a tela RANQUEADA BR (banner da patente,
+// SUA ARMA com grade das 6 armas e check, COMEÇAR e
+// sala privada) pra escolher a arma antes da busca, igual
+// ao fluxo do Bot da v198 — antes entrava direto na busca
+// e pulava a escolha. A busca só começa no COMEÇAR
+// dentro da tela, com a arma escolhida. Só fluxo de
+// abertura: lógica de rank/pontos/sala, músicas e gemido
+// intactos; nenhum binário novo. Na mesma tela, o botão
+// principal vira só "COMEÇAR" (pedido do dono). E a tela
+// RANQUEADA BR sai dos Ajustes: o botão Ajustes do lobby
+// abre só as Configurações (botões, gráficos, FPS, música
+// e conta), sem arma/sala de nenhum modo; as telas de modo
+// abrem pelo JOGAR do lobby (Bot, Ranqueada, e também Duo
+// e X1 Local, pra escolha de arma/dificuldade/personagem
+// deles não sumir junto). No lobby, o botão DUO sai da
+// fileira de modos e entra CRIAR SALA no lugar: apertou,
+// cria a sala privada direto (mesma função de sempre, com
+// a arena/arma atuais) e mostra a SALA CRIADA com o
+// código. Modos do lobby: BOT, X1 LOCAL, RANQUEADA e
+// CRIAR SALA. A lógica do Duo continua no jogo, só o
+// botão dele sai do lobby.
+// v201: apertar CRIAR SALA no lobby não cria mais direto:
+// abre a tela SALA PRIVADA no design novo (miniatura da
+// arena da 1ª rodada com nome, botão CRIAR SALA, campo
+// CÓDIGO + ENTRAR lado a lado e a frase do mesmo link),
+// pro amigo achar fácil onde colocar o código. O bloco
+// sai da tela RANQUEADA BR (lá fica só patente, SUA ARMA
+// e COMEÇAR) e mora só nessa tela própria do lobby. Só
+// fluxo de abertura: lógica de sala/rank, músicas e
+// gemido intactos; nenhum binário novo.
+// v202: tela X1 LOCAL sai do design antigo e entra no
+// design novo metálico chanfrado igual às outras: VOLTAR
+// + X1 LOCAL no topo, miniatura limpa da arena da 1ª
+// rodada, ARMA DO AZUL e ARMA DO VERMELHO em grade com
+// silhueta e check, PERSONAGEM DO VERMELHO em cards
+// chanfrados e JOGAR X1 LOCAL cobre/âmbar. Textos longos
+// explicativos fora, só uma frase curta. Só visual:
+// lógica do X1 Local, armas, personagens, músicas e
+// gemido intactos; nenhum binário novo.
+const GAME_VERSION = "v202";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -302,13 +342,15 @@ import {
 type Screen = "menu" | "online" | "bot" | "local";
 type MenuView =
   | "home"
+  | "sala"
   | "bot"
   | "duo"
   | "local"
   | "online"
   | "ranking"
   | "profile"
-  | "characters";
+  | "characters"
+  | "settings";
 
 // UMA tela só no menu: Personagens. Soldado Bravo, Soldado
 // Verde e todas as skins (gatinhos, Panda, Raposa Brava,
@@ -3618,9 +3660,9 @@ function BravoGame() {
   const [redWeapon, setRedWeapon] = useState<WeaponId>(() => settings.redWeapon);
   const [menuView, setMenuView] = useState<MenuView>("home");
   // modo escolhido na fileira do lobby: o botão JOGAR grande
-  // inicia ele direto (arma/dificuldade/sala ficam no botão
-  // Ajustes, que abre a tela do modo)
-  const [homeMode, setHomeMode] = useState<"bot" | "local" | "online" | "duo">(
+  // abre a tela do modo (arma/dificuldade/sala, v200); o
+  // botão Ajustes abre só as Configurações
+  const [homeMode, setHomeMode] = useState<"bot" | "local" | "online">(
     "online",
   );
   // desenho do visual equipado (soldado, animal ou Ninja),
@@ -5558,7 +5600,7 @@ function BravoGame() {
       });
       void syncProfile(name, total);
       // entrou no perfil pela trava da Ranqueada BR: vai direto
-      // pra ela — e se o toque foi em JOGAR ONLINE, já começa a
+      // pra ela — e se o toque foi em COMEÇAR, já começa a
       // busca sem precisar tocar de novo
       const intent = rankedIntentRef.current;
       rankedIntentRef.current = null;
@@ -6694,8 +6736,9 @@ function BravoGame() {
     value: WeaponId,
     onPick: (w: WeaponId) => void,
     label: string,
-    // grade da Ranqueada BR e do Contra Bot: silhueta limpa
-    // + check na ativa; nos outros modos continua só o nome
+    // grade da Ranqueada BR, do Contra Bot e do X1 Local:
+    // silhueta limpa + check na ativa; nos outros modos
+    // continua só o nome
     withSilhouette = false,
   ) => (
     <div
@@ -7269,6 +7312,95 @@ function BravoGame() {
     </>
   );
 
+  // bloco SALA PRIVADA (v201): só na tela própria que o
+  // botão CRIAR SALA do lobby abre (saiu da RANQUEADA
+  // BR), pro amigo achar fácil onde colocar o código.
+  // Criar e entrar usam as mesmas funções de sempre.
+  const privateRoomBlock = (
+    <div className="private-room">
+      <div className="private-room-head">
+        <b>SALA PRIVADA</b>
+        <span>Amistoso com um amigo · sem rank</span>
+      </div>
+      <div className="private-room-arena">
+        <img
+          src={
+            {
+              classica: arenaNeonImg,
+              "ferro-velho": arenaFerroVelhoImg,
+              "pos-apocalipse": arenaApocalipseImg,
+              faroeste: arenaFaroesteImg,
+            }[arena]
+          }
+          alt=""
+          aria-hidden="true"
+        />
+        <span>
+          <small>1ª RODADA</small>
+          <b>{ARENA_LABEL[arena]}</b>
+          <small>Muda a cada rodada</small>
+        </span>
+      </div>
+      <button
+        type="button"
+        className="ghost wide private-room-create"
+        disabled={busy}
+        onClick={() => void createRoom()}
+      >
+        {busy ? "CRIANDO…" : "CRIAR SALA"}
+      </button>
+      <div className="private-room-join">
+        <input
+          className="code-input"
+          aria-label="Código da sala"
+          placeholder="CÓDIGO"
+          maxLength={4}
+          autoCapitalize="characters"
+          autoCorrect="off"
+          value={joinCode}
+          onChange={(e) =>
+            setJoinCode(
+              e.target.value
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, ""),
+            )
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void joinRoom(joinCode);
+          }}
+        />
+        <button
+          type="button"
+          className="ghost private-room-enter"
+          disabled={busy}
+          aria-label="Entrar com o código da sala"
+          onClick={() => void joinRoom(joinCode)}
+        >
+          {busy ? "ENTRANDO…" : "ENTRAR"}
+        </button>
+      </div>
+      <p className="card-note private-room-note">
+        Entra pelo <b>mesmo link</b> que teu amigo abriu
+        pra criar a sala.
+      </p>
+      {savedRoom && (
+        <button
+          type="button"
+          className="ghost wide private-room-back"
+          disabled={busy}
+          onClick={() => void joinRoom(savedRoom.code)}
+        >
+          ↩ Voltar pra sala {savedRoom.code}
+        </button>
+      )}
+      {error && (
+        <p role="alert" className="menu-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+
   return (
     <div ref={rootRef} className={expanded ? "game-root expanded" : "game-root"}>
       <canvas ref={canvasRef} className="block" aria-label="Arena do jogo" />
@@ -7374,13 +7506,6 @@ function BravoGame() {
                       icon: "globo" as LobbyIconName,
                       aria: "Ranqueada BR, online valendo rank",
                     },
-                    {
-                      id: "duo" as const,
-                      label: "Duo",
-                      sub: "2 contra 2",
-                      icon: "escudo" as LobbyIconName,
-                      aria: "Modo Duo, dois contra dois com parceiro bot contra dois bots rivais",
-                    },
                   ];
                   const selectedMode =
                     modes.find((m) => m.id === homeMode) ?? modes[2]!;
@@ -7416,28 +7541,39 @@ function BravoGame() {
                   ];
                   // JOGAR no modo BOT abre a tela CONTRA BOT
                   // (arma, dificuldade e arma do bot, pedido
-                  // do dono v198); Duo e X1 Local começam
-                  // direto e a Ranqueada abre a busca. O botão
-                  // Ajustes continua abrindo a tela do modo
+                  // do dono v198) e no modo RANQUEADA abre a
+                  // tela RANQUEADA BR pra escolher a arma
+                  // antes da busca (v200, igual ao Bot): a
+                  // busca só começa no COMEÇAR dentro
+                  // dela, com a arma escolhida. X1 Local
+                  // também abre a tela do modo pelo JOGAR
+                  // (armas/personagem do vermelho), pra nada
+                  // sumir: o botão Ajustes abre só as
+                  // Configurações, sem tela de modo nenhuma.
+                  // CRIAR SALA não é modo selecionável: é
+                  // botão de ação na fileira que abre a
+                  // tela SALA PRIVADA (v201: criar com
+                  // código ou entrar com o código do
+                  // amigo, sem criar direto; lógica do Duo
+                  // intacta, só sem botão no lobby).
+                  // Sem
+                  // perfil aberto, a trava guarda a intenção
+                  // "view": ao entrar na conta, cai na tela
+                  // RANQUEADA BR pra escolher a arma, sem
+                  // começar a busca sozinho
                   const playSelected = () => {
                     unlockAudio();
                     if (homeMode === "bot") setMenuView("bot");
-                    else if (homeMode === "duo") startDuo();
-                    else if (homeMode === "local") startLocal();
-                    else if (requireProfileForRanked("play")) {
+                    else if (homeMode === "local") setMenuView("local");
+                    else if (requireProfileForRanked("view")) {
                       setMenuView("online");
-                      void startMatchmaking();
                     }
                   };
-                  const openModeSetup = () => {
+                  // Ajustes é só Configurações (v200): nada
+                  // de tela de modo, arma ou sala aqui dentro
+                  const openSettings = () => {
                     unlockAudio();
-                    if (homeMode === "online") {
-                      if (requireProfileForRanked("view")) {
-                        setMenuView("online");
-                      }
-                    } else {
-                      setMenuView(homeMode);
-                    }
+                    setMenuView("settings");
                   };
                   return (
                     <>
@@ -7448,9 +7584,8 @@ function BravoGame() {
                           de XP + Nv. (tocar abre o perfil; o
                           selo de verificado continua só do
                           perfil verificado); direita pílula de
-                          pontos e Ajustes com engrenagem (o
-                          mesmo botão que morava ao lado do
-                          JOGAR, abre a tela do modo) */}
+                          pontos e Ajustes com engrenagem (abre
+                          só as Configurações, v200) */}
                       <header className="lobby-topbar">
                         <button
                           type="button"
@@ -7509,16 +7644,8 @@ function BravoGame() {
                         <button
                           type="button"
                           className="lobby-setup-top"
-                          aria-label={
-                            homeMode === "online"
-                              ? "Ajustes da Ranqueada: arma, sala com amigo por código e configurações do jogo"
-                              : homeMode === "local"
-                                ? "Ajustes do X1 Local: armas, personagem do vermelho e configurações do jogo"
-                                : homeMode === "duo"
-                                  ? "Ajustes do Duo: arma, dificuldade dos bots e configurações do jogo"
-                                  : "Ajustes do Contra Bot: arma, dificuldade e configurações do jogo"
-                          }
-                          onClick={openModeSetup}
+                          aria-label="Ajustes: configurações do jogo, botões, gráficos, FPS, música e conta"
+                          onClick={openSettings}
                         >
                           <LobbyIcon name="engrenagem" />
                           <small>Ajustes</small>
@@ -7546,6 +7673,19 @@ function BravoGame() {
                           onClick={() => setForfeitMsg("")}
                         >
                           {forfeitMsg} ✖
+                        </button>
+                      )}
+                      {/* erro que sobrou de uma tela de modo
+                          aparece aqui mesmo, sem travar o lobby */}
+                      {error && (
+                        <button
+                          type="button"
+                          className="forfeit-home-msg"
+                          role="alert"
+                          aria-label={`${error} Toca pra fechar o aviso.`}
+                          onClick={() => setError("")}
+                        >
+                          {error} ✖
                         </button>
                       )}
 
@@ -7692,6 +7832,25 @@ function BravoGame() {
                               <small>{m.sub}</small>
                             </button>
                           ))}
+                          {/* CRIAR SALA no lugar do DUO (v200);
+                              v201: apertou, abre a tela SALA
+                              PRIVADA (criar com código ou
+                              entrar com o código do amigo),
+                              sem criar direto */}
+                          <button
+                            type="button"
+                            className="lobby-mode mode-criar-sala"
+                            aria-label="Sala privada: criar sala com código ou entrar com o código de um amigo"
+                            onClick={() => {
+                              unlockAudio();
+                              setError("");
+                              setMenuView("sala");
+                            }}
+                          >
+                            <LobbyIcon name="chave" />
+                            <b>Criar Sala</b>
+                            <small>Com código</small>
+                          </button>
                         </div>
 
                         {homeMode === "bot" && (
@@ -7734,7 +7893,9 @@ function BravoGame() {
                             aria-label={
                               homeMode === "bot"
                                 ? "Jogar contra o Bot: escolher arma e dificuldade"
-                                : `Jogar ${selectedMode.aria}`
+                                : homeMode === "online"
+                                  ? "Jogar Ranqueada BR: escolher a arma antes de entrar na busca"
+                                  : `Jogar ${selectedMode.aria}`
                             }
                             onClick={playSelected}
                           >
@@ -7804,18 +7965,18 @@ function BravoGame() {
                 </>
               )}
               {menuView === "local" && (
-                <>
-                  <h1 className="game-title small">
-                    X1 <span className="b">LOCAL</span>
-                  </h1>
-                  <p className="sub">
-                    Dois jogadores no mesmo dispositivo, um de cada ponta
-                  </p>
-                </>
+                <h1 className="game-title small">
+                  X1 <span className="a">LOCAL</span>
+                </h1>
               )}
               {menuView === "online" && (
                 <h1 className="game-title small">
                   RANQUEADA <span className="a">BR</span>
+                </h1>
+              )}
+              {menuView === "sala" && (
+                <h1 className="game-title small">
+                  SALA <span className="a">PRIVADA</span>
                 </h1>
               )}
               {menuView === "ranking" && (
@@ -7834,6 +7995,11 @@ function BravoGame() {
               {menuView === "characters" && (
                 <h1 className="game-title small">
                   PERSONAGENS
+                </h1>
+              )}
+              {menuView === "settings" && (
+                <h1 className="game-title small">
+                  AJUSTES
                 </h1>
               )}
               </div>
@@ -7992,6 +8158,20 @@ function BravoGame() {
                   </section>
                 )}
 
+                {/* SALA PRIVADA (v201): tela própria aberta
+                    pelo CRIAR SALA do lobby (só aqui, fora
+                    da RANQUEADA BR) — miniatura da arena da
+                    1ª rodada, CRIAR SALA e CÓDIGO + ENTRAR
+                    pro amigo colocar o código */}
+                {menuView === "sala" && (
+                  <section
+                    className="card c1 ranked-screen sala-screen"
+                    aria-label="Sala privada"
+                  >
+                    {privateRoomBlock}
+                  </section>
+                )}
+
                 {menuView === "online" && (
                   <section
                     className="card c1 ranked-screen"
@@ -8063,7 +8243,7 @@ function BravoGame() {
                         {!hasProfile && (
                           <p className="card-note ranked-profile-note">
                             Pra jogar a Ranqueada BR é só entrar com teu
-                            nome e senha: toca em JOGAR ONLINE.
+                            nome e senha: toca em COMEÇAR.
                           </p>
                         )}
                         <button
@@ -8073,118 +8253,75 @@ function BravoGame() {
                           onClick={() => void startMatchmaking()}
                         >
                           <LobbyIcon name="globo" />
-                          JOGAR ONLINE
+                          COMEÇAR
                         </button>
                       </>
-                    )}
-                    {!searching && (
-                      <div className="private-room">
-                        <div className="private-room-head">
-                          <b>SALA PRIVADA</b>
-                          <span>Amistoso com um amigo · sem rank</span>
-                        </div>
-                        <div className="private-room-arena">
-                          <img
-                            src={
-                              {
-                                classica: arenaNeonImg,
-                                "ferro-velho": arenaFerroVelhoImg,
-                                "pos-apocalipse": arenaApocalipseImg,
-                                faroeste: arenaFaroesteImg,
-                              }[arena]
-                            }
-                            alt=""
-                            aria-hidden="true"
-                          />
-                          <span>
-                            <small>1ª RODADA</small>
-                            <b>{ARENA_LABEL[arena]}</b>
-                            <small>Muda a cada rodada</small>
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          className="ghost wide private-room-create"
-                          disabled={busy}
-                          onClick={() => void createRoom()}
-                        >
-                          {busy ? "CRIANDO…" : "CRIAR SALA"}
-                        </button>
-                        <div className="private-room-join">
-                          <input
-                            className="code-input"
-                            aria-label="Código da sala"
-                            placeholder="CÓDIGO"
-                            maxLength={4}
-                            autoCapitalize="characters"
-                            autoCorrect="off"
-                            value={joinCode}
-                            onChange={(e) =>
-                              setJoinCode(
-                                e.target.value
-                                  .toUpperCase()
-                                  .replace(/[^A-Z0-9]/g, ""),
-                              )
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") void joinRoom(joinCode);
-                            }}
-                          />
-                          <button
-                            type="button"
-                            className="ghost private-room-enter"
-                            disabled={busy}
-                            aria-label="Entrar com o código da sala"
-                            onClick={() => void joinRoom(joinCode)}
-                          >
-                            {busy ? "ENTRANDO…" : "ENTRAR"}
-                          </button>
-                        </div>
-                        <p className="card-note private-room-note">
-                          Entra pelo <b>mesmo link</b> que teu amigo abriu
-                          pra criar a sala.
-                        </p>
-                        {savedRoom && (
-                          <button
-                            type="button"
-                            className="ghost wide private-room-back"
-                            disabled={busy}
-                            onClick={() => void joinRoom(savedRoom.code)}
-                          >
-                            ↩ Voltar pra sala {savedRoom.code}
-                          </button>
-                        )}
-                        {error && (
-                          <p role="alert" className="menu-error">
-                            {error}
-                          </p>
-                        )}
-                      </div>
                     )}
                   </section>
                 )}
 
                 {menuView === "local" && (
-                  <section className="card local" aria-label="X1 Local — dois jogadores no mesmo dispositivo">
-                    <p className="card-note">
-                      1ª rodada: <b>{ARENA_LABEL[arena]}</b> (troca na tela inicial) — depois a arena muda a cada rodada, rodando pelas 4!
+                  <section
+                    className="card local local-screen"
+                    aria-label="X1 Local — dois jogadores no mesmo dispositivo"
+                  >
+                    {/* miniatura limpa da arena da 1ª rodada,
+                        igual à do Contra Bot, sem texto longo */}
+                    <div className="bot-arena local-arena">
+                      <img
+                        src={
+                          {
+                            classica: arenaNeonImg,
+                            "ferro-velho": arenaFerroVelhoImg,
+                            "pos-apocalipse": arenaApocalipseImg,
+                            faroeste: arenaFaroesteImg,
+                          }[arena]
+                        }
+                        alt=""
+                        aria-hidden="true"
+                      />
+                      <span>
+                        <small>1ª RODADA</small>
+                        <b>
+                          {
+                            {
+                              classica: "Arena Neon",
+                              "ferro-velho": "Ferro-Velho",
+                              "pos-apocalipse": "Apocalipse",
+                              faroeste: "Faroeste",
+                            }[arena]
+                          }
+                        </b>
+                        <small>Muda a cada rodada</small>
+                      </span>
+                    </div>
+                    <p className="card-note local-note">
+                      Azul embaixo, vermelho em cima · amistoso, sem rank
                     </p>
-                    <p className="card-note">
-                      Um joga de cada ponta do dispositivo: o <b>azul embaixo</b> e o{" "}
-                      <b>vermelho em cima</b>, cada um com joystick, tiro, escudo,
-                      kit na sua ponta. Amistoso: não perfil ponto
-                      nem patente.
-                    </p>
-                    <span className="field-label">Arma do azul · embaixo</span>
-                    {weaponSeg(weapon, pickWeapon, "Arma do azul")}
-                    <span className="field-label">Arma do vermelho · em cima</span>
-                    {weaponSeg(redWeapon, pickRedWeapon, "Arma do vermelho")}
-                    <span className="field-label">
-                      Personagem do azul: {visualName(equippedVisualId)}{" "}
-                      (muda em Personagens, no menu)
+                    <span className="field-label local-label-blue">
+                      ARMA DO AZUL · EMBAIXO
                     </span>
-                    <span className="field-label">
-                      Personagem do vermelho · em cima
+                    <div className="local-weapons-blue">
+                      {weaponSeg(weapon, pickWeapon, "Arma do azul", true)}
+                    </div>
+                    <span className="field-label local-label-red">
+                      ARMA DO VERMELHO · EM CIMA
+                    </span>
+                    <div className="local-weapons-red">
+                      {weaponSeg(
+                        redWeapon,
+                        pickRedWeapon,
+                        "Arma do vermelho",
+                        true,
+                      )}
+                    </div>
+                    <span className="field-label local-label-blue local-label-flow">
+                      PERSONAGEM DO AZUL:{" "}
+                      <b>{visualName(equippedVisualId)}</b>{" "}
+                      <small>(muda em Personagens)</small>
+                    </span>
+                    <span className="field-label local-label-red">
+                      PERSONAGEM DO VERMELHO · EM CIMA
                     </span>
                     <div
                       className="character-mini-row"
@@ -8225,19 +8362,40 @@ function BravoGame() {
                               if (!redLocked) pickRedCharacter(v.preview);
                             }}
                           >
+                            {redEquipped && (
+                              <span
+                                className="weapon-check character-check"
+                                aria-hidden="true"
+                              >
+                                <LobbyIcon name="check" />
+                              </span>
+                            )}
                             <CharacterPreview
                               id={v.preview}
                               className="character-mini-img"
                             />
                             <small>
-                              {redLocked ? `🔒 ${v.unlockRank}` : v.short}
+                              {redLocked ? (
+                                <>
+                                  <LobbyIcon name="cadeado" />
+                                  {v.unlockRank}
+                                </>
+                              ) : (
+                                v.short
+                              )}
                             </small>
                           </button>
                         );
                       })}
                     </div>
-                    <button type="button" className="big" onClick={startLocal}>
-                      ▶ JOGAR X1 LOCAL
+                    <button
+                      type="button"
+                      className="big ranked-play local-play"
+                      aria-label="Jogar X1 Local"
+                      onClick={startLocal}
+                    >
+                      <LobbyIcon name="play" />
+                      JOGAR X1 LOCAL
                     </button>
                   </section>
                 )}
@@ -8867,15 +9025,11 @@ function BravoGame() {
                   </section>
                 )}
 
-                {/* um lugar só de configuração: as opções que
-                    ficavam na engrenagem do topo agora moram
-                    aqui, dentro do painel de Ajustes de cada
-                    modo, logo abaixo da arma/dificuldade/sala
-                    por código — nada some, só junta tudo */}
-                {(menuView === "bot" ||
-                  menuView === "duo" ||
-                  menuView === "local" ||
-                  (menuView === "online" && !searching)) && (
+                {/* Ajustes é só Configurações (v200): este
+                    painel mora só na tela de Ajustes, não
+                    mais embaixo das telas de modo (arma,
+                    dificuldade e sala abrem pelo JOGAR) */}
+                {menuView === "settings" && (
                   <section
                     className="card settings settings-screen"
                     aria-label="Configurações do jogo"

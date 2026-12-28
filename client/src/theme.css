@@ -6527,8 +6527,15 @@ button.ghost.settings-btn {
    em metal cobre/âmbar. Chakra Petch nos rótulos/botões e
    Black Ops One nos títulos. Só visual: lógica, servidor,
    ranking, armas, contas, histórico, filtros, equipamentos,
-   músicas e gemido intactos. */
+   músicas e gemido intactos. v200: a tela de Ajustes
+   (view-settings, só Configurações) usa o mesmo topo e
+   fundo destas telas; as telas de modo abrem pelo JOGAR.
+   v201: a tela SALA PRIVADA (view-sala, aberta pelo
+   CRIAR SALA do lobby) usa o mesmo topo, fundo e painel
+   da RANQUEADA BR, com o mesmo bloco de sala privada. */
 .menu-overlay.view-online,
+.menu-overlay.view-sala,
+.menu-overlay.view-settings,
 .menu-overlay.view-profile,
 .menu-overlay.view-characters {
   gap: 10px;
@@ -6539,6 +6546,8 @@ button.ghost.settings-btn {
     linear-gradient(180deg, rgba(3, 6, 12, 0.88), rgba(3, 6, 12, 0.62) 30%, rgba(3, 6, 12, 0.78) 72%, rgba(3, 6, 12, 0.94));
 }
 .menu-overlay.view-online .menu-col,
+.menu-overlay.view-sala .menu-col,
+.menu-overlay.view-settings .menu-col,
 .menu-overlay.view-profile .menu-col,
 .menu-overlay.view-characters .menu-col {
   width: min(440px, 100%);
@@ -6547,6 +6556,8 @@ button.ghost.settings-btn {
 /* topo compacto: VOLTAR à esquerda, título no centro,
    linha de aço com chanfro embaixo */
 .menu-screen-head.view-online,
+.menu-screen-head.view-sala,
+.menu-screen-head.view-settings,
 .menu-screen-head.view-profile,
 .menu-screen-head.view-characters {
   position: relative;
@@ -6558,6 +6569,8 @@ button.ghost.settings-btn {
   padding-bottom: 9px;
 }
 .menu-screen-head.view-online::after,
+.menu-screen-head.view-sala::after,
+.menu-screen-head.view-settings::after,
 .menu-screen-head.view-profile::after,
 .menu-screen-head.view-characters::after {
   content: "";
@@ -6576,11 +6589,15 @@ button.ghost.settings-btn {
   clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 100%, 26px 100%);
 }
 .menu-screen-head.view-online .menu-topbar,
+.menu-screen-head.view-sala .menu-topbar,
+.menu-screen-head.view-settings .menu-topbar,
 .menu-screen-head.view-profile .menu-topbar,
 .menu-screen-head.view-characters .menu-topbar {
   width: auto;
 }
 .menu-screen-head.view-online .back-btn,
+.menu-screen-head.view-sala .back-btn,
+.menu-screen-head.view-settings .back-btn,
 .menu-screen-head.view-profile .back-btn,
 .menu-screen-head.view-characters .back-btn {
   min-height: 40px;
@@ -6609,6 +6626,8 @@ button.ghost.settings-btn {
   white-space: nowrap;
 }
 .menu-screen-head.view-online .game-title.small,
+.menu-screen-head.view-sala .game-title.small,
+.menu-screen-head.view-settings .game-title.small,
 .menu-screen-head.view-profile .game-title.small,
 .menu-screen-head.view-characters .game-title.small {
   grid-column: 2;
@@ -6624,6 +6643,8 @@ button.ghost.settings-btn {
   text-align: center;
 }
 .menu-screen-head.view-online .game-title.small .a,
+.menu-screen-head.view-sala .game-title.small .a,
+.menu-screen-head.view-settings .game-title.small .a,
 .menu-screen-head.view-profile .game-title.small .a {
   color: #7dd3fc;
 }
@@ -8043,18 +8064,24 @@ button.ghost.profile-refresh .lobby-icon {
    código da sala, brasão nem cards */
 @media (max-width: 380px) {
   .menu-screen-head.view-online,
+  .menu-screen-head.view-sala,
+  .menu-screen-head.view-settings,
   .menu-screen-head.view-profile,
   .menu-screen-head.view-characters {
     grid-template-columns: 80px 1fr 8px;
     min-height: 48px;
   }
   .menu-screen-head.view-online .back-btn,
+  .menu-screen-head.view-sala .back-btn,
+  .menu-screen-head.view-settings .back-btn,
   .menu-screen-head.view-profile .back-btn,
   .menu-screen-head.view-characters .back-btn {
     padding: 7px 9px;
     font-size: 12px;
   }
   .menu-screen-head.view-online .game-title.small,
+  .menu-screen-head.view-sala .game-title.small,
+  .menu-screen-head.view-settings .game-title.small,
   .menu-screen-head.view-profile .game-title.small,
   .menu-screen-head.view-characters .game-title.small {
     font-size: 23px;
@@ -8132,6 +8159,8 @@ button.ghost.profile-refresh .lobby-icon {
 }
 @media (max-height: 700px) {
   .menu-overlay.view-online,
+  .menu-overlay.view-sala,
+  .menu-overlay.view-settings,
   .menu-overlay.view-profile,
   .menu-overlay.view-characters {
     gap: 8px;
@@ -9275,4 +9304,362 @@ button.big.bot-play .lobby-icon {
   button.big.bot-play {
     transition: none;
   }
+}
+
+/* ---------- v202: X1 LOCAL no design novo ----------
+   A tela sai do visual antigo (card rosa arredondado,
+   armas só com nome, textos longos) e entra na mesma
+   identidade do lobby v193, da Ranqueada BR v196 e do
+   Contra Bot v198: obsidiana/grafite escovado, chanfros
+   de 45° com clip-path, bordas finas de aço, ativo do
+   azul em azul-gelo, ativo do vermelho em vermelho
+   metálico e JOGAR X1 LOCAL cobre/âmbar (reusa
+   .ranked-play, .weapons-ranked e .bot-arena). Só
+   visual: lógica do X1 Local, armas, personagens,
+   músicas e gemido intactos. */
+.menu-overlay.view-local {
+  gap: 10px;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 10px);
+  padding-left: 12px;
+  padding-right: 12px;
+  background:
+    linear-gradient(180deg, rgba(3, 6, 12, 0.88), rgba(3, 6, 12, 0.62) 30%, rgba(3, 6, 12, 0.78) 72%, rgba(3, 6, 12, 0.94));
+}
+.menu-overlay.view-local .menu-col {
+  width: min(440px, 100%);
+  gap: 12px;
+}
+/* topo compacto igual ao da Ranqueada: VOLTAR à esquerda,
+   título no centro, linha de aço chanfrada embaixo */
+.menu-screen-head.view-local {
+  position: relative;
+  width: min(440px, 100%);
+  display: grid;
+  grid-template-columns: 88px 1fr 12px;
+  align-items: center;
+  min-height: 52px;
+  padding-bottom: 9px;
+}
+.menu-screen-head.view-local::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(203, 213, 225, 0.12),
+    rgba(203, 213, 225, 0.55) 22%,
+    rgba(125, 211, 252, 0.75) 72%,
+    rgba(203, 213, 225, 0.16)
+  );
+  clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 100%, 26px 100%);
+}
+.menu-screen-head.view-local .menu-topbar {
+  width: auto;
+}
+.menu-screen-head.view-local .back-btn {
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid rgba(203, 213, 225, 0.38);
+  border-radius: 3px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  background: linear-gradient(180deg, #2a3442, #111822);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: #e8eef6;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+}
+.menu-screen-head.view-local .game-title.small {
+  grid-column: 2;
+  font-size: clamp(24px, 7.2vw, 34px);
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+  transform: none;
+  color: #eef4fb;
+  text-shadow:
+    0 2px 0 rgba(2, 10, 20, 0.9),
+    0 6px 16px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+  text-align: center;
+}
+.menu-screen-head.view-local .game-title.small .a {
+  color: #7dd3fc;
+}
+/* painel grafite escovado chanfrado, igual ao da Ranqueada */
+.menu-overlay .card.local-screen {
+  gap: 9px;
+  padding: 14px;
+  border: 1px solid rgba(203, 213, 225, 0.34);
+  border-radius: 4px;
+  clip-path: polygon(
+    14px 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    14px 100%,
+    0 calc(100% - 14px),
+    0 14px
+  );
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.008) 0 2px,
+      rgba(255, 255, 255, 0) 2px 5px
+    ),
+    linear-gradient(
+      180deg,
+      rgba(38, 47, 59, 0.97),
+      rgba(20, 27, 37, 0.97) 42%,
+      rgba(10, 14, 21, 0.98)
+    );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -14px 24px rgba(0, 0, 0, 0.35);
+  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.55));
+}
+.local-screen .field-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  color: #dbe4ee;
+}
+/* pontinho da cor de cada jogador antes do rótulo */
+.local-screen .field-label::before {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px);
+}
+.local-screen .local-label-blue::before {
+  background: linear-gradient(180deg, #bae6fd, #38bdf8);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+}
+.local-screen .local-label-red::before {
+  background: linear-gradient(180deg, #fecdd3, #f43f5e);
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.7);
+}
+.local-screen .field-label b {
+  display: inline;
+  margin: 0;
+  font-size: inherit;
+  color: #7dd3fc;
+}
+.local-screen .field-label small {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #8b98a9;
+}
+/* miniatura da arena (reusa .bot-arena) e a frase curta */
+.local-screen .local-arena b {
+  margin: 0;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+.local-screen .local-note {
+  margin: 0;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #aeb9c8;
+}
+/* duas grades de armas + personagens na mesma tela: mais
+   compactas que as da Ranqueada pra rolar o mínimo */
+.local-screen .seg.weapons-ranked {
+  gap: 7px;
+}
+.local-screen .seg.weapons-ranked button {
+  min-height: 56px;
+  gap: 2px;
+  padding: 6px 8px 5px;
+}
+.local-screen .weapon-silhouette {
+  height: 23px;
+}
+/* arma ativa do vermelho em vermelho metálico (a do azul
+   fica no azul-gelo padrão da grade) */
+.local-weapons-red .seg.weapons-ranked button.on {
+  border-color: rgba(251, 113, 133, 0.95);
+  background: linear-gradient(
+    180deg,
+    rgba(96, 38, 48, 0.72),
+    rgba(38, 13, 20, 0.96) 62%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 228, 230, 0.5),
+    inset 0 0 0 1px rgba(251, 113, 133, 0.35),
+    inset 0 -12px 18px rgba(233, 14, 64, 0.2);
+  filter: drop-shadow(0 0 10px rgba(244, 63, 94, 0.45));
+}
+.local-weapons-red .weapon-check {
+  background: linear-gradient(180deg, #fecdd3, #fb7185);
+  color: #4c0519;
+}
+/* personagem do vermelho em cards chanfrados metálicos */
+.local-screen .character-mini-row {
+  gap: 7px;
+}
+.local-screen .character-mini {
+  position: relative;
+  gap: 2px;
+  padding: 7px 2px 6px;
+  border: 1px solid rgba(203, 213, 225, 0.28);
+  border-radius: 4px;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+  background: linear-gradient(180deg, #232d3a, #10161f);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #dbe4ee;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+}
+.local-screen .character-mini:active {
+  transform: none;
+}
+.local-screen .character-mini.on {
+  border-color: rgba(251, 113, 133, 0.95);
+  background: linear-gradient(
+    180deg,
+    rgba(96, 38, 48, 0.72),
+    rgba(38, 13, 20, 0.96) 62%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 228, 230, 0.5),
+    inset 0 0 0 1px rgba(251, 113, 133, 0.35),
+    inset 0 -12px 18px rgba(233, 14, 64, 0.2);
+  filter: drop-shadow(0 0 10px rgba(244, 63, 94, 0.45));
+  color: #ffffff;
+}
+.local-screen .character-mini-img {
+  width: 40px;
+  height: 47px;
+}
+.local-screen .character-mini small {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.local-screen .character-mini small .lobby-icon {
+  width: 11px;
+  height: 11px;
+}
+.local-screen .character-check {
+  top: 5px;
+  right: 5px;
+  background: linear-gradient(180deg, #fecdd3, #fb7185);
+  color: #4c0519;
+}
+button.big.local-play {
+  margin-top: 2px;
+}
+button.big.local-play .lobby-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+/* foco visível no teclado/controle, sem sair do chanfro */
+.local-screen button:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px rgba(125, 211, 252, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+/* celulares menores/baixos: aperta sem cortar nada */
+@media (max-width: 380px) {
+  .menu-screen-head.view-local {
+    grid-template-columns: 80px 1fr 8px;
+    min-height: 48px;
+  }
+  .menu-screen-head.view-local .back-btn {
+    padding: 7px 9px;
+    font-size: 12px;
+  }
+  .menu-screen-head.view-local .game-title.small {
+    font-size: 23px;
+  }
+  .menu-overlay .card.local-screen {
+    padding: 12px;
+  }
+  .local-screen .seg.weapons-ranked button {
+    min-height: 52px;
+  }
+  .local-screen .weapon-silhouette {
+    height: 21px;
+  }
+  .local-screen .character-mini-img {
+    width: 36px;
+    height: 42px;
+  }
+}
+@media (max-height: 700px) {
+  .menu-overlay.view-local {
+    gap: 8px;
+  }
+  .local-screen .seg.weapons-ranked button {
+    min-height: 50px;
+  }
+  .local-screen .weapon-silhouette {
+    height: 20px;
+  }
+  .local-screen .character-mini-img {
+    width: 34px;
+    height: 40px;
+  }
+  button.big.local-play {
+    min-height: 52px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.big.local-play {
+    transition: none;
+  }
+}
+/* rótulo com valor (personagem do azul) flui como texto,
+   sem virar colunas do flex dos outros rótulos */
+.local-screen .field-label.local-label-flow {
+  display: block;
+  line-height: 1.35;
+}
+.local-screen .field-label.local-label-flow::before {
+  display: inline-block;
+  margin-right: 7px;
+  vertical-align: 1px;
 }
