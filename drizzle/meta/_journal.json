@@ -239,6 +239,13 @@
       "when": 1798435303750,
       "tag": "0034_restaura_conta_do_dono_danielserra",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1798436051348,
+      "tag": "0035_desfaz_xp_vazado_da_restauracao_do_dono",
+      "breakpoints": true
     }
   ]
 }

@@ -375,6 +375,7 @@ async function buildLeaderboard(
   token: string,
   now: number,
   nameReserved = false,
+  expectedName?: string,
 ): Promise<Leaderboard> {
   const db = ctx.db<typeof schema>();
   const rows = await db.select().from(schema.players);
@@ -488,15 +489,24 @@ async function buildLeaderboard(
   const entries = [...byName.values()].sort(
     (a, b) => b.points - a.points || a.reachedAt - b.reachedAt,
   );
+  // quem pediu é a conta aberta (expectedName): o registro do
+  // aparelho com nome de OUTRA conta (troca de conta no mesmo
+  // celular) não é "eu" e o XP/histórico dele não vaza pra cá
+  if (expectedName) {
+    for (const e of entries) {
+      e.me = nameKey(e.name) === nameKey(expectedName);
+    }
+  }
   const myIndex = entries.findIndex((e) => e.me);
   // selo de verificado sai do perfil marcada no servidor, nunca do
   // nome digitado: só o nome exato do perfil verificado ganha selo
   const verifiedNames = new Set(
     profileRows.filter((a) => a.verified === 1).map((a) => nameKey(a.name)),
   );
-  // XP de quem pediu: o maior entre o registro deste aparelho,
-  // os registros do nome dele e o perfil dele (jogou em outro
-  // celular, o XP do perfil manda)
+  // XP de quem pediu: o maior entre os registros DO NOME dele
+  // e o perfil dele (jogou em outro celular, o XP do perfil
+  // manda). Registro deste aparelho com nome de outra conta
+  // nunca entra: trocar de conta não herda nível de ninguém.
   const myEntry = myIndex >= 0 ? entries[myIndex] : undefined;
   const myXp = myEntry
     ? Math.max(
@@ -504,7 +514,6 @@ async function buildLeaderboard(
         ...rows
           .filter(
             (r) =>
-              r.token === token ||
               nameKey(canonicalName(r.name).name) === nameKey(myEntry.name),
           )
           .map((r) => r.xp),
@@ -520,7 +529,6 @@ async function buildLeaderboard(
   const myRows = myEntry
     ? rows.filter(
         (r) =>
-          r.token === token ||
           nameKey(canonicalName(r.name).name) === nameKey(myEntry.name),
       )
     : [];
@@ -663,6 +671,21 @@ function isTruncatedVariant(name: string, officialName: string): boolean {
   const a = nameKey(name);
   const b = nameKey(officialName);
   return a.length >= 6 && b.length - a.length >= 1 && b.length - a.length <= 3 && b.startsWith(a);
+}
+
+// O registro do ranking deste aparelho (players.token) só é do
+// jogador se o nome dele bate com o nome da conta aberta (exato
+// ou cortado, que é o mesmo jogador). Trocar de conta no mesmo
+// celular NÃO herda nada da conta anterior: pontos, XP/nível,
+// vitórias e derrotas são de cada conta. Foi esse vazamento que
+// fez outra conta aparecer Nv. 7 com os 900 XP restaurados só
+// na conta do dono (danielserra).
+function isSamePlayerName(a: string, b: string): boolean {
+  return (
+    nameKey(a) === nameKey(b) ||
+    isTruncatedVariant(a, b) ||
+    isTruncatedVariant(b, a)
+  );
 }
 
 // Nome livre parecido com o tentado (nome + número), pra quem
@@ -1683,6 +1706,13 @@ const profileSchema = z.object({
   rank: z.string(),
   // selo de verificado de influenciador do perfil (só o do dono)
   verified: z.boolean(),
+  // XP/nível, histórico e país DESTA conta: o menu já abre com
+  // os números dela, nunca com os da conta anterior neste
+  // celular (trocar de conta não herda nível de ninguém)
+  xp: z.number().optional(),
+  wins: z.number().optional(),
+  losses: z.number().optional(),
+  country: z.string().optional(),
   // foto de perfil pública do perfil (null = sem foto, vale o
   // visual equipado no avatar)
   avatarUrl: z.string().nullable().optional(),
@@ -2405,7 +2435,8 @@ async function serverKnownXp(
   const playerRows = await db.select().from(schema.players);
   const mine = playerRows.filter(
     (p) =>
-      p.token === token ||
+      (p.token === token &&
+        (profile === null || isSamePlayerName(p.name, profile.name))) ||
       (profile !== null && nameKey(p.name) === nameKey(profile.name)),
   );
   const profileXp = profile
@@ -2429,7 +2460,8 @@ async function serverKnownRecord(
   const playerRows = await db.select().from(schema.players);
   const mine = playerRows.filter(
     (p) =>
-      p.token === token ||
+      (p.token === token &&
+        (profile === null || isSamePlayerName(p.name, profile.name))) ||
       (profile !== null && nameKey(p.name) === nameKey(profile.name)),
   );
   const sameName = profile ? await sameNameProfiles(ctx, profile.name) : [];
@@ -2484,7 +2516,8 @@ async function writeServerPoints(
   // ninguém desconta ponto de vítima usando o nome dela.
   const mine = playerRows.filter(
     (p) =>
-      p.token === who.token ||
+      (p.token === who.token &&
+        isSamePlayerName(p.name, who.profile?.name ?? who.name ?? p.name)) ||
       (who.profile !== null && nameKey(p.name) === nameKey(who.profile.name)),
   );
   for (const p of mine) {
@@ -2872,10 +2905,10 @@ async function recentForfeitBlocksRaise(
 ): Promise<boolean> {
   const db = ctx.db<typeof schema>();
   const rows = await db.select().from(schema.rankedMatches);
-  const mine = rows.filter(
-    (r) =>
-      r.token === token ||
-      (profile !== null && r.profileId === profile.profileId),
+  const mine = rows.filter((r) =>
+    profile !== null
+      ? r.profileId === profile.profileId
+      : r.token === token,
   );
   const lastForfeitAt = Math.max(
     0,
@@ -3893,9 +3926,9 @@ export const Actions = {
       for (const other of others) {
         if (other.id === row.id) continue;
         const samePlayer =
-          other.token === args.token ||
-          (row.profileId !== null &&
-            other.profileId === row.profileId);
+          row.profileId !== null
+            ? other.profileId === row.profileId
+            : other.token === args.token;
         if (!samePlayer) continue;
         const sameSeat =
           other.kind === "online" &&
@@ -4141,7 +4174,7 @@ export const Actions = {
       // anti-spam: sync de perfil legítimo é 1x/min no menu + fim
       // de partida; flood só recebe a tabela, sem gravar nada
       if (!(await hitRateLimit(ctx, "sync_profile", args.token, 40, 60_000, now))) {
-        return buildLeaderboard(ctx, args.token, now);
+        return buildLeaderboard(ctx, args.token, now, false, args.name);
       }
       // nome limpo: sem caracteres de controle nem espaços duplicados
       let name = cleanName(args.name);
@@ -4204,7 +4237,7 @@ export const Actions = {
           (truncatedOfSomeone || nameTaken || extendsSomeone) &&
           !mineHasSubmitted
         ) {
-          return buildLeaderboard(ctx, args.token, now, true);
+          return buildLeaderboard(ctx, args.token, now, true, name);
         }
       }
       // Registros repetidos do mesmo jogador: mesmo nome do perfil
@@ -4229,8 +4262,16 @@ export const Actions = {
       // servidor já provou) também é teto confiável. Salto
       // impossível é cortado, e ganho novo atrás de ganho em
       // segundos não sobe ainda (o próximo sync aceita).
+      // registro deste aparelho com nome de OUTRA conta é da
+      // conta anterior neste celular: não entra em pontos, XP
+      // nem histórico desta conta (só a linha é reaproveitada
+      // com os números dela, sem herdar nada)
+      const mineSamePlayer =
+        mine !== null && isSamePlayerName(mine.name, name);
       const prevPoints = Math.max(
-        mine ? normalizePoints(mine.points) : START_POINTS,
+        mineSamePlayer && mine
+          ? normalizePoints(mine.points)
+          : START_POINTS,
         ...duplicates.map((r) => normalizePoints(r.points)),
       );
       const trustedCeiling = provenProfile
@@ -4253,31 +4294,37 @@ export const Actions = {
       ) {
         points = prevPoints;
       }
-      // XP do nível do perfil: fundir registros repetidos nunca
-      // perde XP — vale o maior entre este aparelho, os
-      // repetidos e o perfil provada, e o perfil fica igualada
+      // XP do nível do perfil: fundir registros repetidos DO
+      // MESMO nome nunca perde XP — vale o maior entre este
+      // aparelho (só se o registro dele já é deste jogador),
+      // os repetidos e o perfil provado, e o perfil fica
+      // igualado. Conta trocada neste celular começa do XP
+      // dela: nível de outra conta nunca vaza pra cá.
       const xp = Math.max(
         0,
-        mine?.xp ?? 0,
+        mineSamePlayer ? (mine?.xp ?? 0) : 0,
         ...duplicates.map((r) => r.xp),
         provenProfile?.xp ?? 0,
       );
       // histórico do online e país fundem igual ao XP: maior
-      // total conhecido, país do perfil provada manda
+      // total conhecido deste jogador, país do perfil manda
       const wins = Math.max(
         0,
-        mine?.wins ?? 0,
+        mineSamePlayer ? (mine?.wins ?? 0) : 0,
         ...duplicates.map((r) => r.wins),
         provenProfile?.wins ?? 0,
       );
       const losses = Math.max(
         0,
-        mine?.losses ?? 0,
+        mineSamePlayer ? (mine?.losses ?? 0) : 0,
         ...duplicates.map((r) => r.losses),
         provenProfile?.losses ?? 0,
       );
       const country =
-        provenProfile?.country ?? args.country ?? mine?.country ?? "BR";
+        provenProfile?.country ??
+        args.country ??
+        (mineSamePlayer ? mine?.country : undefined) ??
+        "BR";
       for (const dup of duplicates) {
         await db.delete(schema.players).where(eq(schema.players.token, dup.token));
       }
@@ -4316,7 +4363,7 @@ export const Actions = {
         }
       }
       ctx.invalidateQueries();
-      return buildLeaderboard(ctx, args.token, now);
+      return buildLeaderboard(ctx, args.token, now, false, name);
     },
   }),
 
@@ -4456,6 +4503,10 @@ export const Actions = {
             points,
             rank: rankName(points),
             verified: profile.verified === 1,
+            xp: profile.xp,
+            wins: profile.wins,
+            losses: profile.losses,
+            country: profile.country,
             avatarUrl: await avatarUrlOf(ctx, profile.avatarBlobKey),
             created: false,
             claimed: true,
@@ -4687,6 +4738,10 @@ export const Actions = {
           points: startPoints,
           rank: rankName(startPoints),
           verified: ownerCreating,
+          xp: profile.xp,
+          wins: profile.wins,
+          losses: profile.losses,
+          country: profile.country,
           avatarUrl: null,
           created: true,
           hasPassword: true,
@@ -4725,6 +4780,10 @@ export const Actions = {
           points,
           rank: rankName(points),
           verified: bySave.verified === 1,
+          xp: Math.max(bySave.xp, ...sameName.map((a) => a.xp)),
+          wins: Math.max(bySave.wins, ...sameName.map((a) => a.wins)),
+          losses: Math.max(bySave.losses, ...sameName.map((a) => a.losses)),
+          country: bySave.country,
           avatarUrl: await avatarUrlOf(ctx, bySave.avatarBlobKey),
           created: false,
           hasPassword: sameName.some((a) => a.passwordHash),
@@ -4858,7 +4917,8 @@ export const Actions = {
         const playerRows = await db.select().from(schema.players);
         for (const row of playerRows) {
           if (
-            row.token === args.token ||
+            (row.token === args.token &&
+              isSamePlayerName(row.name, profile.name)) ||
             nameKey(row.name) === nameKey(profile.name)
           ) {
             await db

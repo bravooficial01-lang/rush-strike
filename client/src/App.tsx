@@ -110,7 +110,17 @@ const FIELDS = actionFields<typeof Actions>();
 // Nv. 7 com prova de posse (senha certa ou chave salva), dentro
 // ou fora do app; nome parecido não ganha selo. Músicas e gemido
 // intactos.
-const GAME_VERSION = "v185";
+// v186: a restauração da conta do dono vazou pra outra conta no
+// mesmo celular (GABRIELFERREIRA Bronze I, 1.000 pontos, mas
+// Nv. 7): o sync fundia XP/histórico do registro do aparelho,
+// que ainda era da conta anterior. Agora trocar de conta não
+// herda nada — pontos, XP/nível, vitórias e derrotas são de
+// cada conta, a entrada já devolve os números da conta aberta
+// e a migração 0035 desfaz o XP vazado de quem recebeu os 900
+// sem ter jogado pra isso (conta nova volta pro Nv. 1), sem
+// mexer em pontos/patente de ninguém além do vazamento. Só a
+// conta exata danielserra restaura. Músicas e gemido intactos.
+const GAME_VERSION = "v186";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -3673,8 +3683,17 @@ function BravoGame() {
         country: countryRef.current,
       });
       setLeaderboard(res);
-      applyProfileXp(res.myXp);
-      applyOnlineRecord(res.myWins, res.myLosses, res.myCountry);
+      // XP/histórico só valem se o "eu" da tabela é esta conta:
+      // registro do aparelho com nome da conta anterior neste
+      // celular nunca empresta nível pra conta aberta
+      const meEntry = res.players.find((pl) => pl.me);
+      if (
+        !meEntry ||
+        meEntry.name.trim().toLowerCase() === name.trim().toLowerCase()
+      ) {
+        applyProfileXp(res.myXp);
+        applyOnlineRecord(res.myWins, res.myLosses, res.myCountry);
+      }
       if (res.nameReserved) {
         // nome já é de um perfil (ou tá cortado): o servidor não
         // criou jogador novo com ele; o dono entra com o nome
@@ -3689,7 +3708,7 @@ function BravoGame() {
       // nome completo do perfil e este aparelho estava com outro
       // (ex.: editado no campo antigo do ranking), adota o do perfil
       // pra mostrar o mesmo nome completo em todo lugar
-      const me = res.players.find((p) => p.me);
+      const me = meEntry;
       if (me && me.name.length >= 2 && me.name !== playerNameRef.current) {
         setPlayerName(me.name);
         setNameDraft(me.name);
@@ -5006,8 +5025,15 @@ function BravoGame() {
       } else {
         const board = await api.getLeaderboard({ token: tokenRef.current });
         setLeaderboard(board);
-        applyProfileXp(board.myXp);
-        applyOnlineRecord(board.myWins, board.myLosses, board.myCountry);
+        const meEntry = board.players.find((pl) => pl.me);
+        if (
+          meEntry &&
+          meEntry.name.trim().toLowerCase() ===
+            playerNameRef.current.trim().toLowerCase()
+        ) {
+          applyProfileXp(board.myXp);
+          applyOnlineRecord(board.myWins, board.myLosses, board.myCountry);
+        }
       }
     } catch {
       setRankError("Sem conexão com o servidor. Confere a internet e toca em Atualizar!");
@@ -5086,6 +5112,12 @@ function BravoGame() {
       rawTotal: number,
       profileKey: string,
       verified: boolean,
+      stats?: {
+        xp?: number;
+        wins?: number;
+        losses?: number;
+        country?: string;
+      },
     ) => {
       const total = normalizePoints(rawTotal);
       profileReadyRef.current = true;
@@ -5102,6 +5134,12 @@ function BravoGame() {
       setRemoveProfileToken("");
       setProfileRefreshFailed(false);
       applyMyVerified(verified);
+      // nível/histórico são DESTA conta: adota os números que o
+      // servidor devolveu pra ela (sem número, zera — o sync em
+      // seguida confirma). Nunca sobra XP da conta anterior
+      // neste celular mostrando Nv. alto em conta nova.
+      applyProfileXp(stats?.xp ?? 0);
+      applyOnlineRecord(stats?.wins ?? 0, stats?.losses ?? 0, stats?.country);
       setPlayerName(name);
       setNameDraft(name);
       pointsRef.current = total;
@@ -5135,7 +5173,13 @@ function BravoGame() {
         }
       }
     },
-    [syncProfile, applyMyVerified, applyProfileSettings],
+    [
+      syncProfile,
+      applyMyVerified,
+      applyProfileSettings,
+      applyProfileXp,
+      applyOnlineRecord,
+    ],
   );
 
   // perfil salvo neste aparelho: busca nome, pontos e se já
@@ -5172,6 +5216,12 @@ function BravoGame() {
             totalToAdopt(res.points),
             res.profileKey,
             res.verified,
+            {
+              xp: res.xp,
+              wins: res.wins,
+              losses: res.losses,
+              country: res.country,
+            },
           );
         } else if (res?.ok && res.profileKey) {
           // perfil antigo ainda sem senha: não entra direto —
@@ -5376,6 +5426,12 @@ function BravoGame() {
           : res.points,
         res.profileKey,
         res.verified,
+        {
+          xp: res.xp,
+          wins: res.wins,
+          losses: res.losses,
+          country: res.country,
+        },
       );
       if (musicOn) startMenuMusicFromTap();
       // aviso curto e dispensável sobre o menu (não empurra o
