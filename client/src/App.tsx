@@ -309,7 +309,12 @@ const FIELDS = actionFields<typeof Actions>();
 // dentro da tela SALA PRIVADA continua com esse nome,
 // porque ali é criar mesmo. Só texto: lógica de sala,
 // músicas e gemido intactos; nenhum binário novo.
-const GAME_VERSION = "v205";
+// v206: o dono declarou o jogo pronto — o rodapé do lobby
+// e da entrada passa a mostrar "versão 1.0" pro jogador no
+// lugar do número interno (v205). O controle interno de
+// versão continua neste histórico de comentários. Só
+// texto: lógica, músicas e gemido intactos.
+const GAME_VERSION = "versão 1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
