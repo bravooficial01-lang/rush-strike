@@ -215,7 +215,22 @@ const FIELDS = actionFields<typeof Actions>();
 // raridade. Só layout/CSS/ícones em vetor: lógica, servidor,
 // ranking, armas, contas, histórico, filtros, equipamentos,
 // músicas e gemido intactos; nenhum arquivo binário novo.
-const GAME_VERSION = "v196";
+// v197: as duas telas que ainda estavam no visual antigo —
+// SALA CRIADA! (código, copiar, tela cheia, cancelar) e
+// Editar botões (Pronto, sliders de tamanho/transparência,
+// Todos −/+, voltar ao padrão e prévia dos botões) —
+// redesenhadas na mesma identidade do lobby v193, da
+// entrada v195 e das 4 telas v196: obsidiana/grafite
+// escovado, chanfros de 45°, bordas finas de aço, destaque
+// azul-gelo, ação principal cobre/âmbar e ícones em vetor
+// no lugar dos emojis. Da sala criada saíram os textos que
+// o dono achou sem nada a ver (instrução do mesmo link,
+// dica de copiar e linha da 1ª rodada/arena): fica limpa,
+// só título, código, copiar, esperando, tela cheia e
+// cancelar, sem texto explicativo longo. Só visual/layout: lógica de sala,
+// código, copiar, cancelar, editor de botões, HUD salvo,
+// músicas e gemido intactos; nenhum arquivo binário novo.
+const GAME_VERSION = "v197";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -2197,14 +2212,15 @@ function lockPortrait() {
 // volta a transparência ao padrão e os botões voltam pro lugar de
 // sempre. No mesmo celular, o vermelho usa o mesmo layout
 // espelhado pra ponta dele.
-const CONTROL_ICON: Record<ControlId, string> = {
-  joy: "🕹️",
-  // o atirar fica sem nada no meio, igual ao botão na partida:
-  // só o anel limpo com o rótulo ATIRAR
-  fire: "",
-  shield: "🛡️",
-  kit: "🩹",
-  grenade: "💣",
+// ícones em vetor da prévia (mesmo desenho dos menus novos,
+// sem emoji); o atirar fica sem nada no meio, igual ao botão
+// na partida: só o anel limpo com o rótulo ATIRAR
+const CONTROL_ICON: Record<ControlId, LobbyIconName | null> = {
+  joy: "joystick",
+  fire: null,
+  shield: "escudo",
+  kit: "cura",
+  grenade: "granada",
 };
 
 function ControlsEditor({
@@ -2313,6 +2329,13 @@ function ControlsEditor({
   };
 
   const sel = draft[selected];
+  // preenchimento azul-gelo das barrinhas (só visual do slider)
+  const sizeFill =
+    ((sel.scale - CONTROL_SCALE_MIN) / (CONTROL_SCALE_MAX - CONTROL_SCALE_MIN)) * 100;
+  const opacityFill =
+    ((opacity - CONTROLS_OPACITY_MIN) /
+      (CONTROLS_OPACITY_MAX - CONTROLS_OPACITY_MIN)) *
+    100;
 
   return (
     <div className="controls-editor" role="dialog" aria-label="Editar botões da partida">
@@ -2321,6 +2344,7 @@ function ControlsEditor({
         {CONTROL_IDS.map((id) => {
           const spot = draft[id];
           const d = CONTROL_BASE_R[id] * spot.scale * 2;
+          const icon = CONTROL_ICON[id];
           return (
             <button
               key={id}
@@ -2346,10 +2370,10 @@ function ControlsEditor({
             >
               <span
                 className="ctl-circle"
-                style={{ width: d, height: d, fontSize: Math.max(15, d * 0.42) }}
+                style={{ width: d, height: d }}
                 aria-hidden="true"
               >
-                {CONTROL_ICON[id]}
+                {icon ? <LobbyIcon name={icon} className="ctl-glyph" /> : null}
               </span>
               <span className="ctl-label" aria-hidden="true">
                 {CONTROL_LABEL[id]}
@@ -2359,73 +2383,94 @@ function ControlsEditor({
         })}
       </div>
       <div className="controls-panel" ref={panelRef}>
-        <div className="controls-panel-row">
-          <b>🎮 Editar botões</b>
-          <button type="button" className="controls-done" onClick={onClose}>
-            ✔ Pronto
-          </button>
-        </div>
-        <p className="controls-hint">
-          Arrasta cada botão pra onde quiser. Toca num botão pra mudar o tamanho
-          dele; a transparência vale pra todos. Salva sozinho.
-        </p>
-        <label className="controls-slider-label" htmlFor="ctl-size">
-          Tamanho: {selected === "fire" ? "🔫" : CONTROL_ICON[selected]}{" "}
-          {CONTROL_LABEL[selected]} ·{" "}
-          {Math.round(sel.scale * 100)}%
-        </label>
-        <input
-          id="ctl-size"
-          className="controls-slider"
-          type="range"
-          min={Math.round(CONTROL_SCALE_MIN * 100)}
-          max={Math.round(CONTROL_SCALE_MAX * 100)}
-          step={5}
-          value={Math.round(sel.scale * 100)}
-          aria-label={`Tamanho do botão ${CONTROL_LABEL[selected]}`}
-          onChange={(e) => setScale(selected, Number(e.target.value) / 100)}
-        />
-        <label className="controls-slider-label" htmlFor="ctl-opacity">
-          Transparência dos botões · {Math.round(opacity * 100)}% visível
-        </label>
-        <input
-          id="ctl-opacity"
-          className="controls-slider"
-          type="range"
-          min={Math.round(CONTROLS_OPACITY_MIN * 100)}
-          max={Math.round(CONTROLS_OPACITY_MAX * 100)}
-          step={5}
-          value={Math.round(opacity * 100)}
-          aria-label="Transparência dos botões na partida"
-          onChange={(e) =>
-            onOpacityChange(clampControlsOpacity(Number(e.target.value) / 100))
-          }
-        />
-        <div className="controls-slider-captions" aria-hidden="true">
-          <span>mais transparente</span>
-          <span>menos transparente</span>
-        </div>
-        <div className="controls-panel-row">
-          <span className="controls-all-label">Todos:</span>
-          <button
-            type="button"
-            className="controls-step"
-            aria-label="Diminuir todos os botões"
-            onClick={() => scaleAll(0.9)}
-          >
-            −
-          </button>
-          <button
-            type="button"
-            className="controls-step"
-            aria-label="Aumentar todos os botões"
-            onClick={() => scaleAll(1.1)}
-          >
-            +
-          </button>
-          <button type="button" className="controls-reset" onClick={resetDefault}>
-            ↩️ Voltar ao padrão
-          </button>
+        <div className="controls-panel-inner">
+          <div className="controls-panel-row controls-head">
+            <span className="controls-head-icon" aria-hidden="true">
+              <LobbyIcon name="controle" />
+            </span>
+            <b>EDITAR BOTÕES</b>
+            <button type="button" className="controls-done" onClick={onClose}>
+              <LobbyIcon name="check" />
+              PRONTO
+            </button>
+          </div>
+          <p className="controls-hint">
+            Arrasta cada botão pra onde quiser. Toca num botão pra mudar o
+            tamanho dele; a transparência vale pra todos. Salva sozinho.
+          </p>
+          <div className="controls-group">
+            <label className="controls-slider-label" htmlFor="ctl-size">
+              <span>TAMANHO</span>
+              <span className="controls-selected-chip">
+                <LobbyIcon name={CONTROL_ICON[selected] ?? "mira"} />
+                {CONTROL_LABEL[selected]}
+              </span>
+              <span className="controls-slider-value">
+                {Math.round(sel.scale * 100)}%
+              </span>
+            </label>
+            <input
+              id="ctl-size"
+              className="controls-slider"
+              type="range"
+              min={Math.round(CONTROL_SCALE_MIN * 100)}
+              max={Math.round(CONTROL_SCALE_MAX * 100)}
+              step={5}
+              value={Math.round(sel.scale * 100)}
+              style={{ "--fill": `${sizeFill}%` } as CSSProperties}
+              aria-label={`Tamanho do botão ${CONTROL_LABEL[selected]}`}
+              onChange={(e) => setScale(selected, Number(e.target.value) / 100)}
+            />
+          </div>
+          <div className="controls-group">
+            <label className="controls-slider-label" htmlFor="ctl-opacity">
+              <span>TRANSPARÊNCIA DOS BOTÕES</span>
+              <span className="controls-slider-value">
+                {Math.round(opacity * 100)}% visível
+              </span>
+            </label>
+            <input
+              id="ctl-opacity"
+              className="controls-slider"
+              type="range"
+              min={Math.round(CONTROLS_OPACITY_MIN * 100)}
+              max={Math.round(CONTROLS_OPACITY_MAX * 100)}
+              step={5}
+              value={Math.round(opacity * 100)}
+              style={{ "--fill": `${opacityFill}%` } as CSSProperties}
+              aria-label="Transparência dos botões na partida"
+              onChange={(e) =>
+                onOpacityChange(clampControlsOpacity(Number(e.target.value) / 100))
+              }
+            />
+            <div className="controls-slider-captions" aria-hidden="true">
+              <span>mais transparente</span>
+              <span>menos transparente</span>
+            </div>
+          </div>
+          <div className="controls-panel-row controls-actions">
+            <span className="controls-all-label">TODOS</span>
+            <button
+              type="button"
+              className="controls-step"
+              aria-label="Diminuir todos os botões"
+              onClick={() => scaleAll(0.9)}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="controls-step"
+              aria-label="Aumentar todos os botões"
+              onClick={() => scaleAll(1.1)}
+            >
+              +
+            </button>
+            <button type="button" className="controls-reset" onClick={resetDefault}>
+              <LobbyIcon name="atualizar" />
+              VOLTAR AO PADRÃO
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -3277,7 +3322,14 @@ type LobbyIconName =
   | "controle"
   | "atualizar"
   | "trocar"
-  | "sair";
+  | "sair"
+  | "copiar"
+  | "expandir"
+  | "fechar"
+  | "joystick"
+  | "mira"
+  | "cura"
+  | "granada";
 
 function LobbyIcon({
   name,
@@ -3424,6 +3476,45 @@ function LobbyIcon({
         <path d="M14 4h4.5a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18.5 20H14" />
         <path d="M10.5 16.5 15 12l-4.5-4.5" />
         <path d="M15 12H3.5" />
+      </>
+    ),
+    copiar: (
+      <>
+        <rect x="8.5" y="8.5" width="11" height="12" rx="1.6" />
+        <path d="M15.5 8.5v-3a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 5.5v9A1.5 1.5 0 0 0 6 16h2.5" />
+      </>
+    ),
+    expandir: (
+      <>
+        <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+      </>
+    ),
+    fechar: (
+      <>
+        <path d="M5.5 5.5l13 13M18.5 5.5l-13 13" />
+      </>
+    ),
+    joystick: (
+      <>
+        <path d="M12 14.5V8" />
+        <circle cx="12" cy="5.6" r="2.7" />
+        <path d="M3.8 20.5h16.4l-2.1-5a2 2 0 0 0-1.8-1.2H7.7a2 2 0 0 0-1.8 1.2z" />
+      </>
+    ),
+    mira: (
+      <>
+        <circle cx="12" cy="12" r="6.8" />
+        <path d="M12 2.8v4M12 17.2v4M2.8 12h4M17.2 12h4" />
+        <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+      </>
+    ),
+    cura: <path d="M9.2 3.8h5.6v5.4h5.4v5.6h-5.4v5.4H9.2v-5.4H3.8V9.2h5.4z" />,
+    granada: (
+      <>
+        <circle cx="10.8" cy="15.2" r="6.3" />
+        <path d="M13.8 10.2 16 7.8" />
+        <path d="M14.6 5h5M17.1 5v3.4" />
+        <path d="M5.6 12.6h10.4M5.6 17.8h10.4" />
       </>
     ),
   };
@@ -8909,61 +9000,57 @@ function BravoGame() {
       )}
 
       {screen === "online" && phase === "waiting" && room && (
-        <div className="overlay">
-          <h1 className="game-title">
-            SALA <span className="a">CRIADA!</span>
-          </h1>
-          <p className="sub">
-            Manda esse código pro seu amigo. Ele precisa abrir o{" "}
-            <b>mesmo link</b> que você abriu, selecionar{" "}
-            <b>🌐 Ranqueada</b>, tocar em <b>Ajustes</b> e digitar o
-            código — e você fica nessa tela esperando, que a partida
-            começa sozinha!
-          </p>
-          <div
-            className="room-code"
-            aria-label={`Código da sala: ${room.code.split("").join(" ")}. Toca pra copiar.`}
-            onClick={() => void copyCode()}
-          >
-            {room.code}
-          </div>
-          <button type="button" className="big" onClick={() => void copyCode()}>
-            {copied ? "✅ CÓDIGO COPIADO!" : "📋 COPIAR CÓDIGO"}
-          </button>
-          {copyFailed ? (
-            <p className="sub" role="alert" style={{ color: "#fda4af", fontWeight: 800 }}>
-              Não consegui copiar sozinho 😕 Segura o dedo em cima do código e toca
-              em “Copiar” — ou só fala as 4 letras pro seu amigo!
+        <div className="overlay room-created-overlay">
+          <section className="room-created-card" aria-label="Sala criada, esperando o rival">
+            <h1 className="game-title room-created-title">
+              SALA <span className="a">CRIADA!</span>
+            </h1>
+            <div
+              className="room-code"
+              aria-label={`Código da sala: ${room.code.split("").join(" ")}. Toca pra copiar.`}
+              onClick={() => void copyCode()}
+            >
+              {room.code}
+            </div>
+            <button
+              type="button"
+              className="big room-copy"
+              onClick={() => void copyCode()}
+            >
+              <LobbyIcon name={copied ? "check" : "copiar"} />
+              {copied ? "CÓDIGO COPIADO!" : "COPIAR CÓDIGO"}
+            </button>
+            {copyFailed ? (
+              <p className="room-copy-failed" role="alert">
+                Não consegui copiar sozinho. Segura o dedo em cima do código
+                e toca em “Copiar” — ou só fala as 4 letras pro seu amigo!
+              </p>
+            ) : null}
+            <p className="room-waiting" aria-live="polite">
+              <span className="room-waiting-dot" aria-hidden="true" />
+              Esperando o rival entrar…
             </p>
-          ) : (
-            <p className="hint">Toca no código ou no botão pra copiar e mandar pro amigo.</p>
-          )}
-          <p className="sub">
-            1ª rodada: <b>{ARENA_LABEL[room.arena ?? arena]}</b> — depois
-            a arena muda a cada rodada, rodando pelas 4!
-            {(room.arena ?? arena) === "pos-apocalipse"
-              ? " — cidade destruída, cuidado com o fogo!"
-              : (room.arena ?? arena) === "ferro-velho"
-                ? " — carros velhos de cobertura!"
-                : (room.arena ?? arena) === "faroeste"
-                  ? " — duelo na rua de terra, cuidado com os cactos!"
-                  : ""}
-          </p>
-          <p className="sub" aria-live="polite">
-            ⏳ Esperando o rival entrar…
-          </p>
-          <button
-            type="button"
-            className="ghost"
-            aria-label={fsActive ? "Sair da tela cheia" : "Tela cheia"}
-            aria-pressed={fsActive}
-            onClick={() => void toggleFullscreen()}
-          >
-            {fsActive ? "⤡ Sair da tela cheia" : "⛶ Tela cheia"}
-          </button>
-          <button type="button" className="ghost" onClick={() => void leaveRoom()}>
-            ✖ Cancelar sala
-          </button>
+            <div className="room-created-actions">
+              <button
+                type="button"
+                className="ghost room-fullscreen"
+                aria-label={fsActive ? "Sair da tela cheia" : "Tela cheia"}
+                aria-pressed={fsActive}
+                onClick={() => void toggleFullscreen()}
+              >
+                <LobbyIcon name="expandir" />
+                {fsActive ? "SAIR DA TELA CHEIA" : "TELA CHEIA"}
+              </button>
+              <button
+                type="button"
+                className="ghost room-cancel"
+                onClick={() => void leaveRoom()}
+              >
+                <LobbyIcon name="fechar" />
+                CANCELAR SALA
+              </button>
+            </div>
+          </section>
         </div>
       )}
 

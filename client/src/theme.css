@@ -8165,3 +8165,839 @@ button.ghost.profile-refresh .lobby-icon {
     transition: none;
   }
 }
+
+/* ---------- v197: SALA CRIADA + Editar botões no design novo ----------
+   Mesma identidade do lobby v193, da entrada v195 e das 4 telas
+   v196: obsidiana/grafite escovado, chanfros de 45° com
+   clip-path, bordas finas de aço, destaque azul-gelo e ação
+   principal em metal cobre/âmbar. Só visual: sala, código,
+   copiar, cancelar, editor e HUD salvo intactos. */
+
+/* ----- SALA CRIADA! ----- */
+.overlay.room-created-overlay {
+  background:
+    radial-gradient(90% 55% at 50% 0%, rgba(56, 130, 180, 0.22), rgba(0, 0, 0, 0) 62%),
+    linear-gradient(180deg, rgba(5, 8, 14, 0.88), rgba(5, 8, 14, 0.94));
+  padding-left: 16px;
+  padding-right: 16px;
+}
+.room-created-card {
+  position: relative;
+  width: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 13px;
+  padding: 22px 18px 18px;
+  border: 1px solid rgba(203, 213, 225, 0.34);
+  border-radius: 4px;
+  clip-path: polygon(
+    16px 0,
+    calc(100% - 16px) 0,
+    100% 16px,
+    100% calc(100% - 16px),
+    calc(100% - 16px) 100%,
+    16px 100%,
+    0 calc(100% - 16px),
+    0 16px
+  );
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.008) 0 2px,
+      rgba(255, 255, 255, 0) 2px 5px
+    ),
+    linear-gradient(
+      180deg,
+      rgba(38, 47, 59, 0.97),
+      rgba(20, 27, 37, 0.97) 42%,
+      rgba(10, 14, 21, 0.98)
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -14px 24px rgba(0, 0, 0, 0.35);
+  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.55));
+  text-align: center;
+}
+/* filete azul-gelo no topo do painel, igual às outras telas */
+.room-created-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(125, 211, 252, 0),
+    rgba(125, 211, 252, 0.85) 30%,
+    rgba(224, 242, 254, 0.95) 50%,
+    rgba(125, 211, 252, 0.85) 70%,
+    rgba(125, 211, 252, 0)
+  );
+}
+.room-created-title {
+  font-size: clamp(32px, 9.5vw, 42px);
+  letter-spacing: 0.03em;
+  transform: none;
+  color: #eef4fb;
+  text-shadow:
+    0 2px 0 rgba(2, 10, 20, 0.9),
+    0 6px 16px rgba(0, 0, 0, 0.65);
+}
+.room-created-title .a {
+  color: #7dd3fc;
+}
+/* código em placa de aço escovado chanfrada, bem legível */
+.room-created-card .room-code {
+  padding: 16px 10px 14px calc(10px + 0.22em);
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  border-radius: 4px;
+  clip-path: polygon(
+    12px 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0 calc(100% - 12px),
+    0 12px
+  );
+  background:
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.04) 0 12px,
+      rgba(255, 255, 255, 0) 12px 30px
+    ),
+    linear-gradient(180deg, rgba(30, 44, 62, 0.96), rgba(9, 15, 24, 0.98));
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.35),
+    inset 0 -12px 20px rgba(0, 0, 0, 0.45);
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: clamp(52px, 16vw, 74px);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #ffffff;
+  text-shadow:
+    0 2px 0 rgba(2, 10, 20, 0.9),
+    0 0 26px rgba(125, 211, 252, 0.45);
+}
+/* copiar: ação principal cobre/âmbar, igual ao JOGAR ONLINE */
+button.big.room-copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 58px;
+  padding: 13px 16px;
+  border: 1px solid rgba(255, 214, 170, 0.45);
+  border-radius: 4px;
+  clip-path: polygon(
+    14px 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    14px 100%,
+    0 calc(100% - 14px),
+    0 14px
+  );
+  background:
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.05) 0 14px,
+      rgba(255, 255, 255, 0) 14px 38px
+    ),
+    linear-gradient(
+      100deg,
+      #7f1d1d 0%,
+      #b91c1c 22%,
+      #dc2626 42%,
+      #ea580c 68%,
+      #f59e0b 92%,
+      #d97706 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -4px 0 rgba(0, 0, 0, 0.28);
+  filter: drop-shadow(0 12px 24px rgba(220, 38, 38, 0.38));
+  color: #ffffff;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-shadow: 0 1px 8px rgba(60, 10, 0, 0.55);
+}
+button.big.room-copy .lobby-icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.room-copy-failed {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  border-radius: 4px;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+  background: linear-gradient(180deg, rgba(69, 18, 24, 0.85), rgba(32, 10, 14, 0.92));
+  color: #fecaca;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+/* esperando: pílula chanfrada azul-gelo com ponto pulsando */
+.room-waiting {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid rgba(125, 211, 252, 0.5);
+  border-radius: 3px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  background: linear-gradient(
+    180deg,
+    rgba(38, 66, 96, 0.66),
+    rgba(13, 24, 38, 0.96)
+  );
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.3);
+  color: #e0f2fe;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.room-waiting-dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: #7dd3fc;
+  box-shadow: 0 0 10px rgba(125, 211, 252, 0.9);
+  animation: room-waiting-pulse 1.4s ease-in-out infinite;
+}
+@keyframes room-waiting-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.78);
+  }
+}
+.room-created-actions {
+  display: flex;
+  gap: 9px;
+}
+button.ghost.room-fullscreen,
+button.ghost.room-cancel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 11px 8px;
+  border-radius: 4px;
+  clip-path: polygon(
+    11px 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% calc(100% - 11px),
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0 calc(100% - 11px),
+    0 11px
+  );
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+button.ghost.room-fullscreen {
+  border: 1px solid rgba(203, 213, 225, 0.4);
+  background: linear-gradient(180deg, #2a3442, #111822);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #e8eef6;
+}
+button.ghost.room-cancel {
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  background: linear-gradient(180deg, #2a1d24, #160f16);
+  box-shadow: inset 0 1px 0 rgba(254, 202, 202, 0.18);
+  color: #fca5a5;
+}
+button.ghost.room-fullscreen .lobby-icon,
+button.ghost.room-cancel .lobby-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+button.ghost.room-fullscreen:active,
+button.ghost.room-cancel:active {
+  transform: scale(0.97);
+}
+
+/* ----- Editar botões ----- */
+.controls-editor {
+  background:
+    radial-gradient(90% 45% at 50% 0%, rgba(56, 130, 180, 0.18), rgba(0, 0, 0, 0) 62%),
+    linear-gradient(180deg, rgba(5, 8, 14, 0.62), rgba(5, 8, 14, 0.78)),
+    #05080e;
+}
+.controls-editor .menu-wallpaper {
+  opacity: 0.55;
+  filter: saturate(0.85) brightness(0.8);
+}
+/* painel grafite escovado encaixado no topo, base chanfrada */
+.controls-panel {
+  padding: 0;
+  border-bottom: none;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.55));
+}
+.controls-panel-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: max(14px, env(safe-area-inset-top, 0px)) 16px 16px;
+  border-bottom: 1px solid rgba(203, 213, 225, 0.34);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 16px),
+    calc(100% - 16px) 100%,
+    16px 100%,
+    0 calc(100% - 16px)
+  );
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.008) 0 2px,
+      rgba(255, 255, 255, 0) 2px 5px
+    ),
+    linear-gradient(
+      180deg,
+      rgba(38, 47, 59, 0.98),
+      rgba(20, 27, 37, 0.98) 45%,
+      rgba(10, 14, 21, 0.99)
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -14px 24px rgba(0, 0, 0, 0.35);
+}
+.controls-panel-row,
+.controls-hint,
+.controls-group {
+  width: min(520px, 100%);
+  margin-left: auto;
+  margin-right: auto;
+}
+.controls-head {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.controls-head-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  border-radius: 3px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  background: linear-gradient(
+    180deg,
+    rgba(38, 66, 96, 0.72),
+    rgba(13, 24, 38, 0.96)
+  );
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.35);
+  color: #bae6fd;
+}
+.controls-head-icon .lobby-icon {
+  width: 23px;
+  height: 23px;
+}
+.controls-panel-row b {
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  min-width: 0;
+  font-size: clamp(17px, 5vw, 23px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #eef4fb;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
+}
+/* Pronto: ação principal cobre/âmbar, igual ao JOGAR ONLINE */
+.controls-done {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 214, 170, 0.45);
+  border-radius: 4px;
+  clip-path: polygon(
+    11px 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% calc(100% - 11px),
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0 calc(100% - 11px),
+    0 11px
+  );
+  background:
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.05) 0 12px,
+      rgba(255, 255, 255, 0) 12px 32px
+    ),
+    linear-gradient(
+      100deg,
+      #7f1d1d 0%,
+      #b91c1c 22%,
+      #dc2626 42%,
+      #ea580c 68%,
+      #f59e0b 92%,
+      #d97706 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.28);
+  filter: drop-shadow(0 10px 20px rgba(220, 38, 38, 0.35));
+  color: #ffffff;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-shadow: 0 1px 8px rgba(60, 10, 0, 0.55);
+  flex: none;
+}
+.controls-done .lobby-icon {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.4;
+}
+.controls-hint {
+  color: #aeb9c8;
+  font-size: 13px;
+  line-height: 1.4;
+}
+/* cada slider no seu bloco chanfrado, igual às Configurações */
+.controls-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 8px;
+  border: 1px solid rgba(203, 213, 225, 0.24);
+  border-radius: 4px;
+  clip-path: polygon(
+    11px 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% calc(100% - 11px),
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0 calc(100% - 11px),
+    0 11px
+  );
+  background: linear-gradient(180deg, rgba(30, 39, 51, 0.88), rgba(12, 17, 25, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+.controls-slider-label {
+  width: 100%;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  color: #dbe4ee;
+}
+.controls-selected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid rgba(125, 211, 252, 0.6);
+  border-radius: 3px;
+  clip-path: polygon(
+    6px 0,
+    calc(100% - 6px) 0,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    0 calc(100% - 6px),
+    0 6px
+  );
+  background: linear-gradient(
+    180deg,
+    rgba(56, 116, 160, 0.55),
+    rgba(18, 38, 58, 0.95)
+  );
+  color: #e0f2fe;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.controls-selected-chip .lobby-icon {
+  width: 15px;
+  height: 15px;
+  color: #bae6fd;
+}
+.controls-slider-value {
+  margin-left: auto;
+  color: #7dd3fc;
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+/* barrinha de aço com preenchimento azul-gelo e pegador chanfrado */
+.controls-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 34px;
+  margin: 0;
+  background: transparent;
+  accent-color: #38bdf8;
+}
+.controls-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border: 1px solid rgba(203, 213, 225, 0.32);
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    #38bdf8 0%,
+    #7dd3fc var(--fill, 50%),
+    rgba(10, 15, 23, 0.95) var(--fill, 50%)
+  );
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.controls-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border: 1px solid rgba(224, 242, 254, 0.9);
+  border-radius: 3px;
+  clip-path: polygon(
+    7px 0,
+    calc(100% - 7px) 0,
+    100% 7px,
+    100% calc(100% - 7px),
+    calc(100% - 7px) 100%,
+    7px 100%,
+    0 calc(100% - 7px),
+    0 7px
+  );
+  background: linear-gradient(180deg, #bae6fd, #38bdf8 55%, #0369a1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 4px 10px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+.controls-slider::-moz-range-track {
+  height: 8px;
+  border: 1px solid rgba(203, 213, 225, 0.32);
+  border-radius: 2px;
+  background: rgba(10, 15, 23, 0.95);
+}
+.controls-slider::-moz-range-progress {
+  height: 8px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #38bdf8, #7dd3fc);
+}
+.controls-slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(224, 242, 254, 0.9);
+  border-radius: 3px;
+  background: linear-gradient(180deg, #bae6fd, #38bdf8 55%, #0369a1);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+.controls-slider-captions {
+  width: 100%;
+  margin: 0;
+  color: #8b98a9;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.controls-actions {
+  flex-wrap: nowrap;
+}
+.controls-all-label {
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  color: #dbe4ee;
+}
+.controls-step {
+  width: 46px;
+  height: 44px;
+  border: 1px solid rgba(203, 213, 225, 0.4);
+  border-radius: 4px;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+  background: linear-gradient(180deg, #2a3442, #111822);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #e8eef6;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+}
+.controls-reset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  border-radius: 4px;
+  clip-path: polygon(
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 calc(100% - 10px),
+    0 10px
+  );
+  background: linear-gradient(180deg, #2a1d24, #160f16);
+  box-shadow: inset 0 1px 0 rgba(254, 202, 202, 0.18);
+  color: #fca5a5;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.controls-reset .lobby-icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+/* prévia: anel de aço escuro, escolhido em azul-gelo e
+   rótulo em plaquinha chanfrada (o botão em si continua
+   redondo, igual ao da partida) */
+.ctl-circle {
+  background: radial-gradient(
+    circle at 50% 32%,
+    rgba(51, 65, 85, 0.55),
+    rgba(10, 15, 23, 0.62) 72%
+  );
+  border-color: rgba(203, 213, 225, 0.65);
+  color: #e8eef6;
+}
+.ctl-glyph {
+  width: 46%;
+  height: 46%;
+  max-width: 54px;
+  max-height: 54px;
+}
+.ctl-shield .ctl-circle {
+  border-color: rgba(125, 211, 252, 0.9);
+  color: #bae6fd;
+}
+.ctl-kit .ctl-circle {
+  border-color: rgba(74, 222, 128, 0.85);
+  color: #bbf7d0;
+}
+.ctl-grenade .ctl-circle {
+  border-color: rgba(251, 146, 60, 0.9);
+  color: #fed7aa;
+}
+.ctl-btn.selected .ctl-circle {
+  border-color: #e0f2fe;
+  box-shadow:
+    0 0 0 3px rgba(125, 211, 252, 0.95),
+    0 0 26px rgba(56, 189, 248, 0.8);
+}
+.ctl-label {
+  padding: 2px 8px;
+  border: 1px solid rgba(203, 213, 225, 0.35);
+  border-radius: 2px;
+  clip-path: polygon(
+    5px 0,
+    calc(100% - 5px) 0,
+    100% 5px,
+    100% calc(100% - 5px),
+    calc(100% - 5px) 100%,
+    5px 100%,
+    0 calc(100% - 5px),
+    0 5px
+  );
+  background: linear-gradient(180deg, rgba(38, 47, 59, 0.92), rgba(10, 14, 21, 0.94));
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #e8eef6;
+}
+.ctl-btn.selected .ctl-label {
+  border-color: rgba(125, 211, 252, 0.85);
+  color: #e0f2fe;
+}
+/* foco visível no teclado/controle, sem sair do chanfro */
+.room-created-card button:focus-visible,
+.controls-panel button:focus-visible,
+.controls-slider:focus-visible,
+.ctl-btn:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px rgba(125, 211, 252, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.ctl-btn:focus-visible {
+  box-shadow: none;
+}
+.ctl-btn:focus-visible .ctl-circle {
+  box-shadow:
+    0 0 0 3px rgba(125, 211, 252, 0.95),
+    0 0 26px rgba(56, 189, 248, 0.8);
+}
+@media (max-width: 430px) {
+  button.ghost.room-fullscreen,
+  button.ghost.room-cancel {
+    gap: 6px;
+    padding: 11px 5px;
+    font-size: 12.5px;
+    letter-spacing: 0.04em;
+  }
+  button.ghost.room-fullscreen .lobby-icon,
+  button.ghost.room-cancel .lobby-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .controls-head-icon {
+    width: 38px;
+    height: 38px;
+  }
+  .controls-done {
+    padding: 9px 12px;
+    font-size: 15px;
+  }
+}
+/* celulares menores/baixos: aperta sem cortar código nem ações */
+@media (max-width: 380px) {
+  .room-created-card {
+    padding: 18px 14px 14px;
+    gap: 11px;
+  }
+  .room-created-card .room-code {
+    font-size: 50px;
+    padding-top: 13px;
+    padding-bottom: 11px;
+  }
+  button.big.room-copy {
+    min-height: 54px;
+    font-size: 17px;
+  }
+  button.ghost.room-fullscreen,
+  button.ghost.room-cancel {
+    font-size: 12.5px;
+    letter-spacing: 0.05em;
+  }
+  .controls-panel-inner {
+    padding-left: 12px;
+    padding-right: 12px;
+    gap: 8px;
+  }
+  .controls-done {
+    padding: 9px 13px;
+    font-size: 15px;
+  }
+  .controls-reset {
+    padding: 9px 10px;
+    font-size: 12.5px;
+  }
+  .controls-slider-label {
+    font-size: 11.5px;
+    letter-spacing: 0.09em;
+  }
+}
+@media (max-height: 700px) {
+  .room-created-card {
+    gap: 10px;
+    padding-top: 16px;
+    padding-bottom: 14px;
+  }
+  .room-created-card .room-code {
+    padding-top: 11px;
+    padding-bottom: 9px;
+  }
+  button.big.room-copy {
+    min-height: 52px;
+  }
+  .controls-panel-inner {
+    gap: 7px;
+    padding-bottom: 13px;
+  }
+  .controls-group {
+    padding-top: 8px;
+    padding-bottom: 6px;
+  }
+  .controls-slider {
+    height: 30px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-waiting-dot {
+    animation: none;
+  }
+  button.big.room-copy,
+  .controls-done,
+  .controls-step,
+  .controls-reset {
+    transition: none;
+  }
+}
