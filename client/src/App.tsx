@@ -125,7 +125,18 @@ const FIELDS = actionFields<typeof Actions>();
 // emojis (troféu, caveira, controle e gráfico) — só o título
 // limpo. Bandeira, estrela e demais ícones ficam. Músicas e
 // gemido intactos.
-const GAME_VERSION = "v187";
+// v188: jogo mais realista dentro do que o celular aguenta,
+// a pedido do dono: sombra projetada dos personagens e dos
+// covers (comprida no pôr do sol do Faroeste, fria na Neon),
+// iluminação ambiente por arena com vinheta, poeira/faísca
+// por material quando o tiro acerta cover ou personagem,
+// clarão do cano em camadas iluminando em volta, fumaça e
+// cápsula ejetada, poeira dos pés correndo e luz/sombra no
+// corpo do personagem. Qualidade Leve reduz os efeitos e a
+// adaptativa continua baixando partículas se pesar.
+// Gameplay, controles, HUD, patentes, contas, músicas e
+// gemido intactos. Arena Faroeste continua (troca é outro passo).
+const GAME_VERSION = "v188";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";

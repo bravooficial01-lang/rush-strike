@@ -328,6 +328,11 @@ interface Particle {
   t: number;
   color: string;
   r: number;
+  // desenho/física da partícula (v188, realismo leve):
+  // spark = faísca em risquinho, dust = poeira macia que
+  // cresce e sobe, smoke = fumaça cinza, debris = pedacinho
+  // sólido (lasca, cápsula, entulho). Sem kind = debris.
+  kind?: "spark" | "dust" | "smoke" | "debris";
 }
 
 interface Floater {
@@ -3764,19 +3769,80 @@ export class Game {
     }
   }
 
-  private burst(x: number, y: number, color: string, n: number, speed: number) {
+  private burst(
+    x: number, y: number, color: string, n: number, speed: number,
+    kind: Particle["kind"] = "debris",
+  ) {
     const count = Math.max(2, Math.round(n * this.particleScale));
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = (0.3 + Math.random() * 0.7) * speed;
       this.particles.push({
         x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
-        life: 0.35 + Math.random() * 0.4, t: 0, color, r: 2 + Math.random() * 3,
+        life: kind === "dust" || kind === "smoke"
+          ? 0.55 + Math.random() * 0.65
+          : 0.35 + Math.random() * 0.4,
+        t: 0, color,
+        r: kind === "dust" || kind === "smoke" ? 4 + Math.random() * 5 : 2 + Math.random() * 3,
+        kind,
       });
     }
-    if (this.particles.length > 200) {
-      this.particles.splice(0, this.particles.length - 200);
+    if (this.particles.length > 240) {
+      this.particles.splice(0, this.particles.length - 240);
     }
+  }
+
+  // jato de partículas numa direção (cone): é o que faz o
+  // impacto parecer de verdade — faísca e poeira voam pra
+  // trás, contra a bala, não em círculo perfeito
+  private spray(
+    x: number, y: number, angle: number, spread: number, color: string,
+    n: number, speed: number, kind: Particle["kind"] = "spark",
+  ) {
+    const count = Math.max(1, Math.round(n * this.particleScale));
+    for (let i = 0; i < count; i++) {
+      const a = angle + (Math.random() * 2 - 1) * spread;
+      const s = (0.35 + Math.random() * 0.85) * speed;
+      this.particles.push({
+        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        life: kind === "dust" || kind === "smoke"
+          ? 0.5 + Math.random() * 0.6
+          : 0.22 + Math.random() * 0.38,
+        t: 0, color,
+        r: kind === "dust" || kind === "smoke" ? 4 + Math.random() * 5 : 1.4 + Math.random() * 2,
+        kind,
+      });
+    }
+    if (this.particles.length > 240) {
+      this.particles.splice(0, this.particles.length - 240);
+    }
+  }
+
+  // impacto de bala em cover/personagem: faíscas rápidas +
+  // nuvem de poeira do material, tudo voando pra trás
+  // (backAngle = direção contrária à da bala)
+  private impactFx(
+    x: number, y: number, backAngle: number,
+    sparkColor: string, dustColor: string, sparks: number, dust: number,
+  ) {
+    this.spray(x, y, backAngle, 0.85, sparkColor, sparks, 300, "spark");
+    this.spray(x, y, backAngle, 1.15, dustColor, dust, 95, "dust");
+    this.spray(x, y, backAngle, 0.7, dustColor, Math.max(2, dust - 2), 190, "debris");
+  }
+
+  // luz de cada arena (v188): direção pra onde a sombra cai
+  // (dx/dy normalizados), comprimento relativo da sombra e
+  // cor da luz ambiente. Neon = luz fria de cima; Ferro-Velho
+  // = tarde quente; Apocalipse = sol baixo laranja; Faroeste
+  // = pôr do sol com sombra comprida. Só desenho.
+  private arenaLight(): { dx: number; dy: number; len: number; tint: string } {
+    if (this.arena === "ferro-velho")
+      return { dx: 0.66, dy: 0.75, len: 1.25, tint: "255,196,120" };
+    if (this.arena === "pos-apocalipse")
+      return { dx: 0.34, dy: 0.94, len: 1.5, tint: "255,150,70" };
+    if (this.arena === "faroeste")
+      return { dx: 0.86, dy: 0.51, len: 1.75, tint: "255,190,110" };
+    return { dx: 0.52, dy: 0.86, len: 1, tint: "150,200,255" };
   }
 
   // ---------- escudo curvado (sempre pro lado do adversário) ----------
@@ -3899,8 +3965,8 @@ export class Game {
     p.shieldHit = 0.3;
     p.shieldRipples.push({ a: Math.atan2(y - p.y, x - p.x), t: 0 });
     if (p.shieldRipples.length > 6) p.shieldRipples.shift();
-    this.burst(x, y, "#bae6fd", 7, 170);
-    this.burst(x, y, "#ffffff", 4, 110);
+    this.spray(x, y, Math.atan2(y - p.y, x - p.x), 0.9, "#bae6fd", 8, 300, "spark");
+    this.burst(x, y, "#ffffff", 4, 130, "spark");
     const now = performance.now();
     if (now - this.lastShieldPing > 90) {
       this.lastShieldPing = now;
@@ -3944,18 +4010,30 @@ export class Game {
     return excess;
   }
 
-  private damageBrick(o: Obstacle, dmg: number, x: number, y: number, report: boolean) {
+  private damageBrick(o: Obstacle, dmg: number, x: number, y: number, report: boolean, backAngle?: number) {
     o.hp -= dmg;
     // rachadura nova entra no cache com um atrasinho, pra não redesenhar
     // o mapa inteiro a cada tiro na parede
     this.bgSoftDirtyAt = performance.now();
-    this.burst(x, y, o.type === "ruin" ? "#a89a8a" : o.type === "saloon" || o.type === "crate" ? "#c98d54" : "#d97757", 7, 140);
+    if (backAngle !== undefined) {
+      // bala no cover: faísca + poeira/lasca do material pra trás
+      this.impactFx(
+        x, y, backAngle,
+        o.type === "saloon" || o.type === "crate" ? "#fde68a" : "#ffb37a",
+        o.type === "ruin" ? "#a89a8a" : o.type === "saloon" || o.type === "crate" ? "#c98d54" : "#d97757",
+        6, 6,
+      );
+    } else {
+      this.burst(x, y, o.type === "ruin" ? "#a89a8a" : o.type === "saloon" || o.type === "crate" ? "#c98d54" : "#d97757", 7, 140);
+    }
     if (report) this.emit({ type: "wallHit", data: { kind: "brick", id: o.id, dmg, x, y } });
     if (o.hp <= 0) {
       o.dead = true;
       this.bgDirty = true;
       this.burst(o.x + o.w / 2, o.y + o.h / 2, o.type === "ruin" ? "#8a7a68" : o.type === "saloon" || o.type === "crate" ? "#a06a38" : "#b4532a", 22, 240);
       this.burst(o.x + o.w / 2, o.y + o.h / 2, "#e7c9a9", 10, 160);
+      // nuvem de poeira da queda do cover, subindo e desmanchando
+      this.burst(o.x + o.w / 2, o.y + o.h / 2, "#cbb59a", 14, 120, "dust");
       this.shake = Math.max(this.shake, 5);
       beep(120, 0.18, "sawtooth", 0.1, -60);
     } else {
@@ -4080,10 +4158,13 @@ export class Game {
     const ownerP = this.players[g.owner] ?? this.me;
     this.shake = Math.max(this.shake, 9);
     sExplosion();
-    this.burst(g.tx, g.ty, "#fde68a", 26, 340);
-    this.burst(g.tx, g.ty, "#fb923c", 22, 260);
-    this.burst(g.tx, g.ty, "#78716c", 16, 150);
-    this.burst(g.tx, g.ty, "#ffffff", 10, 200);
+    this.burst(g.tx, g.ty, "#fde68a", 26, 380, "spark");
+    this.burst(g.tx, g.ty, "#fb923c", 22, 280);
+    this.burst(g.tx, g.ty, "#78716c", 16, 160, "debris");
+    this.burst(g.tx, g.ty, "#ffffff", 10, 220, "spark");
+    // fumaça e poeira da explosão subindo depois do clarão
+    this.burst(g.tx, g.ty, "#57534e", 12, 110, "smoke");
+    this.burst(g.tx, g.ty, "#cbb59a", 10, 140, "dust");
     if (this.phase !== "play") return;
     for (const target of this.players) {
       if (target.dead) continue;
@@ -4182,7 +4263,11 @@ export class Game {
       spawned.push(bl);
       this.bullets.push(bl);
     }
-    this.burst(gx, gy, p.reward === 2 ? "#facc15" : p.reward === 1 ? "#38bdf8" : "#fde68a", p.weapon === "escopeta" ? 12 : 5, p.weapon === "escopeta" ? 170 : 90);
+    // clarão do disparo: faíscas pra frente, fumacinha saindo
+    // do cano e a cápsula ejetada de lado (só visual, leve)
+    this.spray(gx, gy, baseAim, 0.5, p.reward === 2 ? "#facc15" : p.reward === 1 ? "#38bdf8" : "#fde68a", p.weapon === "escopeta" ? 12 : 6, p.weapon === "escopeta" ? 300 : 240, "spark");
+    this.spray(gx, gy, baseAim, 0.35, "#cbd5e1", p.weapon === "escopeta" ? 5 : 3, 70, "smoke");
+    this.spray(p.x + Math.cos(baseAim) * 18, p.y + Math.sin(baseAim) * 18, baseAim + Math.PI / 2 + 0.5, 0.3, "#d4af37", 2, 150, "debris");
     p.muzzle = p.weapon === "escopeta" ? 0.16 : 0.09;
     if (p.weapon === "escopeta") sShotgun();
     else sShoot(w.soundRate);
@@ -4207,9 +4292,11 @@ export class Game {
   private hitFx(p: Player, amount: number, x: number, y: number) {
     p.flash = 0.22;
     p.hitAngle = Math.atan2(y - p.y, x - p.x);
-    this.burst(x, y, "#ef4444", 7, 200);
-    this.burst(x, y, "#fca5a5", 4, 130);
-    this.burst(x, y, "#ffffff", 3, 160);
+    // impacto espirrando pra fora do corpo + poeira da roupa
+    this.spray(x, y, p.hitAngle, 0.9, "#ef4444", 8, 280, "spark");
+    this.spray(x, y, p.hitAngle, 1.1, "#fca5a5", 4, 170, "debris");
+    this.spray(x, y, p.hitAngle, 1.2, "#d6c7a8", 4, 80, "dust");
+    this.burst(x, y, "#ffffff", 3, 150, "spark");
     this.floaters.push({
       x: p.x, y: p.y + this.up() * 38, t: 0, dur: 0.9,
       text: `-${amount}`, color: "#f87171", big: true,
@@ -5325,8 +5412,17 @@ export class Game {
       pt.t += dt;
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vx *= 0.92;
-      pt.vy *= 0.92;
+      if (pt.kind === "dust" || pt.kind === "smoke") {
+        // poeira/fumaça: freia rápido e sobe devagar
+        pt.vx *= 0.94;
+        pt.vy *= 0.94;
+        pt.vy += this.up() * 34 * dt;
+      } else {
+        // faísca/pedacinho: cai com gravidade leve
+        pt.vx *= 0.92;
+        pt.vy *= 0.92;
+        pt.vy += -this.up() * 260 * dt;
+      }
       return pt.t < pt.life;
     });
     // brasas subindo dos focos de fogo do pós-apocalipse
@@ -5518,6 +5614,29 @@ export class Game {
       }
     }
     if (this.phase !== "play") return;
+    // poeira dos pés correndo: baforadinha atrás de quem tá
+    // em velocidade, na cor do chão da arena (leve: poucas,
+    // e cai junto com a qualidade adaptativa)
+    for (const p of this.players) {
+      if (p.dead) continue;
+      const sp = Math.hypot(p.vx, p.vy);
+      if (sp > 300 && Math.random() < dt * 9 * this.particleScale) {
+        this.particles.push({
+          x: p.x - (p.vx / sp) * 14 + (Math.random() - 0.5) * 10,
+          y: p.y - (p.vy / sp) * 14 + 8 + (Math.random() - 0.5) * 8,
+          vx: -p.vx * 0.12 + (Math.random() - 0.5) * 30,
+          vy: -p.vy * 0.12 + (Math.random() - 0.5) * 30,
+          life: 0.45 + Math.random() * 0.4, t: 0,
+          color: this.arena === "faroeste" ? "#d9b57c"
+            : this.arena === "pos-apocalipse" ? "#a08b74"
+            : this.arena === "ferro-velho" ? "#9a8468" : "#7d8fc9",
+          r: 4 + Math.random() * 4, kind: "dust",
+        });
+      }
+    }
+    if (this.particles.length > 240) {
+      this.particles.splice(0, this.particles.length - 240);
+    }
     this.stepBullets(dt);
     this.stepGrenades(dt);
   }
@@ -5563,37 +5682,40 @@ export class Game {
         bl.x += (bl.vx * dt) / steps;
         bl.y += (bl.vy * dt) / steps;
         if (bl.x < 0 || bl.x > AW || bl.y < 0 || bl.y > AH) {
-          this.burst(bl.x, bl.y, "#fde68a", 4, 110);
+          this.impactFx(bl.x, bl.y, Math.atan2(-bl.vy, -bl.vx), "#fde68a", "#94a3b8", 5, 3);
           return false;
         }
         for (const o of this.obstacles) {
           if (!o.dead && pointInRect(bl.x, bl.y, o)) {
+            // impacto por material: faísca/poeira voando pra
+            // trás da bala (areia levanta poeira, metal solta
+            // faísca, madeira lasca, concreto esfarela)
+            const back = Math.atan2(-bl.vy, -bl.vx);
             if (o.type === "brick" || o.type === "ruin" || o.type === "saloon" || o.type === "crate") {
-              if (mine || this.isLocalSim()) this.damageBrick(o, bl.wdmg, bl.x, bl.y, mine && !this.isLocalSim());
-              else this.burst(bl.x, bl.y, o.type === "saloon" || o.type === "crate" ? "#c98d54" : "#d97757", 7, 140);
+              if (mine || this.isLocalSim()) this.damageBrick(o, bl.wdmg, bl.x, bl.y, mine && !this.isLocalSim(), back);
+              else this.impactFx(bl.x, bl.y, back, "#ffb37a", o.type === "saloon" || o.type === "crate" ? "#c98d54" : "#d97757", 6, 6);
             } else if (o.type === "sand") {
-              this.burst(bl.x, bl.y, "#d6b57c", 7, 130);
+              this.impactFx(bl.x, bl.y, back, "#e7cf9a", "#d6b57c", 2, 9);
               beep(140, 0.06, "triangle", 0.045, -60);
             } else if (o.type === "concrete") {
-              this.burst(bl.x, bl.y, "#e2e8f0", 6, 150);
+              this.impactFx(bl.x, bl.y, back, "#ffffff", "#cbd5e1", 7, 6);
               beep(950, 0.05, "square", 0.028, -520);
             } else if (o.type === "car") {
               // bala na lataria do carro velho: faísca e tinido de metal
-              this.burst(bl.x, bl.y, "#fde68a", 6, 190);
-              this.burst(bl.x, bl.y, "#c2703d", 4, 120);
+              this.impactFx(bl.x, bl.y, back, "#fde68a", "#c2703d", 10, 3);
               beep(2100, 0.06, "square", 0.03, -1400);
             } else if (o.type === "tires") {
-              this.burst(bl.x, bl.y, "#4b5563", 6, 110);
+              this.impactFx(bl.x, bl.y, back, "#9ca3af", "#4b5563", 3, 6);
               beep(130, 0.07, "triangle", 0.05, -50);
             } else if (o.type === "barrel" || o.type === "wagon") {
               // bala na madeira do barril/carroça: lasca e batida seca
-              this.burst(bl.x, bl.y, "#c98d54", 7, 140);
+              this.impactFx(bl.x, bl.y, back, "#fde68a", "#c98d54", 4, 7);
               beep(180, 0.06, "square", 0.05, -80);
             } else if (o.type === "cactus") {
-              this.burst(bl.x, bl.y, "#4ade80", 7, 120);
+              this.impactFx(bl.x, bl.y, back, "#bbf7d0", "#4ade80", 5, 6);
               beep(240, 0.05, "triangle", 0.04, -90);
             } else {
-              this.burst(bl.x, bl.y, "#cbd5e1", 5, 120);
+              this.impactFx(bl.x, bl.y, back, "#ffffff", "#cbd5e1", 6, 5);
             }
             return false;
           }
@@ -7473,18 +7595,54 @@ export class Game {
       }
     }
     if (p.muzzle > 0.03) {
-      const fs = (p.weapon === "escopeta" ? 1.7 : p.weapon === "thompson" ? 1.2 : 0.9) * (master ? 1.3 : 1);
-      ctx.fillStyle = master ? "#facc15" : diamond ? "#38bdf8" : "#fde68a";
+      // clarão do cano em camadas (v188): brilho radial que
+      // ilumina em volta, estrela de chamas tremulando a cada
+      // tiro, miolo branco quente e chaminha dos respiros
+      // laterais. No Leve fica só a estrela, sem o brilho.
+      const fs = (p.weapon === "escopeta" ? 1.7 : p.weapon === "thompson" ? 1.2 : 0.95) * (master ? 1.3 : 1);
+      const flick = 0.82 + Math.random() * 0.4;
+      const hot = master ? "#facc15" : diamond ? "#38bdf8" : "#fbbf24";
+      const pale = master ? "#fef08a" : diamond ? "#bae6fd" : "#fde68a";
+      if (this.opts.quality !== "leve") {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const glow = ctx.createRadialGradient(muzzleX + 4, 0, 1, muzzleX + 4, 0, 30 * fs);
+        glow.addColorStop(0, master ? "rgba(250,204,21,.55)" : diamond ? "rgba(56,189,248,.5)" : "rgba(251,191,36,.5)");
+        glow.addColorStop(1, "rgba(251,191,36,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(muzzleX + 4, 0, 30 * fs, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // estrela de chamas: ponta longa pra frente, duas pros
+      // lados e duas curtinhas pra trás (respiros do cano)
+      const spikes: [number, number, number][] = [
+        [0, 17, 4.6], [-0.62, 10.5, 3.4], [0.62, 10.5, 3.4],
+        [-2.5, 6.5, 2.6], [2.5, 6.5, 2.6],
+      ];
+      ctx.fillStyle = hot;
+      for (const [ang, len, wid] of spikes) {
+        const L = len * fs * flick;
+        const Wd = wid * fs;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        ctx.beginPath();
+        ctx.moveTo(muzzleX - sa * Wd, ca * Wd);
+        ctx.lineTo(muzzleX + ca * L, sa * L);
+        ctx.lineTo(muzzleX + sa * Wd, -ca * Wd);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = pale;
       ctx.beginPath();
-      ctx.moveTo(muzzleX, 0);
-      ctx.lineTo(muzzleX + 7 * fs, -4.6 * fs);
-      ctx.lineTo(muzzleX + 9.5 * fs, 0);
-      ctx.lineTo(muzzleX + 7 * fs, 4.6 * fs);
+      ctx.moveTo(muzzleX, -3.4 * fs);
+      ctx.lineTo(muzzleX + 10 * fs * flick, 0);
+      ctx.lineTo(muzzleX, 3.4 * fs);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = "#fff7d6";
+      ctx.fillStyle = "#fffbeb";
       ctx.beginPath();
-      ctx.arc(muzzleX + 2.5, 0, 3 * fs, 0, Math.PI * 2);
+      ctx.arc(muzzleX + 2.5, 0, 3.2 * fs, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -7528,10 +7686,31 @@ export class Game {
     const helmetLight = green ? "#65a30d" : "#c8b280";
     const helmetBlotch = green ? "#1a3d1e" : "#7c6540";
     const rewardColor = master ? "#facc15" : "#38bdf8";
-    ctx.fillStyle = "rgba(0,0,0,.42)";
-    ctx.beginPath();
-    ctx.ellipse(p.x + 2 * bodyK, p.y + 12 * bodyK, 20 * bodyK, 9 * bodyK, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // sombra projetada no chão (v188): camadas deslocadas na
+    // direção contrária à luz da arena — borda macia sem usar
+    // blur (leve no celular) + sombra de contato escura nos
+    // pés, que é o que "cola" o personagem no chão
+    {
+      const L = this.arenaLight();
+      const rot = Math.atan2(L.dy, L.dx);
+      const layers: [number, number, number][] = [
+        [24, 25, 0.13], [16, 22, 0.15], [9, 19, 0.17],
+      ];
+      for (const [off, rx, alpha] of layers) {
+        ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+        ctx.beginPath();
+        ctx.ellipse(
+          p.x + L.dx * off * L.len * bodyK,
+          p.y + 8 * bodyK + L.dy * off * L.len * bodyK,
+          rx * bodyK, rx * 0.46 * bodyK, rot, 0, Math.PI * 2,
+        );
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(0,0,0,.4)";
+      ctx.beginPath();
+      ctx.ellipse(p.x + 2 * bodyK, p.y + 12 * bodyK, 19 * bodyK, 8.5 * bodyK, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // Dourada do Mestre equipada: aura dourada pulsante atrás
     // dela, aro no chão e faíscas girando em volta, sem mudar
     // vida, arma nem escudo
@@ -10652,6 +10831,45 @@ export class Game {
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
+    // sombras projetadas dos covers (v188): cada obstáculo
+    // joga sombra no chão na direção contrária à luz da
+    // arena, mais comprida quanto mais alto ele é (saloon e
+    // ruína compridas, saco de areia curtinha). Fica na
+    // camada estática: custo zero por frame, até no Leve.
+    {
+      const L = this.arenaLight();
+      const heights: Record<string, number> = {
+        saloon: 46, ruin: 42, car: 34, wagon: 32, brick: 28,
+        concrete: 26, crate: 24, cactus: 22, barrel: 20,
+        tires: 16, sand: 13, rubble: 12,
+      };
+      ctx.save();
+      this.roundRect(0, 0, AW, AH, 14);
+      ctx.clip();
+      const layers: [number, number][] = this.opts.quality === "leve"
+        ? [[1, 0.22]]
+        : [[1.3, 0.1], [1, 0.15], [0.68, 0.16]];
+      for (const o of this.obstacles) {
+        if (o.dead) continue;
+        const hgt = (heights[o.type ?? ""] ?? 22) * L.len;
+        for (const [k, alpha] of layers) {
+          const ox = L.dx * hgt * k;
+          const oy = L.dy * hgt * k;
+          ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+          ctx.beginPath();
+          ctx.moveTo(o.x, o.y);
+          ctx.lineTo(o.x + o.w, o.y);
+          ctx.lineTo(o.x + o.w + ox, o.y + oy);
+          ctx.lineTo(o.x + o.w + ox, o.y + o.h + oy);
+          ctx.lineTo(o.x + ox, o.y + o.h + oy);
+          ctx.lineTo(o.x, o.y + o.h);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
     for (const o of this.obstacles) {
       if (o.dead) continue;
       if (o.type === "brick") {
@@ -10743,6 +10961,33 @@ export class Game {
     vignette.addColorStop(1, "rgba(2,6,16,.42)");
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, AW, AH);
+    // luz ambiente direcional (v188): o lado da luz ganha um
+    // banho da cor da arena e o lado oposto escurece — é o
+    // que amarra chão, covers e sombras na mesma iluminação.
+    // Também na camada estática (custo zero por frame).
+    {
+      const L = this.arenaLight();
+      const span = Math.max(AW, AH) * 0.72;
+      const wash = ctx.createLinearGradient(
+        AW / 2 - L.dx * span, AH / 2 - L.dy * span,
+        AW / 2 + L.dx * span, AH / 2 + L.dy * span,
+      );
+      wash.addColorStop(0, `rgba(${L.tint},.15)`);
+      wash.addColorStop(0.42, `rgba(${L.tint},.04)`);
+      wash.addColorStop(0.62, "rgba(0,0,0,0)");
+      wash.addColorStop(1, "rgba(0,0,0,.22)");
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, AW, AH);
+      // clarão suave no canto da luz (sol/refletor fora da arena)
+      const pool = ctx.createRadialGradient(
+        AW * (0.5 - L.dx * 0.42), AH * (0.5 - L.dy * 0.42), 20,
+        AW * (0.5 - L.dx * 0.42), AH * (0.5 - L.dy * 0.42), AH * 0.55,
+      );
+      pool.addColorStop(0, `rgba(${L.tint},.12)`);
+      pool.addColorStop(1, `rgba(${L.tint},0)`);
+      ctx.fillStyle = pool;
+      ctx.fillRect(0, 0, AW, AH);
+    }
     ctx.strokeStyle = "rgba(0,0,0,.34)";
     ctx.lineWidth = 9;
     this.roundRect(4, 4, AW - 8, AH - 8, 12);
@@ -10844,6 +11089,47 @@ export class Game {
 
     if (this.arena === "pos-apocalipse") this.drawApocFire();
 
+    // poeira ambiente flutuando na luz da arena (v188):
+    // pontinhos derivando devagar, calculados do relógio —
+    // sem estado e sem custo no Leve
+    if (this.opts.quality !== "leve" && this.particleScale > 0.45) {
+      const L = this.arenaLight();
+      ctx.fillStyle = `rgba(${L.tint},.16)`;
+      for (let i = 0; i < 26; i++) {
+        const seed = i * 137.5;
+        const mx = (seed * 7.3 + this.time * (9 + (i % 5) * 3)) % AW;
+        const my = (seed * 11.7 + Math.sin(this.time * 0.4 + i * 1.7) * 26 + AH) % AH;
+        ctx.beginPath();
+        ctx.arc(mx, my, 1.3 + (i % 3) * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // luz do disparo (v188): quem atira ilumina o chão e os
+    // covers em volta por um instante, na cor do clarão
+    if (this.opts.quality !== "leve") {
+      for (const p of this.players) {
+        if (p.dead || p.muzzle <= 0.03) continue;
+        if (p === this.opp && !this.oppSeenOrBot()) continue;
+        const gx = p.x + Math.cos(p.aim) * 52;
+        const gy = p.y + Math.sin(p.aim) * 52;
+        const strength = Math.min(1, p.muzzle / 0.09);
+        const r = (p.weapon === "escopeta" ? 150 : 105) * (0.7 + strength * 0.3);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const glow = ctx.createRadialGradient(gx, gy, 4, gx, gy, r);
+        const rgb = p.reward === 2 ? "250,204,21" : p.reward === 1 ? "56,189,248" : "251,191,36";
+        glow.addColorStop(0, `rgba(${rgb},${0.34 * strength})`);
+        glow.addColorStop(0.5, `rgba(${rgb},${0.14 * strength})`);
+        glow.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(gx, gy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
     if (this.phase === "play" || this.phase === "countdown") {
       for (const p of this.players) {
         if (p.dead) continue;
@@ -10854,6 +11140,18 @@ export class Game {
 
     for (const bl of this.bullets) {
       const owner = this.players[bl.owner] ?? this.me;
+      // sombrinha da bala no chão, deslocada na direção da
+      // sombra da arena: dá altura e velocidade ao traçante
+      {
+        const L = this.arenaLight();
+        ctx.strokeStyle = "rgba(0,0,0,.32)";
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(bl.x - bl.vx * 0.02 + L.dx * 13, bl.y - bl.vy * 0.02 + L.dy * 13);
+        ctx.lineTo(bl.x + L.dx * 13, bl.y + L.dy * 13);
+        ctx.stroke();
+      }
       // traçante do prêmio: tiro azul brilhante (Diamante) ou
       // dourado (Mestre), com brilho em volta pra todo mundo ver
       if (owner.reward > 0) {
@@ -10884,6 +11182,45 @@ export class Game {
       if (p !== this.me) this.drawPlayer(p);
     }
     if (!this.me.dead) this.drawPlayer(this.me);
+    // luz no personagem (v188): clarão macio do lado da luz
+    // da arena por cima do corpo — volume sem redesenhar
+    // cada personagem. Fora no Leve.
+    if (this.opts.quality !== "leve" && this.particleScale > 0.45) {
+      const L = this.arenaLight();
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const p of this.players) {
+        if (p.dead) continue;
+        if (p === this.opp && !this.oppSeenOrBot()) continue;
+        const lx = p.x - L.dx * 13;
+        const ly = p.y - L.dy * 13;
+        const grad = ctx.createRadialGradient(lx, ly, 2, lx, ly, 34);
+        grad.addColorStop(0, `rgba(${L.tint},.20)`);
+        grad.addColorStop(1, `rgba(${L.tint},0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 34, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      // lado oposto à luz escurece um tiquinho (sombreamento)
+      ctx.save();
+      ctx.globalCompositeOperation = "multiply";
+      for (const p of this.players) {
+        if (p.dead) continue;
+        if (p === this.opp && !this.oppSeenOrBot()) continue;
+        const sx2 = p.x + L.dx * 15;
+        const sy2 = p.y + L.dy * 15;
+        const grad = ctx.createRadialGradient(sx2, sy2, 2, sx2, sy2, 32);
+        grad.addColorStop(0, "rgba(120,120,140,.55)");
+        grad.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sx2, sy2, 32, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     for (const p of this.players) {
       if (p === this.opp && !this.oppSeenOrBot()) continue;
       this.drawShield(p);
@@ -10977,10 +11314,31 @@ export class Game {
       if (this.oppSeenOrBot()) this.drawEmojiBubble(this.opp);
       this.drawEmojiBubble(this.me);
     }
+    // partículas por tipo (v188): faísca em risquinho na
+    // direção do voo, poeira/fumaça em bolha macia que
+    // cresce e desmancha, pedacinho sólido como antes
+    ctx.lineCap = "round";
     for (const pt of this.particles) {
-      ctx.globalAlpha = 1 - pt.t / pt.life;
-      ctx.fillStyle = pt.color;
-      ctx.fillRect(pt.x - pt.r, pt.y - pt.r, pt.r * 2, pt.r * 2);
+      const f = pt.t / pt.life;
+      if (pt.kind === "spark") {
+        ctx.globalAlpha = Math.max(0, 1 - f);
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = Math.max(1, pt.r * 0.75);
+        ctx.beginPath();
+        ctx.moveTo(pt.x - pt.vx * 0.028, pt.y - pt.vy * 0.028);
+        ctx.lineTo(pt.x, pt.y);
+        ctx.stroke();
+      } else if (pt.kind === "dust" || pt.kind === "smoke") {
+        ctx.globalAlpha = Math.max(0, (1 - f) * (pt.kind === "smoke" ? 0.2 : 0.26));
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r * (1 + f * 1.9), 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.globalAlpha = Math.max(0, 1 - f);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x - pt.r, pt.y - pt.r, pt.r * 2, pt.r * 2);
+      }
     }
     ctx.globalAlpha = 1;
     ctx.textAlign = "center";
