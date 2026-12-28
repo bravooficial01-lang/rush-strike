@@ -1,0 +1,237 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1798232594854,
+      "tag": "0001_initial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798232594854,
+      "tag": "0002_salas_online",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798235525671,
+      "tag": "0003_remove_kit_do_meio_do_mapa",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798238933002,
+      "tag": "0004_arena_da_sala",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798247464260,
+      "tag": "0005_ranking_global_de_jogadores",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798247808928,
+      "tag": "0006_fila_de_matchmaking_online",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798247881588,
+      "tag": "0007_nome_do_jogador_na_partida",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798249215650,
+      "tag": "0008_perfil_do_jogador",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798251060571,
+      "tag": "0009_ranking_um_jogador_por_nome",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798252000909,
+      "tag": "0010_funde_nome_cortado_no_nome_do_perfil",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798261334672,
+      "tag": "0011_pontos_estilo_free_fire",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798261830492,
+      "tag": "0012_selo_verificado_influenciador",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798263734769,
+      "tag": "0013_chaves_do_perfil",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798264492951,
+      "tag": "0014_indice_nome_do_perfil",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798270292070,
+      "tag": "0015_protecao_anti_hacker_rate_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1798296405573,
+      "tag": "0016_partida_ranqueada_abandono_servidor",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1798296567669,
+      "tag": "0017_sinal_de_vida_da_ranqueada",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798297902847,
+      "tag": "0018_estado_do_jogador_no_servidor",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798299179937,
+      "tag": "0019_estado_do_jogador_nome_da_tabela",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798330127077,
+      "tag": "0020_nivel_do_perfil_xp",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798333275078,
+      "tag": "0021_vitorias_derrotas_e_pais_do_perfil",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798334324675,
+      "tag": "0022_indice_pontos_do_perfil",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1798348260275,
+      "tag": "0023_ajustes_em_colunas_do_perfil",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1798349071813,
+      "tag": "0024_tentativas_por_acao",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798350914966,
+      "tag": "0025_estado_e_eventos_em_colunas_tipadas",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798385837299,
+      "tag": "0026_limpeza_de_tentativas",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798391450121,
+      "tag": "0027_banco_limpo_sem_residuos_antigos",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1798397115395,
+      "tag": "0028_coluna_antiga_do_perfil",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1798400883652,
+      "tag": "0029_nivel_do_bot_salvo_no_perfil",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1798402872771,
+      "tag": "0030_foto_de_perfil_publica",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1798416468953,
+      "tag": "0031_remove_coluna_antiga_do_perfil",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798416929094,
+      "tag": "0032_nomes_de_perfil_nas_tabelas",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1798418667745,
+      "tag": "0033_senha_do_perfil",
+      "breakpoints": true
+    }
+  ]
+}

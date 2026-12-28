@@ -1,0 +1,8 @@
+node_modules
+.bun-cache
+data
+client/dist
+server/dist
+*.tsbuildinfo*
+.git
+.DS_Store

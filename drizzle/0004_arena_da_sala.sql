@@ -1,0 +1,1 @@
+ALTER TABLE rooms ADD COLUMN arena TEXT NOT NULL DEFAULT 'classica';

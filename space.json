@@ -1,0 +1,8 @@
+{
+  "description": "Rush Strike: jogo de tiro x1 pra celular. Modos: Contra Bot (treino), X1 Local (dois jogadores no mesmo aparelho), Duo 2x2, sala por código pra jogar com um amigo e Ranqueada BR online com busca automática. Patentes de Bronze a Mestre por pontos, Top Regional, 4 arenas que mudam a cada rodada, 6 armas, personagens e visuais liberados por patente, escudo de energia, kits, granada, emojis com som e editor de botões. Cada jogador entra com nome de usuário e senha (sem e-mail) e o perfil (patente, pontos e HUD) fica salvo; vários perfis no mesmo aparelho, cada um com seu HUD.",
+  "entry": "client/dist/index.html",
+  "name": "Rush Strike",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "bravo-arena-online"
+}

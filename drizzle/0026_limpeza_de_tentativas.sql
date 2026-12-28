@@ -1,0 +1,1 @@
+DELETE FROM action_attempts WHERE purpose NOT IN ('create_room', 'join_room', 'find_match', 'ranked_win', 'sync_profile', 'create_account_token', 'save_account', 'set_country', 'points_up_profile', 'points_up_account', 'account_settings');

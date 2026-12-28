@@ -1,0 +1,13 @@
+CREATE TABLE rooms (
+  code TEXT PRIMARY KEY,
+  phase TEXT NOT NULL DEFAULT 'waiting',
+  round INTEGER NOT NULL DEFAULT 1,
+  score0 INTEGER NOT NULL DEFAULT 0,
+  score1 INTEGER NOT NULL DEFAULT 0,
+  phase_at INTEGER NOT NULL DEFAULT 0,
+  winner INTEGER,
+  kit_present INTEGER NOT NULL DEFAULT 1,
+  kit_respawn_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);

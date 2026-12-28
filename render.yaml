@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: rush-strike
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATA_DIR
+        value: /app/data
+      - key: PORT
+        value: "10000"
+    # Para manter contas, ranking e fotos de perfil salvos entre restarts/deploys,
+    # mude `plan` acima para `starter` (plano pago) e descomente o disco abaixo:
+    # disk:
+    #   name: rush-strike-data
+    #   mountPath: /app/data
+    #   sizeGB: 1
