@@ -30,25 +30,90 @@
 //   roda no banco local e a próxima ação durável tenta
 //   sincronizar de novo.
 //
-// A conversa com o Neon passa pela ponte de
-// server/src/privileged.ts (único lugar que lê a variável de
-// ambiente, pela API HTTP do Neon, sem pacote novo): aqui só
-// montamos as consultas e recebemos as linhas.
+// A conversa com o Neon é pela API HTTP dele, sem pacote
+// novo (server/src/neon-http.ts): aqui só montamos as
+// consultas e recebemos as linhas, sempre via
+// ctx.executePrivileged. Quem lê a variável
+// NEON_DATABASE_URL é o lado do servidor (host), nunca o
+// código das ações:
+// - dentro da Muse: a ponte de server/src/privileged.ts
+//   (a variável nem existe lá: responde desligado);
+// - no servidor standalone fora da Muse (Render/Fly.io):
+//   o servidor próprio do repositório (server/src/index.ts
+//   de lá) fornece o ctx.executePrivileged lendo
+//   NEON_DATABASE_URL do ambiente e chamando a mesma API
+//   HTTP de server/src/neon-http.ts.
+// Sem a variável nos dois casos, nada muda: banco local só.
+// Servidor sem executePrivileged também só desliga a
+// sincronização, sem quebrar o jogo.
+//
+// O contrato da ponte (neonSqlContract abaixo) é montado à
+// mão, sem importar "@space/privileged" nem o helper
+// definePrivilegedContracts do SDK: o build standalone do
+// servidor externo usa um SDK mínimo (sdk/index.ts do
+// repositório) que não tinha esse helper, e o contrato
+// gerado importava ele — era isso que derrubava o deploy
+// (bun run build exit code 1: "No matching export ...
+// definePrivilegedContracts"). O objeto tem exatamente o
+// mesmo formato/marca/nome/esquemas do contrato de
+// server/src/privileged.ts, que continua sendo quem executa
+// dentro da Muse.
 
-import type { Ctx } from "@hatch/space-sdk";
-import { privileged } from "@space/privileged";
+import { z, type Ctx } from "@hatch/space-sdk";
+import type { NeonHttpQuery, NeonHttpResult } from "./neon-http";
 import * as schema from "./schema";
 
-// ---------- configuração ----------
-// Quem sabe se há NEON_DATABASE_URL neste servidor é a ponte
-// (server/src/privileged.ts). Aqui guardamos a resposta: sem
-// a variável (Muse/local), tudo abaixo vira não-operação e
-// o jogo roda só no banco local, como sempre.
-
-type NeonQuery = {
-  query: string;
-  params: (string | number | null | string[])[];
+// contrato da ponte dentro da Muse (mesmo nome e mesmos
+// esquemas de server/src/privileged.ts): as ações duráveis
+// declaram ele em actions.ts e o ctx.executePrivileged
+// entrega as consultas pro handler de lá
+export const neonSqlContract = {
+  __brand: "@hatch/space-sdk/privileged-contract/v1" as const,
+  name: "neonSql" as const,
+  request: z.object({
+    queries: z
+      .array(
+        z.object({
+          query: z.string().min(1).max(200_000),
+          params: z
+            .array(
+              z.union([
+                z.string(),
+                z.number(),
+                z.null(),
+                z.array(z.string()),
+              ]),
+            )
+            .max(5_000),
+        }),
+      )
+      .min(1)
+      .max(200),
+  }),
+  response: z.object({
+    // false = sem NEON_DATABASE_URL neste servidor (Muse/
+    // local): jogo segue só no banco local
+    enabled: z.boolean(),
+    results: z.array(
+      z.array(
+        z.record(
+          z.string(),
+          z.union([z.string(), z.number(), z.boolean(), z.null()]),
+        ),
+      ),
+    ),
+    error: z.string().nullable(),
+  }),
+  timeoutMs: 15_000,
 };
+
+// ---------- configuração ----------
+// Sem NEON_DATABASE_URL neste servidor (Muse/local), tudo
+// abaixo vira não-operação e o jogo roda só no banco local,
+// como sempre. Guardamos a resposta pra não perguntar de
+// novo a cada ação.
+
+type NeonQuery = NeonHttpQuery;
 
 let neonState: "unknown" | "on" | "off" = "unknown";
 let neonRetryAt = 0;
@@ -61,13 +126,33 @@ export function neonEnabled(): boolean {
   return neonState !== "off" || Date.now() >= neonRetryAt;
 }
 
+type NeonSqlExecutor = (
+  contract: typeof neonSqlContract,
+  args: { queries: NeonQuery[] },
+) => Promise<NeonHttpResult>;
+
 async function neonSql(
   ctx: Ctx,
   queries: NeonQuery[],
 ): Promise<Record<string, unknown>[][]> {
-  const response = await ctx.executePrivileged(privileged.neonSql, {
-    queries,
-  });
+  // quem executa é o lado do servidor: dentro da Muse, a
+  // ponte de server/src/privileged.ts; no standalone, o
+  // servidor do repositório (server/src/index.ts de lá)
+  // lendo NEON_DATABASE_URL do ambiente. Sem
+  // executePrivileged neste servidor, a sincronização só
+  // desliga em silêncio e o jogo segue no banco local.
+  const executor = (ctx as { executePrivileged?: unknown })
+    .executePrivileged;
+  if (typeof executor !== "function") {
+    neonState = "off";
+    neonRetryAt = Date.now() + 5 * 60_000;
+    throw new NeonDisabled();
+  }
+  const response = await (executor as NeonSqlExecutor).call(
+    ctx,
+    neonSqlContract,
+    { queries },
+  );
   if (!response.enabled) {
     neonState = "off";
     neonRetryAt = Date.now() + 5 * 60_000;

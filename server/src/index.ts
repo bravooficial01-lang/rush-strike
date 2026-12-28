@@ -12,6 +12,7 @@ import {
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import type { BlobHead, BlobPutOptions, BlobStore, Ctx } from "@hatch/space-sdk";
 import { Actions } from "./actions";
+import { runNeonHttpSql, validNeonConnectionString } from "./neon-http";
 import * as schema from "./schema";
 
 const ROOT_DIR = resolve(import.meta.dir, "../..");
@@ -196,6 +197,34 @@ function createCtx(): Ctx {
     db: (<TSchema extends Record<string, unknown>>() =>
       orm as unknown as import("drizzle-orm/bun-sqlite").BunSQLiteDatabase<TSchema>),
     blobs: blobStore,
+    // Ponte com o banco externo (Neon/Postgres) das contas,
+    // fora da Muse: as ações duráveis chamam
+    // ctx.executePrivileged(neonSqlContract, { queries })
+    // (server/src/neon.ts) e aqui, do lado do servidor, a
+    // variável NEON_DATABASE_URL é lida do ambiente (painel
+    // do Render/Fly.io — a chave nunca vai no código nem no
+    // chat) e as consultas rodam pela API HTTP do Neon
+    // (server/src/neon-http.ts, a mesma que a ponte de
+    // server/src/privileged.ts usa dentro da Muse). Sem a
+    // variável, responde desligado e o jogo usa só o banco
+    // local, como sempre.
+    async executePrivileged(contract, args) {
+      if (contract?.name !== "neonSql") {
+        throw new Error(
+          `ctx.executePrivileged(${contract?.name ?? "?"}) não existe neste servidor`,
+        );
+      }
+      const connectionString = validNeonConnectionString(
+        process.env.NEON_DATABASE_URL ?? process.env.DATABASE_URL,
+      );
+      if (!connectionString) {
+        return { enabled: false, results: [], error: null } as never;
+      }
+      const { queries } = args as {
+        queries: Parameters<typeof runNeonHttpSql>[1];
+      };
+      return runNeonHttpSql(connectionString, queries) as never;
+    },
     viewer: {
       isOwner: process.env.RUSH_STRIKE_OWNER === "1",
     },
@@ -370,3 +399,4 @@ const server = Bun.serve({
 });
 
 console.log(`[server] Rush Strike running on http://${server.hostname}:${server.port}`);
+

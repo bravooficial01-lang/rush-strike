@@ -26,12 +26,12 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
 import { and, asc, eq, gt, inArray, lt, ne } from "drizzle-orm";
 import * as schema from "./schema";
-import { privileged } from "@space/privileged";
 import {
   neonDeleteAvatar,
   neonPull,
   neonPush,
   neonSaveAvatar,
+  neonSqlContract,
 } from "./neon";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
@@ -41,7 +41,12 @@ import {
 // ver server/src/neon.ts. Sem a variável (Muse/local), a
 // baixa/subida não fazem nada e a ação roda como sempre. O
 // sync da partida e o ping NÃO usam isto: partida nunca
-// espera banco externo, ping intacto.
+// espera banco externo, ping intacto. O contrato declarado
+// é o neonSqlContract de server/src/neon.ts (mesmo nome e
+// esquemas da ponte de server/src/privileged.ts, sem
+// importar "@space/privileged": o build standalone do
+// servidor externo não resolve esse apelido nem tem o
+// helper do SDK, e o deploy caía no bun run build).
 function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec: {
   request: Req;
   response: Res;
@@ -52,7 +57,7 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
     request: spec.request,
     response: spec.response,
     description: spec.description,
-    privileged: [privileged.neonSql],
+    privileged: [neonSqlContract],
     async handler(ctx, args) {
       await neonPull(ctx);
       const result = await spec.handler(ctx, args);
