@@ -2091,7 +2091,7 @@ async function profileByKey(
 }
 
 // Ajustes do jogador em colunas próprias do perfil (set_*):
-// arma, arena, FPS, qualidade, música, personagem, skin,
+// arma, arena, FPS, gráficos (Baixo/Alto), música, personagem, skin,
 // layout e transparência dos botões. Lidos e gravados só
 // com a chave do perfil, nas ações
 // getProfileSettings/saveProfileSettings no fim do arquivo.
@@ -2130,7 +2130,7 @@ const profileSettingsSchema = z.object({
   weapon: weaponSettingSchema,
   redWeapon: weaponSettingSchema,
   fps: z.union([z.literal(60), z.literal(90), z.literal(120)]),
-  quality: z.enum(["leve", "720p", "1080p"]),
+  graphics: z.enum(["baixo", "alto"]),
   showFps: z.boolean(),
   musicOn: z.boolean(),
   arena: z.enum(["classica", "ferro-velho", "pos-apocalipse", "faroeste"]),
@@ -2214,7 +2214,13 @@ async function profileSettingsOf(
     redWeapon: profile.setRedWeapon ?? "fuzil",
     fps:
       profile.setFps === 60 || profile.setFps === 90 ? profile.setFps : 120,
-    quality: profile.setQuality ?? "1080p",
+    // gráficos: valor novo (baixo/alto) vale como tá; valor
+    // antigo da qualidade mapeia — "leve" vira Baixo, HD/Full
+    // HD e coluna vazia viram Alto (padrão)
+    graphics:
+      profile.setQuality === "baixo" || profile.setQuality === "leve"
+        ? "baixo"
+        : "alto",
     showFps: profile.setShowFps !== 0,
     musicOn: profile.setMusicOn !== 0,
     arena: profile.setArena ?? "classica",
@@ -4943,7 +4949,7 @@ export const Actions = {
 
   getProfileSettings: defineAction({
     description:
-      "Devolve os ajustes salvos no perfil do jogador (arma, arena, FPS, qualidade, música, personagem, skin, layout e transparência dos botões), provado pela chave do perfil dele; sem chave do perfil válida ou sem ajuste salvo devolve null.",
+      "Devolve os ajustes salvos no perfil do jogador (arma, arena, FPS, gráficos Baixo/Alto, música, personagem, skin, layout e transparência dos botões), provado pela chave do perfil dele; sem chave do perfil válida ou sem ajuste salvo devolve null.",
     request: z.object({ profileKey: profileKeySchema }),
     response: z.object({ settings: profileSettingsSchema.nullable() }),
     async handler(ctx, args) {
@@ -4984,7 +4990,7 @@ export const Actions = {
           setWeapon: st.weapon,
           setRedWeapon: st.redWeapon,
           setFps: st.fps,
-          setQuality: st.quality,
+          setQuality: st.graphics,
           setShowFps: st.showFps ? 1 : 0,
           setMusicOn: st.musicOn ? 1 : 0,
           setArena: st.arena,

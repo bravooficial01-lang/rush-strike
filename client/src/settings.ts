@@ -1,4 +1,4 @@
-// Ajustes do jogador: arma, arena, FPS, qualidade, música,
+// Ajustes do jogador: arma, arena, FPS, gráficos (Baixo/Alto), música,
 // personagem, skin, layout e transparência dos botões.
 //
 // Com o perfil aberto, os ajustes moram nas colunas do perfil
@@ -24,7 +24,7 @@ import type {
   ArenaId,
   CharacterId,
   FpsCap,
-  Quality,
+  GraphicsMode,
   SkinId,
   WeaponId,
 } from "./game";
@@ -45,7 +45,9 @@ export interface PlayerSettings {
   weapon: WeaponId;
   redWeapon: WeaponId;
   fps: FpsCap;
-  quality: Quality;
+  // gráficos: "baixo" = visual antigo sem luz/sombra/efeitos
+  // de tiro novos; "alto" = visual com luz, sombra e efeitos
+  graphics: GraphicsMode;
   showFps: boolean;
   musicOn: boolean;
   arena: ArenaId;
@@ -66,7 +68,7 @@ const DEFAULT_SETTINGS: PlayerSettings = {
   weapon: "fuzil",
   redWeapon: "fuzil",
   fps: 120,
-  quality: "1080p",
+  graphics: "alto",
   showFps: true,
   musicOn: true,
   arena: "classica",

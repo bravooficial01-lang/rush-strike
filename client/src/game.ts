@@ -2169,8 +2169,12 @@ function rayRectDist(x: number, y: number, dx: number, dy: number, r: { x: numbe
 }
 // ---------- o jogo ----------
 export type FpsCap = 60 | 90 | 120;
-// qualidade gráfica: lado menor da resolução interna (1080p = Full HD)
-export type Quality = "leve" | "720p" | "1080p";
+// gráficos (Configurações > Gráficos): Baixo = visual antigo
+// (v187), sem luz ambiente nova, sem sombra projetada e sem os
+// efeitos de tiro da v188, com resolução interna menor pra
+// celular fraco; Alto = visual da v188, com luz, sombra e
+// efeitos de tiro em Full HD. Só desenho: gameplay igual.
+export type GraphicsMode = "baixo" | "alto";
 
 export interface GameOpts {
   mode: "online" | "bot" | "local" | "duo";
@@ -2183,7 +2187,7 @@ export interface GameOpts {
   initialPhase?: "waiting" | "countdown";
   weapon: WeaponId;
   fpsCap?: FpsCap;
-  quality?: Quality;
+  graphics?: GraphicsMode;
   // contador de FPS na partida (Configurações > Taxa de quadros)
   showFps?: boolean;
   robotWeapon?: WeaponId;
@@ -2513,7 +2517,7 @@ export class Game {
       foe2.skin = duoSkins[2];
       this.players = [p0, p1, ally, foe2];
     }
-    this.particleScale = opts.quality === "leve" ? 0.65 : opts.quality === "720p" ? 1 : 1.25;
+    this.particleScale = opts.graphics === "baixo" ? 0.65 : 1.25;
     this.buildObstacles();
     this.spawnPositions();
     if (opts.mode === "online") {
@@ -2578,6 +2582,34 @@ export class Game {
     this.bgDirty = true;
   }
 
+  // Gráficos Alto = luz/sombra/efeitos da v188; Baixo = visual
+  // antigo, sem nada disso. Trocar vale na hora, sem reiniciar
+  // a partida: o fundo parado (sombras dos covers + luz
+  // ambiente) é redesenhado, a resolução interna acompanha e
+  // as partículas dos efeitos novos somem na troca pro Baixo.
+  private fxHigh(): boolean {
+    return this.opts.graphics !== "baixo";
+  }
+
+  setGraphics(mode: GraphicsMode) {
+    if (this.opts.graphics === mode) return;
+    this.opts.graphics = mode;
+    this.particleScale = mode === "baixo" ? 0.65 : 1.25;
+    // a escolha nova manda na resolução: o teto que a
+    // adaptativa baixou na partida não segura o modo novo
+    // (se pesar de novo, ela baixa outra vez sozinha)
+    this.dprCap = Number.POSITIVE_INFINITY;
+    this.qualityT = 0;
+    this.frameMsEma = 16;
+    if (mode === "baixo") {
+      this.particles = this.particles.filter(
+        (pt) => !pt.kind || pt.kind === "debris",
+      );
+    }
+    this.bgDirty = true;
+    this.applyResize();
+  }
+
   // evento de resize da janela: agrupa a rajada (barrinha do
   // app aparecendo/sumindo, entrada na tela cheia disparam
   // vários seguidos) num ajuste só no próximo quadro
@@ -2591,15 +2623,15 @@ export class Game {
   };
 
   private applyResize() {
-    // Resolução interna pela qualidade escolhida (Configurações):
-    // o lado menor do desenho mira 1080 (Full HD), 720 (HD) ou 540
-    // (leve). Num Galaxy A06 (tela 720x1600, ~360px de CSS) o 1080p
-    // desenha em 1080x2400 — bem mais nítido que o desenho antigo.
+    // Resolução interna pelos gráficos escolhidos
+    // (Configurações): Alto mira 1080 no lado menor (Full HD),
+    // Baixo mira 720 pra pesar menos. Num Galaxy A06 (tela
+    // 720x1600, ~360px de CSS) o Alto desenha em 1080x2400.
     // Se o aparelho não segurar o ritmo, a qualidade adaptativa
     // baixa a resolução aos poucos pra não travar — e o resize
     // respeita esse teto já baixado (dprCap), pra não voltar a
     // cair degrau a degrau piscando preto a cada degrau.
-    const target = this.opts.quality === "leve" ? 540 : this.opts.quality === "720p" ? 720 : 1080;
+    const target = this.opts.graphics === "baixo" ? 720 : 1080;
     const shortSide = Math.max(1, Math.min(window.innerWidth, window.innerHeight));
     this.dpr = Math.min(clamp(target / shortSide, 1, 3.25), this.dprCap);
     this.applySize();
@@ -2630,7 +2662,7 @@ export class Game {
     this.canvas.style.height = `${H}px`;
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.ctx.imageSmoothingEnabled = true;
-    this.ctx.imageSmoothingQuality = this.opts.quality === "leve" ? "medium" : "high";
+    this.ctx.imageSmoothingQuality = this.opts.graphics === "baixo" ? "medium" : "high";
     this.bgDirty = true;
     // o redimensionamento apagou o canvas: redesenha já neste
     // mesmo instante, sem esperar o próximo quadro, pra tela
@@ -3771,8 +3803,11 @@ export class Game {
 
   private burst(
     x: number, y: number, color: string, n: number, speed: number,
-    kind: Particle["kind"] = "debris",
+    kindIn: Particle["kind"] = "debris",
   ) {
+    // Gráficos Baixo: sem faísca/poeira/fumaça da v188 — o
+    // efeito volta a ser o pedacinho simples do visual antigo
+    const kind = this.fxHigh() ? kindIn : "debris";
     const count = Math.max(2, Math.round(n * this.particleScale));
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -3799,6 +3834,8 @@ export class Game {
     x: number, y: number, angle: number, spread: number, color: string,
     n: number, speed: number, kind: Particle["kind"] = "spark",
   ) {
+    // jato direcional é efeito da v188: no Baixo não sai
+    if (!this.fxHigh()) return;
     const count = Math.max(1, Math.round(n * this.particleScale));
     for (let i = 0; i < count; i++) {
       const a = angle + (Math.random() * 2 - 1) * spread;
@@ -3825,6 +3862,12 @@ export class Game {
     x: number, y: number, backAngle: number,
     sparkColor: string, dustColor: string, sparks: number, dust: number,
   ) {
+    if (!this.fxHigh()) {
+      // Baixo: impacto simples do visual antigo, sem
+      // faísca/poeira por material
+      this.burst(x, y, dustColor, 7, 150);
+      return;
+    }
     this.spray(x, y, backAngle, 0.85, sparkColor, sparks, 300, "spark");
     this.spray(x, y, backAngle, 1.15, dustColor, dust, 95, "dust");
     this.spray(x, y, backAngle, 0.7, dustColor, Math.max(2, dust - 2), 190, "debris");
@@ -4292,6 +4335,10 @@ export class Game {
   private hitFx(p: Player, amount: number, x: number, y: number) {
     p.flash = 0.22;
     p.hitAngle = Math.atan2(y - p.y, x - p.x);
+    if (!this.fxHigh()) {
+      // Baixo: impacto simples do visual antigo
+      this.burst(x, y, "#ef4444", 8, 190);
+    }
     // impacto espirrando pra fora do corpo + poeira da roupa
     this.spray(x, y, p.hitAngle, 0.9, "#ef4444", 8, 280, "spark");
     this.spray(x, y, p.hitAngle, 1.1, "#fca5a5", 4, 170, "debris");
@@ -5620,7 +5667,7 @@ export class Game {
     for (const p of this.players) {
       if (p.dead) continue;
       const sp = Math.hypot(p.vx, p.vy);
-      if (sp > 300 && Math.random() < dt * 9 * this.particleScale) {
+      if (this.fxHigh() && sp > 300 && Math.random() < dt * 9 * this.particleScale) {
         this.particles.push({
           x: p.x - (p.vx / sp) * 14 + (Math.random() - 0.5) * 10,
           y: p.y - (p.vy / sp) * 14 + 8 + (Math.random() - 0.5) * 8,
@@ -7598,12 +7645,13 @@ export class Game {
       // clarão do cano em camadas (v188): brilho radial que
       // ilumina em volta, estrela de chamas tremulando a cada
       // tiro, miolo branco quente e chaminha dos respiros
-      // laterais. No Leve fica só a estrela, sem o brilho.
+      // laterais. No Baixo fica só a estrela simples antiga,
+      // sem o brilho que ilumina em volta.
       const fs = (p.weapon === "escopeta" ? 1.7 : p.weapon === "thompson" ? 1.2 : 0.95) * (master ? 1.3 : 1);
       const flick = 0.82 + Math.random() * 0.4;
       const hot = master ? "#facc15" : diamond ? "#38bdf8" : "#fbbf24";
       const pale = master ? "#fef08a" : diamond ? "#bae6fd" : "#fde68a";
-      if (this.opts.quality !== "leve") {
+      if (this.fxHigh()) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         const glow = ctx.createRadialGradient(muzzleX + 4, 0, 1, muzzleX + 4, 0, 30 * fs);
@@ -7686,11 +7734,12 @@ export class Game {
     const helmetLight = green ? "#65a30d" : "#c8b280";
     const helmetBlotch = green ? "#1a3d1e" : "#7c6540";
     const rewardColor = master ? "#facc15" : "#38bdf8";
-    // sombra projetada no chão (v188): camadas deslocadas na
-    // direção contrária à luz da arena — borda macia sem usar
-    // blur (leve no celular) + sombra de contato escura nos
-    // pés, que é o que "cola" o personagem no chão
-    {
+    // sombra projetada no chão (v188, só no Alto): camadas
+    // deslocadas na direção contrária à luz da arena — borda
+    // macia sem usar blur (leve no celular) + sombra de contato
+    // escura nos pés, que é o que "cola" o personagem no chão.
+    // No Baixo o personagem fica sem sombra, como no antigo.
+    if (this.fxHigh()) {
       const L = this.arenaLight();
       const rot = Math.atan2(L.dy, L.dx);
       const layers: [number, number, number][] = [
@@ -10831,12 +10880,13 @@ export class Game {
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // sombras projetadas dos covers (v188): cada obstáculo
-    // joga sombra no chão na direção contrária à luz da
-    // arena, mais comprida quanto mais alto ele é (saloon e
-    // ruína compridas, saco de areia curtinha). Fica na
-    // camada estática: custo zero por frame, até no Leve.
-    {
+    // sombras projetadas dos covers (v188, só no Alto): cada
+    // obstáculo joga sombra no chão na direção contrária à
+    // luz da arena, mais comprida quanto mais alto ele é
+    // (saloon e ruína compridas, saco de areia curtinha).
+    // Fica na camada estática: custo zero por frame. No
+    // Baixo os covers ficam sem sombra projetada, como antes.
+    if (this.fxHigh()) {
       const L = this.arenaLight();
       const heights: Record<string, number> = {
         saloon: 46, ruin: 42, car: 34, wagon: 32, brick: 28,
@@ -10846,9 +10896,9 @@ export class Game {
       ctx.save();
       this.roundRect(0, 0, AW, AH, 14);
       ctx.clip();
-      const layers: [number, number][] = this.opts.quality === "leve"
-        ? [[1, 0.22]]
-        : [[1.3, 0.1], [1, 0.15], [0.68, 0.16]];
+      const layers: [number, number][] = [
+        [1.3, 0.1], [1, 0.15], [0.68, 0.16],
+      ];
       for (const o of this.obstacles) {
         if (o.dead) continue;
         const hgt = (heights[o.type ?? ""] ?? 22) * L.len;
@@ -10942,8 +10992,11 @@ export class Game {
       ctx.stroke();
     }
 
-    // vinheta/sombra sutil nas bordas internas: a arena se
-    // destaca do fundo sem escurecer o centro onde a luta rola
+    // vinheta + luz ambiente (v188, só no Alto): a arena se
+    // destaca do fundo sem escurecer o centro onde a luta
+    // rola. No Baixo o chão fica chapado, como no antigo —
+    // só a borda da arena continua.
+    if (this.fxHigh()) {
     ctx.save();
     this.roundRect(0, 0, AW, AH, 14);
     ctx.clip();
@@ -10997,6 +11050,7 @@ export class Game {
     this.roundRect(1.5, 1.5, AW - 3, AH - 3, 13);
     ctx.stroke();
     ctx.restore();
+    }
 
     ctx.restore();
   }
@@ -11092,7 +11146,7 @@ export class Game {
     // poeira ambiente flutuando na luz da arena (v188):
     // pontinhos derivando devagar, calculados do relógio —
     // sem estado e sem custo no Leve
-    if (this.opts.quality !== "leve" && this.particleScale > 0.45) {
+    if (this.fxHigh() && this.particleScale > 0.45) {
       const L = this.arenaLight();
       ctx.fillStyle = `rgba(${L.tint},.16)`;
       for (let i = 0; i < 26; i++) {
@@ -11105,9 +11159,9 @@ export class Game {
       }
     }
 
-    // luz do disparo (v188): quem atira ilumina o chão e os
-    // covers em volta por um instante, na cor do clarão
-    if (this.opts.quality !== "leve") {
+    // luz do disparo (v188, só no Alto): quem atira ilumina o
+    // chão e os covers em volta por um instante, na cor do clarão
+    if (this.fxHigh()) {
       for (const p of this.players) {
         if (p.dead || p.muzzle <= 0.03) continue;
         if (p === this.opp && !this.oppSeenOrBot()) continue;
@@ -11140,9 +11194,9 @@ export class Game {
 
     for (const bl of this.bullets) {
       const owner = this.players[bl.owner] ?? this.me;
-      // sombrinha da bala no chão, deslocada na direção da
-      // sombra da arena: dá altura e velocidade ao traçante
-      {
+      // sombrinha da bala no chão (só no Alto), deslocada na
+      // direção da sombra da arena: dá altura ao traçante
+      if (this.fxHigh()) {
         const L = this.arenaLight();
         ctx.strokeStyle = "rgba(0,0,0,.32)";
         ctx.lineWidth = 3;
@@ -11182,10 +11236,10 @@ export class Game {
       if (p !== this.me) this.drawPlayer(p);
     }
     if (!this.me.dead) this.drawPlayer(this.me);
-    // luz no personagem (v188): clarão macio do lado da luz
-    // da arena por cima do corpo — volume sem redesenhar
-    // cada personagem. Fora no Leve.
-    if (this.opts.quality !== "leve" && this.particleScale > 0.45) {
+    // luz no personagem (v188, só no Alto): clarão macio do
+    // lado da luz da arena por cima do corpo — volume sem
+    // redesenhar cada personagem.
+    if (this.fxHigh() && this.particleScale > 0.45) {
       const L = this.arenaLight();
       ctx.save();
       ctx.globalCompositeOperation = "lighter";

@@ -166,10 +166,10 @@ export const matchQueue = sqliteTable("match_queue", {
 // `profileId` é a chave interna do
 // perfil, nunca mostrada. O rank sai dos pontos, igual ao
 // ranking global. `verified` é o selo de verificado de
-// influenciador: só o perfil do dono do jogo tem (marcado no
-// servidor), perfil novo nasce sempre sem selo, e esse nome é
-// reservado — pelo link público ninguém entra nele, só quem
-// abre o jogo como dono, dentro do app.
+// influenciador: só a conta exata do dono (danielserra) tem,
+// restaurada no servidor com prova de posse (senha certa ou
+// chave salva), dentro ou fora do app; nome parecido nunca
+// ganha selo e conta nova no link público nasce sem selo.
 export const profiles = sqliteTable("profiles", {
   profileId: text("profile_id").primaryKey(),
   name: text("name").notNull(),
@@ -198,7 +198,7 @@ export const profiles = sqliteTable("profiles", {
   avatarBlobKey: text("avatar_blob_key"),
   // ajustes do jogador, em colunas próprias do perfil (null =
   // nunca mexeu, vale o padrão do jogo): arma dele e do
-  // vermelho do X1 Local, FPS, qualidade, contador de FPS,
+  // vermelho do X1 Local, FPS, gráficos (Baixo/Alto), contador de FPS,
   // música, arena da 1ª rodada, personagem dele e do
   // vermelho, skin do Mestre, layout e transparência dos
   // botões. Lidos e gravados só com a chave do perfil
@@ -210,7 +210,14 @@ export const profiles = sqliteTable("profiles", {
     enum: ["fuzil", "escopeta", "p40", "mp5", "p90", "thompson"],
   }),
   setFps: integer("set_fps"),
-  setQuality: text("set_quality", { enum: ["leve", "720p", "1080p"] }),
+  // gráficos salvos na conta: "baixo" (visual antigo, leve) ou
+  // "alto" (luz, sombra e efeitos de tiro). Os valores antigos
+  // da qualidade ("leve"/"720p"/"1080p") continuam no tipo pra
+  // leitura mapear quem já tinha ajuste salvo: leve -> baixo,
+  // HD/Full HD -> alto (ver profileSettingsOf em actions.ts)
+  setQuality: text("set_quality", {
+    enum: ["baixo", "alto", "leve", "720p", "1080p"],
+  }),
   setShowFps: integer("set_show_fps"),
   setMusicOn: integer("set_music_on"),
   setArena: text("set_arena", {

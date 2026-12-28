@@ -136,7 +136,16 @@ const FIELDS = actionFields<typeof Actions>();
 // adaptativa continua baixando partículas se pesar.
 // Gameplay, controles, HUD, patentes, contas, músicas e
 // gemido intactos. Arena Faroeste continua (troca é outro passo).
-const GAME_VERSION = "v188";
+// v189: duas opções de gráficos nas Configurações, a pedido
+// do dono — Baixo volta ao visual antigo (v187), sem luz
+// ambiente nova, sem sombra projetada e sem os efeitos de
+// tiro da v188, mais leve pro celular; Alto é o visual da
+// v188, com luz, sombra e efeitos de tiro. A escolha fica
+// salva na conta (quem tinha Leve cai no Baixo, quem tinha
+// HD/Full HD cai no Alto) e trocar vale na hora, sem
+// reiniciar. Gameplay, controles, HUD, patentes, contas,
+// músicas e gemido intactos.
+const GAME_VERSION = "v189";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -157,7 +166,7 @@ import {
   type FpsCap,
   type NetEvent,
   type Phase,
-  type Quality,
+  type GraphicsMode,
   type RewardTier,
   type SkinId,
   type WeaponId,
@@ -3268,8 +3277,9 @@ function BravoGame() {
   // toca no botão 😊 na partida e os emojis aparecem pra escolher
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [fpsCap, setFpsCap] = useState<FpsCap>(() => settings.fps);
-  // qualidade gráfica: Full HD 1080p por padrão, baixa nos Ajustes
-  const [quality, setQuality] = useState<Quality>(() => settings.quality);
+  // gráficos: Alto por padrão (luz, sombra e efeitos de tiro);
+  // Baixo volta ao visual antigo e leve, nas Configurações
+  const [graphics, setGraphics] = useState<GraphicsMode>(() => settings.graphics);
   // contador de FPS na partida: ativado por padrão, desliga nos Ajustes
   const [showFps, setShowFps] = useState<boolean>(() => settings.showFps);
   // música do menu e de ação na partida: ligada por padrão, desliga
@@ -4521,13 +4531,16 @@ function BravoGame() {
     if (screen === "menu") startBackdrop();
   };
 
-  const pickQuality = (q: Quality) => {
-    setQuality(q);
+  const pickGraphics = (mode: GraphicsMode) => {
+    setGraphics(mode);
     try {
-      updateSettings({ quality: q });
+      updateSettings({ graphics: mode });
     } catch {
       /* ok */
     }
+    // vale na hora: se tiver partida rodando, o jogo troca o
+    // visual sem reiniciar; no menu, só limpa o fundo
+    gameRef.current?.setGraphics(mode);
     if (screen === "menu") startBackdrop();
   };
 
@@ -4683,7 +4696,7 @@ function BravoGame() {
         mySkin: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).skin,
         weapon,
         fpsCap,
-        quality,
+        graphics,
         showFps,
         controls: controlsLayout,
         controlsOpacity,
@@ -4706,7 +4719,7 @@ function BravoGame() {
       game.start();
       setScreen("online");
     },
-    [destroyGame, weapon, character, skin, fpsCap, quality, showFps, arena, controlsLayout, controlsOpacity, registerRankedMatch],
+    [destroyGame, weapon, character, skin, fpsCap, graphics, showFps, arena, controlsLayout, controlsOpacity, registerRankedMatch],
   );
 
   const backToMenu = useCallback(() => {
@@ -5100,13 +5113,13 @@ function BravoGame() {
 
   // ---------- conta do jogador (nome + senha) ----------
   // o nome vem da conta: não tem campo de nome solto na tela online
-  // ajustes guardados no perfil (arma, arena, FPS, qualidade,
+  // ajustes guardados no perfil (arma, arena, FPS, gráficos,
   // música, layout/transparência dos botões) voltam ao entrar
   const applyProfileSettings = useCallback(() => {
     setWeapon(settings.weapon);
     setRedWeapon(settings.redWeapon);
     setFpsCap(settings.fps);
-    setQuality(settings.quality);
+    setGraphics(settings.graphics);
     setShowFps(settings.showFps);
     setMusicOn(settings.musicOn);
     setArena(settings.arena);
@@ -5761,7 +5774,7 @@ function BravoGame() {
         mySkin: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).skin,
       weapon,
       fpsCap,
-      quality,
+      graphics,
       showFps,
       controls: controlsLayout,
       controlsOpacity,
@@ -5856,7 +5869,7 @@ function BravoGame() {
       mySkin: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).skin,
       weapon,
       fpsCap,
-      quality,
+      graphics,
       showFps,
       controls: controlsLayout,
       controlsOpacity,
@@ -6197,7 +6210,7 @@ function BravoGame() {
         mySkin: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).skin,
       weapon,
       fpsCap,
-      quality,
+      graphics,
       showFps,
       controls: controlsLayout,
       controlsOpacity,
@@ -8386,23 +8399,22 @@ function BravoGame() {
                         ? "Seus botões estão do seu jeito: arrasta joystick, atirar, escudo, kit e granada pra onde quiser, muda o tamanho de cada um e a transparência de todos. Fica salvo e vale em todos os modos (no X1 Local, o vermelho espelha pra ponta dele)."
                         : "Arrasta joystick, atirar, escudo, kit e granada pra onde quiser na tela, muda o tamanho de cada um e a transparência de todos, igual no Free Fire. Fica salvo e vale em todos os modos (no X1 Local, o vermelho espelha pra ponta dele)."}
                     </p>
-                    <span className="field-label">Qualidade gráfica</span>
-                    <div className="seg" role="group" aria-label="Qualidade gráfica">
+                    <span className="field-label">Gráficos</span>
+                    <div className="seg" role="group" aria-label="Gráficos">
                       {(
                         [
-                          ["leve", "Leve"],
-                          ["720p", "HD 720p"],
-                          ["1080p", "Full HD 1080p"],
-                        ] as [Quality, string][]
+                          ["baixo", "Baixo"],
+                          ["alto", "Alto"],
+                        ] as [GraphicsMode, string][]
                       ).map(([value, label]) => (
                         <button
                           key={value}
                           type="button"
-                          className={quality === value ? "on" : ""}
-                          aria-pressed={quality === value}
+                          className={graphics === value ? "on" : ""}
+                          aria-pressed={graphics === value}
                           onClick={() => {
                             unlockAudio();
-                            pickQuality(value);
+                            pickGraphics(value);
                           }}
                         >
                           {label}
@@ -8410,9 +8422,10 @@ function BravoGame() {
                       ))}
                     </div>
                     <p className="card-note">
-                      Full HD 1080p é o mais nítido. Se travar no seu
-                      celular, baixa pra HD 720p ou Leve — o jogo também
-                      baixa a resolução sozinho se começar a engasgar.
+                      Alto tem luz, sombra e efeitos de tiro. Baixo é o
+                      visual antigo, sem luz, sem sombra e sem efeitos de
+                      tiro — mais leve se travar no seu celular. A escolha
+                      fica salva na sua conta e vale na hora.
                     </p>
                     <span className="field-label">Fluidez</span>
                     <div className="seg" role="group" aria-label="Fluidez do jogo em FPS">
