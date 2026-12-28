@@ -540,18 +540,26 @@ const PERFIL_BOT = {
     recuaSemEscudo: true,
     chanceUsarCobertura: 0.5,
   },
+  // v190 (pedido do dono: "deixa o nível difícil só um pouco
+  // mais difícil que o normal, se não fica impossível ganhar"):
+  // cada número é só um degrau acima do normal — reação um
+  // pouco mais rápida, mira um pouco melhor, um pouco mais de
+  // strafe/escudo/granada/cobertura. Antes o salto era grande
+  // (reação 0,22s, erro 3°, chances de 0,85–0,9) e o bot ficava
+  // apelão. Fácil e normal não mudaram; dano e vida são os
+  // mesmos em todos os níveis.
   dificil: {
-    tempoReacao: 0.22,
-    erroMiraGraus: 3,
-    preverMovimento: true, // mira onde o jogador vai estar
-    cadenciaTiro: 0.4,
-    chanceStrafe: 0.9,
-    chanceUsarEscudo: 0.85,
-    chanceUsarGranada: 0.7,
-    vidaParaCurar: 0.55,
+    tempoReacao: 0.42,
+    erroMiraGraus: 6.5,
+    preverMovimento: true, // prevê só parte do caminho (ver DIFF)
+    cadenciaTiro: 0.55,
+    chanceStrafe: 0.7,
+    chanceUsarEscudo: 0.7,
+    chanceUsarGranada: 0.5,
+    vidaParaCurar: 0.5,
     buscaCoberturaParaCurar: true,
     recuaSemEscudo: true,
-    chanceUsarCobertura: 0.85,
+    chanceUsarCobertura: 0.6,
   },
 };
 
@@ -578,8 +586,9 @@ const botMedio = {
 // O resto do comportamento (velocidade, duração da rajada,
 // quanto a bala curva atrás do alvo — home — e ritmo de trocar
 // de lado do strafe) acompanha o nível: o fácil anda
-// devagar e troca de direção raramente; o difícil anda rápido e
-// troca toda hora. O dano do tiro é cheio em todos os níveis (o
+// devagar e troca de direção raramente; o difícil anda um
+// pouco mais rápido que o normal e troca de lado um pouco
+// mais seguido (v190: só um degrau acima do normal). O dano do tiro é cheio em todos os níveis (o
 // mesmo do jogador): o que muda é o perfil acima.
 const DIFF: Record<
   Difficulty,
@@ -634,10 +643,17 @@ const DIFF: Record<
     cover: PERFIL_BOT.normal.chanceUsarCobertura,
   },
   dificil: {
-    speed: 1.07, burst: 1.35, home: 2.0, strafe: 0.65, strafeAmp: 0.85,
+    // só um pouco acima do normal (v190): anda quase na
+    // velocidade do jogador (antes era mais rápido que ele),
+    // rajada um pouco mais longa, bala curva só um pouco mais
+    // e troca de lado um pouco mais rápido. A previsão de
+    // movimento é parcial (0,4 do caminho da bala, antes era
+    // quase total): ele antecipa um pouco o desvio, sem grudar
+    // a mira onde o jogador vai estar.
+    speed: 0.97, burst: 1.1, home: 1.3, strafe: 0.95, strafeAmp: 0.82,
     react: PERFIL_BOT.dificil.tempoReacao,
     err: (PERFIL_BOT.dificil.erroMiraGraus * Math.PI) / 180,
-    lead: PERFIL_BOT.dificil.preverMovimento ? 0.95 : 0,
+    lead: PERFIL_BOT.dificil.preverMovimento ? 0.4 : 0,
     pause: PERFIL_BOT.dificil.cadenciaTiro,
     strafeChance: PERFIL_BOT.dificil.chanceStrafe,
     shield: PERFIL_BOT.dificil.chanceUsarEscudo,
@@ -3776,9 +3792,10 @@ export class Game {
         const robotSees = !robot || los;
         if (controlling && robotSees && Math.abs(angleDiff(to, p.angle)) <= cone && (los || grace)) {
           if (robot && botDiff) {
-            // mira do bot: com preverMovimento (só o difícil)
-            // aponta pra onde o jogador vai estar quando a bala
-            // chegar; sem ele, mira onde o jogador tá agora. O
+            // mira do bot: com preverMovimento (só o difícil, e só
+            // parte do caminho — lead parcial) aponta um pouco à
+            // frente de onde o jogador vai estar; sem ele, mira
+            // onde o jogador tá agora. O
             // erro erroMiraGraus do nível vai por cima
             const travel = d / WEAPONS[p.weapon].speed;
             target =
@@ -4952,7 +4969,7 @@ export class Game {
       ai.strafe *= -1;
       ai.strafeT = D.strafe * (0.7 + Math.random() * 0.7);
       // chanceStrafe do perfil, sorteada por decisão: o fácil
-      // quase nunca desvia de lado, o difícil quase sempre
+      // quase nunca desvia de lado, o difícil desvia mais que o normal
       ai.strafeOn = Math.random() < D.strafeChance;
     }
     // erro de mira: sorteia dentro da margem erroMiraGraus do nível
@@ -4972,10 +4989,12 @@ export class Game {
     // corredor. Vale pra quem tem recuaSemEscudo/
     // buscaCoberturaParaCurar no perfil (normal, meio-termo e
     // difícil; o fácil continua ingênuo, cura exposto e não
-    // recua). No difícil é sempre e na hora; nos outros níveis
-    // a chanceUsarCobertura ganha um empurrão e, se o sorteio
-    // falhar, ele repensa rapidinho (0,9s) em vez de esquecer
-    // por 2,5s com o escudo quebrado. Vida baixa recua mesmo
+    // recua). A chanceUsarCobertura ganha um empurrão no
+    // emergência (o difícil, com chance maior no perfil, recua
+    // quase sempre — mas não é mais garantido como antes da
+    // v190) e, se o sorteio falhar, ele repensa rapidinho
+    // (0,9s) em vez de esquecer por 2,5s com o escudo
+    // quebrado. Vida baixa recua mesmo
     // sem kit sobrando: quebrar a linha de tiro e esperar o
     // escudo voltar já vale a corrida. Vale também sem linha
     // de tiro: o escudo quebrou na troca e o adversário sumiu
@@ -5001,10 +5020,7 @@ export class Game {
     const emergency =
       (D.retreatNoShield && shieldDown) || (D.coverHeal && p.hp <= D.healHp);
     if (ai.mode !== "cover" && emergency && ai.coverRollT <= 0) {
-      const chance =
-        difficulty === "dificil"
-          ? 1
-          : Math.min(1, D.cover + 0.35) * (0.7 + 0.3 * skill);
+      const chance = Math.min(1, D.cover + 0.35) * (0.7 + 0.3 * skill);
       if (Math.random() < chance) {
         tryCover(1.8 + Math.random() * 0.9, true);
       } else {
@@ -5089,7 +5105,7 @@ export class Game {
     } else if (sees) {
       // combate: mantém a distância boa da arma dele e desvia de
       // lado quando o sorteio chanceStrafe deixou (strafeOn) —
-      // o fácil quase nunca, o difícil quase sempre. Com
+      // o fácil quase nunca, o difícil mais que o normal. Com
       // recuaSemEscudo e o escudo quebrado/recarregando, ele
       // recua pra longe do adversário até o escudo voltar em vez
       // de ficar trocando tiro exposto (o fácil fica)
@@ -5240,7 +5256,7 @@ export class Game {
       if (!p.shieldOn && d < 720 && (danger || p.hp < 35) && Math.random() < D.shield) {
         this.activateShield(p);
         if (p.shieldOn) {
-          ai.shieldHold = difficulty === "facil" ? 2.6 : difficulty === "medio" ? 2.3 : difficulty === "normal" ? 2.0 : 1.5;
+          ai.shieldHold = difficulty === "facil" ? 2.6 : difficulty === "medio" ? 2.3 : difficulty === "normal" ? 2.0 : 1.85;
           // ritmo do robô (não é recarga do jogador): depois de
           // atirar e cancelar, ele troca tiro um tempo antes de
           // pensar em religar, senão ficava liga-desliga sem parar
@@ -5255,7 +5271,7 @@ export class Game {
     if (p.shieldOn && ai.shieldHold > 0) firing = false;
     // robô usa o botão de kit igual ao jogador: 5 kits por round,
     // lembrado quando a vida cai pra vidaParaCurar do perfil
-    // (fácil 25%, normal 45%, difícil 55%). Quem tem
+    // (fácil 25%, normal 45%, difícil 50%). Quem tem
     // buscaCoberturaParaCurar se protege atrás de cobertura (ou
     // do escudo) antes de curar e exposto só cura no desespero;
     // o fácil cura exposto mesmo, no meio da troca
@@ -5264,7 +5280,7 @@ export class Game {
       ai.kitT = 0.4;
       const safe = ai.mode === "cover" || p.shieldOn || !sees;
       const chance =
-        (difficulty === "facil" ? 0.45 : difficulty === "medio" ? 0.6 : difficulty === "normal" ? 0.75 : 0.92) *
+        (difficulty === "facil" ? 0.45 : difficulty === "medio" ? 0.6 : difficulty === "normal" ? 0.75 : 0.82) *
         skill *
         (safe ? 1.4 : 0.55);
       const waitsCover = D.coverHeal && !safe && p.hp >= 15;
@@ -5283,7 +5299,8 @@ export class Game {
     // (escudo segura a explosão) — ou pra tirar o adversário de
     // trás da cobertura (ele sabe onde o jogador tá e a
     // granada voa por cima do cover). No fácil ele
-    // quase não lembra dela; no difícil lembra sempre.
+    // quase não lembra dela; no difícil lembra um pouco mais
+    // que no normal.
     ai.grenadeT -= dt;
     const flushCover = !sees && difficulty !== "facil";
     if (

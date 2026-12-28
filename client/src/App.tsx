@@ -145,7 +145,17 @@ const FIELDS = actionFields<typeof Actions>();
 // HD/Full HD cai no Alto) e trocar vale na hora, sem
 // reiniciar. Gameplay, controles, HUD, patentes, contas,
 // músicas e gemido intactos.
-const GAME_VERSION = "v189";
+// v190: nível Difícil só um pouco mais difícil que o Normal,
+// a pedido do dono ("se não fica impossível ganhar"): reação
+// 0,42s (Normal 0,50s), erro de mira 6,5° (Normal 8°),
+// previsão de movimento só parcial, pausa entre rajadas
+// 0,55s, chances de strafe/escudo 70%, granada 50%,
+// cobertura 60% e velocidade quase igual à do jogador.
+// Vale pro Contra Bot Difícil e pro bot da ranqueada em
+// Diamante/Mestre (mesmo perfil). Fácil e Normal intactos;
+// dano e vida iguais em todos os níveis. Músicas e gemido
+// intactos.
+const GAME_VERSION = "v190";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
