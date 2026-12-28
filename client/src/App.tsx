@@ -302,7 +302,14 @@ const FIELDS = actionFields<typeof Actions>();
 // antes apertar CRIAR SALA ia direto pra tela. Só fluxo
 // de seleção: lógica de sala, músicas e gemido intactos;
 // nenhum binário novo.
-const GAME_VERSION = "v204";
+// v205: o modo CRIAR SALA do lobby passa a se chamar
+// SALA X1 (subtítulo "Com código" continua), porque ali
+// também entra com o código do amigo, não só cria; o
+// botão grande vira JOGAR / SALA X1. O botão CRIAR SALA
+// dentro da tela SALA PRIVADA continua com esse nome,
+// porque ali é criar mesmo. Só texto: lógica de sala,
+// músicas e gemido intactos; nenhum binário novo.
+const GAME_VERSION = "v205";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -7332,7 +7339,7 @@ function BravoGame() {
   );
 
   // bloco SALA PRIVADA (v201): só na tela própria que o
-  // botão CRIAR SALA do lobby abre (saiu da RANQUEADA
+  // modo SALA X1 do lobby abre (saiu da RANQUEADA
   // BR), pro amigo achar fácil onde colocar o código.
   // Criar e entrar usam as mesmas funções de sempre.
   const privateRoomBlock = (
@@ -7527,10 +7534,10 @@ function BravoGame() {
                     },
                     {
                       id: "sala" as const,
-                      label: "Criar Sala",
+                      label: "Sala X1",
                       sub: "Com código",
                       icon: "chave" as LobbyIconName,
-                      aria: "Sala privada: criar sala com código ou entrar com o código de um amigo",
+                      aria: "Sala X1: criar sala com código ou entrar com o código de um amigo",
                     },
                   ];
                   const selectedMode =
@@ -7576,10 +7583,11 @@ function BravoGame() {
                   // (armas/personagem do vermelho), pra nada
                   // sumir: o botão Ajustes abre só as
                   // Configurações, sem tela de modo nenhuma.
-                  // CRIAR SALA é modo selecionável igual
-                  // aos outros (v204): apertar nele só
-                  // seleciona/destaca e o botão grande vira
-                  // JOGAR CRIAR SALA; apertar JOGAR abre a
+                  // SALA X1 é modo selecionável igual
+                  // aos outros (v204, nome novo na v205):
+                  // apertar nele só seleciona/destaca e o
+                  // botão grande vira JOGAR SALA X1;
+                  // apertar JOGAR abre a
                   // tela SALA PRIVADA (v201: criar com
                   // código ou entrar com o código do
                   // amigo, sem criar direto; lógica do Duo
@@ -7863,7 +7871,7 @@ function BravoGame() {
                               <small>{m.sub}</small>
                             </button>
                           ))}
-                          {/* CRIAR SALA é o 4º modo da lista
+                          {/* SALA X1 é o 4º modo da lista
                               acima (v204): apertar só seleciona,
                               JOGAR abre a SALA PRIVADA */}
                         </div>
@@ -7911,7 +7919,7 @@ function BravoGame() {
                                 : homeMode === "online"
                                   ? "Jogar Ranqueada BR: escolher a arma antes de entrar na busca"
                                   : homeMode === "sala"
-                                    ? "Jogar Criar Sala: abrir a Sala Privada pra criar com código ou entrar com o código de um amigo"
+                                    ? "Jogar Sala X1: abrir a Sala Privada pra criar com código ou entrar com o código de um amigo"
                                     : `Jogar ${selectedMode.aria}`
                             }
                             onClick={playSelected}
@@ -8176,7 +8184,7 @@ function BravoGame() {
                 )}
 
                 {/* SALA PRIVADA (v201): tela própria aberta
-                    pelo CRIAR SALA do lobby (só aqui, fora
+                    pelo SALA X1 do lobby (só aqui, fora
                     da RANQUEADA BR) — miniatura da arena da
                     1ª rodada, CRIAR SALA e CÓDIGO + ENTRAR
                     pro amigo colocar o código */}
