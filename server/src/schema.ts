@@ -27,7 +27,7 @@ export const rooms = sqliteTable("rooms", {
   // quem esperava na busca): a cada rodada a arena muda, rodando
   // pelas 4 a partir dela — o sync manda a arena da rodada atual
   // (arenaForRound em actions.ts), os dois jogam sempre na mesma
-  arena: text("arena", { enum: ["classica", "ferro-velho", "pos-apocalipse", "faroeste"] })
+  arena: text("arena", { enum: ["classica", "ferro-velho", "pos-apocalipse", "porto-pirata"] })
     .notNull()
     .default("classica"),
   createdAt: integer("created_at").notNull(),
@@ -137,7 +137,7 @@ export const matchQueue = sqliteTable("match_queue", {
   weapon: text("weapon", { enum: ["fuzil", "escopeta", "p40", "mp5", "p90", "thompson"] })
     .notNull()
     .default("fuzil"),
-  arena: text("arena", { enum: ["classica", "ferro-velho", "pos-apocalipse", "faroeste"] })
+  arena: text("arena", { enum: ["classica", "ferro-velho", "pos-apocalipse", "porto-pirata"] })
     .notNull()
     .default("classica"),
   points: integer("points").notNull().default(1000),
@@ -221,7 +221,7 @@ export const profiles = sqliteTable("profiles", {
   setShowFps: integer("set_show_fps"),
   setMusicOn: integer("set_music_on"),
   setArena: text("set_arena", {
-    enum: ["classica", "ferro-velho", "pos-apocalipse", "faroeste"],
+    enum: ["classica", "ferro-velho", "pos-apocalipse", "porto-pirata"],
   }),
   setCharacter: text("set_character", {
     enum: [

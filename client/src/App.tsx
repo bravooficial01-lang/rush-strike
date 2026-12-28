@@ -314,24 +314,41 @@ const FIELDS = actionFields<typeof Actions>();
 // lugar do número interno (v205). O controle interno de
 // versão continua neste histórico de comentários. Só
 // texto: lógica, músicas e gemido intactos.
-const GAME_VERSION = "versão 1.0";
+// v207: pedido do dono — sai o emoji do nome da arena
+// (o de caubói antes de FAROESTE na tela SALA PRIVADA e os das
+// outras arenas onde o nome aparece, fica só o nome) e o
+// rodapé do lobby e da entrada passa a "v1.0" no lugar de
+// "versão 1.0". Só texto: lógica, músicas e gemido
+// intactos; nenhum binário novo.
+// v208: pedido do dono — a arena FAROESTE sai e entra a
+// PORTO PIRATA no lugar dela em tudo: cartão e miniatura do
+// lobby (SVG em texto, sem binário novo), nome nas telas de
+// modo/Sala Privada, rotação das 4 arenas, partida (navio no
+// centro, plataformas, canhões, barris e caixotes de cover
+// sólido que bloqueia tiro e visão, bot navegando pelo mesmo
+// A*) e tema azul/dourado do lobby. Id novo "porto-pirata";
+// sala/ajuste salvo com o id antigo "faroeste" cai nela.
+// Rank, contas, músicas e gemido intactos.
+const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
 // miniaturas dos cartões de arena embutidas como texto
-// (data URI base64 em arena-art.ts): a ferramenta de push
-// pro GitHub só aceita arquivo de texto UTF-8, .webp
-// binário não sobe — mesmas imagens da v193, visual igual
+// (data URI em arena-art.ts): a ferramenta de push pro
+// GitHub só aceita arquivo de texto UTF-8, .webp binário
+// não sobe — Neon/Ferro-Velho/Apocalipse são as imagens da
+// v193 e a Porto Pirata é SVG desenhado em texto (v208)
 import {
   arenaApocalipseImg,
-  arenaFaroesteImg,
   arenaFerroVelhoImg,
   arenaNeonImg,
+  arenaPortoPirataImg,
 } from "./arena-art";
 import {
   Game,
   MATCH_EMOJIS,
   isCharacterId,
+  normalizeArenaId,
   playPointsCountSound,
   preloadMatchMusic,
   preloadMenuMusic,
@@ -640,10 +657,10 @@ interface RoomInfo {
 }
 
 const ARENA_LABEL: Record<ArenaId, string> = {
-  classica: "🌃 Arena Neon",
-  "ferro-velho": "🚗 Ferro-Velho",
-  "pos-apocalipse": "☢️ Pós-Apocalipse",
-  faroeste: "🤠 Faroeste",
+  classica: "Arena Neon",
+  "ferro-velho": "Ferro-Velho",
+  "pos-apocalipse": "Pós-Apocalipse",
+  "porto-pirata": "Porto Pirata",
 };
 
 // o menu muda de cor conforme o mapa escolhido: base tática
@@ -659,7 +676,8 @@ const ARENA_THEME: Record<
   classica: { accent: "#22d3ee", playA: "#0891b2", playB: "#1d4ed8" },
   "ferro-velho": { accent: "#fb923c", playA: "#d97706", playB: "#b91c1c" },
   "pos-apocalipse": { accent: "#a3e635", playA: "#65a30d", playB: "#047857" },
-  faroeste: { accent: "#fbbf24", playA: "#d97706", playB: "#92400e" },
+  // Porto Pirata: destaque dourado, JOGAR azul do mar
+  "porto-pirata": { accent: "#f5c04e", playA: "#0369a1", playB: "#1e3a8a" },
 };
 
 // busca de partida online: procura jogador real por até 20s;
@@ -2109,13 +2127,9 @@ function loadToken(): string {
 function loadSavedRoom(): RoomInfo | null {
   const room = savedGame.room;
   if (!room) return null;
-  const arena =
-    room.arena === "classica" ||
-    room.arena === "ferro-velho" ||
-    room.arena === "pos-apocalipse" ||
-    room.arena === "faroeste"
-      ? room.arena
-      : undefined;
+  // sala salva com o id antigo da arena que saiu
+  // ("faroeste") entra na Porto Pirata, que ocupou o lugar
+  const arena = room.arena ? normalizeArenaId(room.arena) : undefined;
   return { code: room.code, slot: room.slot, arena, matched: room.matched };
 }
 
@@ -3399,7 +3413,7 @@ type LobbyIconName =
   | "raio"
   | "chave"
   | "alerta"
-  | "cacto"
+  | "ancora"
   | "check"
   | "engrenagem"
   | "gema"
@@ -3500,12 +3514,13 @@ function LobbyIcon({
         <circle cx="12" cy="17.4" r="0.9" fill="currentColor" stroke="none" />
       </>
     ),
-    cacto: (
+    ancora: (
       <>
-        <path d="M12 21V7.5" />
-        <path d="M12 12.5H9.2A2.2 2.2 0 0 1 7 10.3V7" />
-        <path d="M12 15.5h2.8A2.2 2.2 0 0 0 17 13.3V10" />
-        <path d="M8.5 21h7" />
+        <circle cx="12" cy="5" r="2.4" />
+        <path d="M12 7.4V21" />
+        <path d="M7.5 10.5h9" />
+        <path d="M4.5 14.5c.6 4 3.6 6.5 7.5 6.5s6.9-2.5 7.5-6.5" />
+        <path d="M4.5 14.5 3 17.8M4.5 14.5l3.4.6M19.5 14.5 21 17.8M19.5 14.5l-3.4.6" />
       </>
     ),
     check: <path d="M4.5 12.5 9.8 17.8 19.5 6.5" />,
@@ -7360,7 +7375,7 @@ function BravoGame() {
               classica: arenaNeonImg,
               "ferro-velho": arenaFerroVelhoImg,
               "pos-apocalipse": arenaApocalipseImg,
-              faroeste: arenaFaroesteImg,
+              "porto-pirata": arenaPortoPirataImg,
             }[arena]
           }
           alt=""
@@ -7570,11 +7585,11 @@ function BravoGame() {
                       color: "#a3e635",
                     },
                     {
-                      id: "faroeste" as const,
-                      label: "Faroeste",
-                      img: arenaFaroesteImg,
-                      icon: "cacto" as LobbyIconName,
-                      color: "#fbbf24",
+                      id: "porto-pirata" as const,
+                      label: "Porto Pirata",
+                      img: arenaPortoPirataImg,
+                      icon: "ancora" as LobbyIconName,
+                      color: "#f5c04e",
                     },
                   ];
                   // JOGAR no modo BOT abre a tela CONTRA BOT
@@ -8304,7 +8319,7 @@ function BravoGame() {
                             classica: arenaNeonImg,
                             "ferro-velho": arenaFerroVelhoImg,
                             "pos-apocalipse": arenaApocalipseImg,
-                            faroeste: arenaFaroesteImg,
+                            "porto-pirata": arenaPortoPirataImg,
                           }[arena]
                         }
                         alt=""
@@ -8318,7 +8333,7 @@ function BravoGame() {
                               classica: "Arena Neon",
                               "ferro-velho": "Ferro-Velho",
                               "pos-apocalipse": "Apocalipse",
-                              faroeste: "Faroeste",
+                              "porto-pirata": "Porto Pirata",
                             }[arena]
                           }
                         </b>
@@ -8498,7 +8513,7 @@ function BravoGame() {
                             classica: arenaNeonImg,
                             "ferro-velho": arenaFerroVelhoImg,
                             "pos-apocalipse": arenaApocalipseImg,
-                            faroeste: arenaFaroesteImg,
+                            "porto-pirata": arenaPortoPirataImg,
                           }[arena]
                         }
                         alt=""
@@ -8512,7 +8527,7 @@ function BravoGame() {
                               classica: "Arena Neon",
                               "ferro-velho": "Ferro-Velho",
                               "pos-apocalipse": "Apocalipse",
-                              faroeste: "Faroeste",
+                              "porto-pirata": "Porto Pirata",
                             }[arena]
                           }
                         </b>

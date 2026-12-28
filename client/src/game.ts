@@ -168,10 +168,20 @@ export const SKIN_FX: Record<
 export type RewardTier = 0 | 1 | 2;
 // quatro arenas: a clássica (paredes/caixas), o ferro-velho
 // (carcaças de carros velhos), o pós-apocalipse (cidade destruída:
-// prédios quebrados, escombros e carros queimados) e o faroeste
-// (cidadezinha de deserto: saloon/banco de madeira, carroça,
-// barris, caixotes e cactos como cobertura)
-export type ArenaId = "classica" | "ferro-velho" | "pos-apocalipse" | "faroeste";
+// prédios quebrados, escombros e carros queimados) e o porto
+// pirata (v208, no lugar do faroeste a pedido do dono: navio
+// atravessado no centro, plataformas de madeira, canhões,
+// barris e caixotes como cobertura, azul/dourado)
+export type ArenaId = "classica" | "ferro-velho" | "pos-apocalipse" | "porto-pirata";
+// id antigo da arena que saiu: sala salva, ajuste salvo no
+// perfil ou servidor ainda na versão anterior mandando
+// "faroeste" cai na Porto Pirata, que ocupou o lugar dela na
+// roda — ninguém perde a escolha nem cai numa arena quebrada
+export function normalizeArenaId(value: unknown): ArenaId {
+  if (value === "faroeste" || value === "porto-pirata") return "porto-pirata";
+  if (value === "ferro-velho" || value === "pos-apocalipse") return value;
+  return "classica";
+}
 // A arena MUDA A CADA RODADA, rodando pelas 4: a escolhida no menu
 // (ou a de quem criou a sala / de quem esperava na busca) é a da
 // rodada 1, a rodada 2 é a próxima da lista, a 3 a seguinte, a 4 a
@@ -186,16 +196,16 @@ export const ARENA_ROTATION: ArenaId[] = [
   "classica",
   "ferro-velho",
   "pos-apocalipse",
-  "faroeste",
+  "porto-pirata",
 ];
 export const ARENA_NAME: Record<ArenaId, string> = {
   classica: "Arena Neon",
   "ferro-velho": "Ferro-Velho",
   "pos-apocalipse": "Pós-Apocalipse",
-  faroeste: "Faroeste",
+  "porto-pirata": "Porto Pirata",
 };
 export function arenaForRound(start: ArenaId, round: number): ArenaId {
-  const i = ARENA_ROTATION.indexOf(start);
+  const i = ARENA_ROTATION.indexOf(normalizeArenaId(start));
   const at = (i < 0 ? 0 : i) + Math.max(1, Math.floor(round) || 1) - 1;
   return ARENA_ROTATION[at % ARENA_ROTATION.length] ?? "classica";
 }
@@ -295,7 +305,7 @@ interface Obstacle {
   y: number;
   w: number;
   h: number;
-  type?: "brick" | "sand" | "concrete" | "car" | "tires" | "ruin" | "rubble" | "saloon" | "crate" | "barrel" | "cactus" | "wagon";
+  type?: "brick" | "sand" | "concrete" | "car" | "tires" | "ruin" | "rubble" | "ship" | "platform" | "cannon" | "crate" | "barrel";
   // carro velho: cor da pintura, frente virada e se é a van do centro
   paint?: number;
   flip?: boolean;
@@ -2485,7 +2495,7 @@ export class Game {
     if (!ctx) throw new Error("canvas 2d indisponível");
     this.ctx = ctx;
     this.opts = opts;
-    this.arena = opts.arena ?? "classica";
+    this.arena = normalizeArenaId(opts.arena ?? "classica");
     this.startArena = this.arena;
     this.mirrored = opts.mode === "online" && opts.localSlot === 1;
     const p0 = makePlayer(0, opts.localSlot === 0);
@@ -2732,8 +2742,8 @@ export class Game {
       this.buildApocalypseObstacles();
       return;
     }
-    if (this.arena === "faroeste") {
-      this.buildWestObstacles();
+    if (this.arena === "porto-pirata") {
+      this.buildPortObstacles();
       return;
     }
     const cx = AW / 2;
@@ -2918,22 +2928,28 @@ export class Game {
     this.bgDirty = true;
   }
 
-  // Faroeste: cidadezinha de deserto com rua de terra no meio.
-  // Prédios de madeira dos lados (saloon/banco/hotel/loja, com
-  // placa — destrutíveis igual parede: tiro derrubam),
-  // carroça atravessada no centro, barris, caixotes de madeira
-  // (também destrutíveis) e cactos como cobertura. Layout com
-  // simetria de giro de 180°, igual às outras arenas: os dois
-  // lados são iguais, vale pro convidado online e pro X1 local.
-  private buildWestObstacles() {
+  // Porto Pirata (v208, no lugar do faroeste): cais de madeira
+  // sobre a água, navio atravessado bem no centro, plataformas
+  // de madeira dos lados (destrutíveis igual parede: tiro
+  // derruba), canhões nas pistas laterais, barris e caixotes
+  // (caixote também destrutível) como cobertura. Tudo bloqueia
+  // tiro, visão (mira grudenta/laser) e passagem, igual às
+  // outras arenas — o bot navega nela pelo mesmo A* da grade.
+  // Layout com simetria de giro de 180°, igual às outras: os
+  // dois lados são iguais, vale pro convidado online (mundo
+  // girado) e pro X1 no mesmo celular. Pistas: centro pela
+  // cadeia caixote/barril/navio, laterais por plataforma e
+  // canhão, e as diagonais entre elas — nenhuma passagem
+  // apertada demais pro corpo (conferido na grade do bot).
+  private buildPortObstacles() {
     let nextId = 0;
     const obs: Obstacle[] = [];
     const put = (
       cx: number, cy: number, w: number, h: number,
-      type: "saloon" | "crate" | "barrel" | "cactus" | "wagon",
+      type: "ship" | "platform" | "cannon" | "crate" | "barrel",
       paint = 0, flip = false,
     ) => {
-      const hp = type === "saloon" ? 130 : type === "crate" ? 60 : 9999;
+      const hp = type === "platform" ? 120 : type === "crate" ? 60 : 9999;
       obs.push({
         id: nextId++, x: cx - w / 2, y: cy - h / 2, w, h, type,
         paint, flip, hp, maxHp: hp, dead: false,
@@ -2942,7 +2958,7 @@ export class Game {
     // par girado 180° (o outro lado da arena)
     const pair = (
       cx: number, cy: number, w: number, h: number,
-      type: "saloon" | "crate" | "barrel" | "cactus" | "wagon",
+      type: "ship" | "platform" | "cannon" | "crate" | "barrel",
       paint = 0, flip = false,
     ) => {
       put(cx, cy, w, h, type, paint, flip);
@@ -2951,7 +2967,7 @@ export class Game {
     // quatro cantos: espelho + giro
     const quad = (
       cx: number, cy: number, w: number, h: number,
-      type: "saloon" | "crate" | "barrel" | "cactus" | "wagon",
+      type: "ship" | "platform" | "cannon" | "crate" | "barrel",
       paint = 0, flip = false,
     ) => {
       put(cx, cy, w, h, type, paint, flip);
@@ -2959,24 +2975,23 @@ export class Game {
       put(cx, AH - cy, w, h, type, paint, !flip);
       put(AW - cx, AH - cy, w, h, type, paint, flip);
     };
-    // carroça de lona atravessada bem no meio da rua
-    put(AW / 2, AH / 2, 178, 78, "wagon");
-    // prédios da rua principal: saloon e hotel de um lado,
-    // banco e loja do outro (placa e cor mudam com o paint)
-    put(112, 362, 152, 196, "saloon", 0, false); // SALOON
-    put(AW - 112, AH - 362, 152, 196, "saloon", 2, true); // HOTEL
-    put(AW - 112, 362, 152, 196, "saloon", 1, true); // BANCO
-    put(112, AH - 362, 152, 196, "saloon", 3, false); // LOJA
+    // navio pirata atravessado bem no meio do cais: o cover
+    // grande da arena, com pista larga de cada lado dele
+    put(AW / 2, AH / 2, 300, 118, "ship");
+    // plataformas de madeira dos lados, guardando as pistas
+    // laterais (destrutíveis: derrubar abre a pista)
+    quad(150, 415, 150, 92, "platform");
     // caixotes na frente de cada base: cobertura do spawn
-    pair(AW / 2, 345, 124, 56, "crate");
-    // caixotes perto das bases, guardando a entrada da rua
+    pair(AW / 2, 345, 140, 58, "crate");
+    // caixotes perto das bases, guardando a entrada do cais
     quad(255, 252, 66, 66, "crate");
-    // pilhas de barris nos becos entre os prédios e a rua
-    quad(238, 478, 64, 64, "barrel");
-    // cactos nas bordas, fora da calçada de madeira
-    quad(104, 578, 66, 66, "cactus");
-    // cactos flanqueando a carroça, na boca da rua
-    pair(238, AH / 2, 60, 60, "cactus");
+    // pilha de barris no meio da pista central, entre o
+    // caixote da base e o navio
+    pair(AW / 2, 500, 64, 64, "barrel");
+    // barris nos cantos do cais, perto das bases
+    quad(150, 252, 64, 64, "barrel");
+    // canhões do porto nas pistas laterais, na altura do navio
+    pair(96, AH / 2, 76, 76, "cannon");
     this.obstacles = obs;
     this.bgDirty = true;
   }
@@ -3106,7 +3121,8 @@ export class Game {
   // se for outra, troca o mapa na hora e empurra os soldados pra
   // fora das coberturas novas. Não mexe na startArena: ela continua
   // sendo a da rodada 1, base da roda.
-  setArena(arena: ArenaId) {
+  setArena(arenaIn: ArenaId) {
+    const arena = normalizeArenaId(arenaIn);
     if (arena === this.arena) return;
     this.arena = arena;
     this.buildObstacles();
@@ -3897,15 +3913,16 @@ export class Game {
   // luz de cada arena (v188): direção pra onde a sombra cai
   // (dx/dy normalizados), comprimento relativo da sombra e
   // cor da luz ambiente. Neon = luz fria de cima; Ferro-Velho
-  // = tarde quente; Apocalipse = sol baixo laranja; Faroeste
-  // = pôr do sol com sombra comprida. Só desenho.
+  // = tarde quente; Apocalipse = sol baixo laranja; Porto
+  // Pirata = luz dourada de fim de tarde sobre o cais azul,
+  // sombra média. Só desenho.
   private arenaLight(): { dx: number; dy: number; len: number; tint: string } {
     if (this.arena === "ferro-velho")
       return { dx: 0.66, dy: 0.75, len: 1.25, tint: "255,196,120" };
     if (this.arena === "pos-apocalipse")
       return { dx: 0.34, dy: 0.94, len: 1.5, tint: "255,150,70" };
-    if (this.arena === "faroeste")
-      return { dx: 0.86, dy: 0.51, len: 1.75, tint: "255,190,110" };
+    if (this.arena === "porto-pirata")
+      return { dx: 0.62, dy: 0.78, len: 1.15, tint: "255,205,120" };
     return { dx: 0.52, dy: 0.86, len: 1, tint: "150,200,255" };
   }
 
@@ -4083,18 +4100,18 @@ export class Game {
       // bala no cover: faísca + poeira/lasca do material pra trás
       this.impactFx(
         x, y, backAngle,
-        o.type === "saloon" || o.type === "crate" ? "#fde68a" : "#ffb37a",
-        o.type === "ruin" ? "#a89a8a" : o.type === "saloon" || o.type === "crate" ? "#c98d54" : "#d97757",
+        o.type === "platform" || o.type === "crate" ? "#fde68a" : "#ffb37a",
+        o.type === "ruin" ? "#a89a8a" : o.type === "platform" || o.type === "crate" ? "#c98d54" : "#d97757",
         6, 6,
       );
     } else {
-      this.burst(x, y, o.type === "ruin" ? "#a89a8a" : o.type === "saloon" || o.type === "crate" ? "#c98d54" : "#d97757", 7, 140);
+      this.burst(x, y, o.type === "ruin" ? "#a89a8a" : o.type === "platform" || o.type === "crate" ? "#c98d54" : "#d97757", 7, 140);
     }
     if (report) this.emit({ type: "wallHit", data: { kind: "brick", id: o.id, dmg, x, y } });
     if (o.hp <= 0) {
       o.dead = true;
       this.bgDirty = true;
-      this.burst(o.x + o.w / 2, o.y + o.h / 2, o.type === "ruin" ? "#8a7a68" : o.type === "saloon" || o.type === "crate" ? "#a06a38" : "#b4532a", 22, 240);
+      this.burst(o.x + o.w / 2, o.y + o.h / 2, o.type === "ruin" ? "#8a7a68" : o.type === "platform" || o.type === "crate" ? "#a06a38" : "#b4532a", 22, 240);
       this.burst(o.x + o.w / 2, o.y + o.h / 2, "#e7c9a9", 10, 160);
       // nuvem de poeira da queda do cover, subindo e desmanchando
       this.burst(o.x + o.w / 2, o.y + o.h / 2, "#cbb59a", 14, 120, "dust");
@@ -4447,7 +4464,7 @@ export class Game {
   // centro dela fica a menos do raio do corpo de uma cobertura
   // (ou fora da arena) — a rota só passa onde o bot realmente
   // cabe, inclusive na fresta exata da largura do corpo na
-  // lateral do Faroeste. Célula perto de parede paga custo
+  // lateral de um cover. Célula perto de parede paga custo
   // extra no A*, então entre duas aberturas ele prefere a mais
   // larga/central e não raspa quina à toa; a fresta exata só
   // entra quando é o único caminho. A grade fica em cache e
@@ -5695,7 +5712,7 @@ export class Game {
           vx: -p.vx * 0.12 + (Math.random() - 0.5) * 30,
           vy: -p.vy * 0.12 + (Math.random() - 0.5) * 30,
           life: 0.45 + Math.random() * 0.4, t: 0,
-          color: this.arena === "faroeste" ? "#d9b57c"
+          color: this.arena === "porto-pirata" ? "#8fb8d8"
             : this.arena === "pos-apocalipse" ? "#a08b74"
             : this.arena === "ferro-velho" ? "#9a8468" : "#7d8fc9",
           r: 4 + Math.random() * 4, kind: "dust",
@@ -5759,9 +5776,9 @@ export class Game {
             // trás da bala (areia levanta poeira, metal solta
             // faísca, madeira lasca, concreto esfarela)
             const back = Math.atan2(-bl.vy, -bl.vx);
-            if (o.type === "brick" || o.type === "ruin" || o.type === "saloon" || o.type === "crate") {
+            if (o.type === "brick" || o.type === "ruin" || o.type === "platform" || o.type === "crate") {
               if (mine || this.isLocalSim()) this.damageBrick(o, bl.wdmg, bl.x, bl.y, mine && !this.isLocalSim(), back);
-              else this.impactFx(bl.x, bl.y, back, "#ffb37a", o.type === "saloon" || o.type === "crate" ? "#c98d54" : "#d97757", 6, 6);
+              else this.impactFx(bl.x, bl.y, back, "#ffb37a", o.type === "platform" || o.type === "crate" ? "#c98d54" : "#d97757", 6, 6);
             } else if (o.type === "sand") {
               this.impactFx(bl.x, bl.y, back, "#e7cf9a", "#d6b57c", 2, 9);
               beep(140, 0.06, "triangle", 0.045, -60);
@@ -5775,13 +5792,14 @@ export class Game {
             } else if (o.type === "tires") {
               this.impactFx(bl.x, bl.y, back, "#9ca3af", "#4b5563", 3, 6);
               beep(130, 0.07, "triangle", 0.05, -50);
-            } else if (o.type === "barrel" || o.type === "wagon") {
-              // bala na madeira do barril/carroça: lasca e batida seca
+            } else if (o.type === "barrel" || o.type === "ship") {
+              // bala na madeira do barril/navio: lasca e batida seca
               this.impactFx(bl.x, bl.y, back, "#fde68a", "#c98d54", 4, 7);
               beep(180, 0.06, "square", 0.05, -80);
-            } else if (o.type === "cactus") {
-              this.impactFx(bl.x, bl.y, back, "#bbf7d0", "#4ade80", 5, 6);
-              beep(240, 0.05, "triangle", 0.04, -90);
+            } else if (o.type === "cannon") {
+              // bala no ferro do canhão: faísca e tinido grave
+              this.impactFx(bl.x, bl.y, back, "#fde68a", "#64748b", 9, 3);
+              beep(1500, 0.06, "square", 0.03, -900);
             } else {
               this.impactFx(bl.x, bl.y, back, "#ffffff", "#cbd5e1", 6, 5);
             }
@@ -6642,119 +6660,327 @@ export class Game {
     ctx.restore();
   }
 
-  // Prédio de madeira do faroeste visto de cima: telhado de tábuas,
-  // placa com o nome (SALOON/BANCO/HOTEL/LOJA), chaminé e barril
-  // d'água no canto. Destrutível: escurece e racha conforme apanha.
-  private drawSaloon(o: Obstacle) {
+  // Navio pirata atravessado no centro do porto, visto de
+  // cima: casco de madeira escura com filete dourado, convés
+  // de tábuas, cabine na popa, dois mastros com vergas e vela
+  // enrolada, canhões nas laterais e lanternas acesas.
+  // Indestrutível: é o cover grande da arena.
+  private drawShip(o: Obstacle) {
     const ctx = this.ctx;
-    const rnd = seededRand(11000 + o.id * 67);
-    const signs = ["SALOON", "BANCO", "HOTEL", "LOJA"];
-    const roofs = ["#8a5a34", "#7c4a2d", "#96683c", "#835231"];
-    const paint = Math.abs(o.paint ?? 0) % signs.length;
-    const frac = clamp(o.hp / o.maxHp, 0, 1);
-    ctx.fillStyle = "rgba(0,0,0,.45)";
-    this.roundRect(o.x + 7, o.y + 10, o.w, o.h, 6);
+    const rnd = seededRand(21000 + o.id * 71);
+    const cx = o.x + o.w / 2;
+    const cy = o.y + o.h / 2;
+    // sombra no cais/água
+    ctx.fillStyle = "rgba(0,0,0,.5)";
+    ctx.beginPath();
+    ctx.ellipse(cx + 8, cy + 12, o.w * 0.52, o.h * 0.54, 0, 0, Math.PI * 2);
     ctx.fill();
-    // corpo do prédio: tábuas verticais de madeira envelhecida
-    const g = ctx.createLinearGradient(o.x, o.y, o.x + o.w, o.y);
-    g.addColorStop(0, roofs[paint] as string);
-    g.addColorStop(0.5, "#a06a3e");
-    g.addColorStop(1, roofs[paint] as string);
+    // casco: popa achatada à esquerda, proa apontada à direita
+    const hull = (inset: number) => {
+      const x0 = o.x + inset;
+      const x1 = o.x + o.w - inset;
+      const y0 = o.y + inset;
+      const y1 = o.y + o.h - inset;
+      ctx.beginPath();
+      ctx.moveTo(x0 + 26, y0);
+      ctx.lineTo(x1 - 64, y0);
+      ctx.quadraticCurveTo(x1 - 8, y0 + 8, x1, cy);
+      ctx.quadraticCurveTo(x1 - 8, y1 - 8, x1 - 64, y1);
+      ctx.lineTo(x0 + 26, y1);
+      ctx.quadraticCurveTo(x0, y1 - 14, x0, cy);
+      ctx.quadraticCurveTo(x0, y0 + 14, x0 + 26, y0);
+      ctx.closePath();
+    };
+    const hg = ctx.createLinearGradient(o.x, o.y, o.x, o.y + o.h);
+    hg.addColorStop(0, "#4a2f1a");
+    hg.addColorStop(0.5, "#2e1d10");
+    hg.addColorStop(1, "#1d120a");
+    ctx.fillStyle = hg;
+    hull(2);
+    ctx.fill();
+    ctx.strokeStyle = "#c9973f";
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    // convés de tábuas
+    ctx.save();
+    hull(15);
+    ctx.clip();
+    const dg = ctx.createLinearGradient(o.x, o.y, o.x, o.y + o.h);
+    dg.addColorStop(0, "#9a6c38");
+    dg.addColorStop(0.5, "#7c5327");
+    dg.addColorStop(1, "#5d3d1e");
+    ctx.fillStyle = dg;
+    ctx.fillRect(o.x, o.y, o.w, o.h);
+    ctx.strokeStyle = "rgba(52,34,16,.55)";
+    ctx.lineWidth = 2;
+    for (let py = o.y + 13; py < o.y + o.h; py += 13) {
+      ctx.beginPath();
+      ctx.moveTo(o.x, py);
+      ctx.lineTo(o.x + o.w, py);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 22; i++) {
+      ctx.fillStyle = `rgba(60,38,18,${0.1 + rnd() * 0.18})`;
+      ctx.fillRect(o.x + rnd() * o.w, o.y + rnd() * o.h, 4 + rnd() * 14, 2 + rnd() * 3);
+    }
+    // canhões enfileirados nas duas laterais do convés
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const px = o.x + 74 + i * 42;
+        const py = cy + side * (o.h / 2 - 24);
+        ctx.fillStyle = "#171a1f";
+        ctx.beginPath();
+        ctx.arc(px, py, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#c9973f";
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.fillStyle = "#3a3f46";
+        ctx.fillRect(px - 3, py + side * 5, 6, side * 9);
+      }
+    }
+    // carga no convés: barris e caixotes pintados
+    for (const [bx, by] of [[0.24, 0.3], [0.3, 0.72], [0.82, 0.68]] as const) {
+      ctx.fillStyle = "#8f6535";
+      ctx.beginPath();
+      ctx.arc(o.x + o.w * bx, o.y + o.h * by, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#3a3f46";
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = "rgba(20,12,6,.9)";
+    ctx.lineWidth = 2.4;
+    hull(15);
+    ctx.stroke();
+    // cabine da popa com telhado e janelinhas acesas
+    const cabX = o.x + 22;
+    const cabW = 58;
+    ctx.fillStyle = "rgba(0,0,0,.4)";
+    this.roundRect(cabX + 4, o.y + 24, cabW, o.h - 40, 6);
+    ctx.fill();
+    const cg = ctx.createLinearGradient(cabX, o.y, cabX + cabW, o.y);
+    cg.addColorStop(0, "#6e4525");
+    cg.addColorStop(1, "#4a2c14");
+    ctx.fillStyle = cg;
+    this.roundRect(cabX, o.y + 20, cabW, o.h - 40, 6);
+    ctx.fill();
+    ctx.strokeStyle = "#c9973f";
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = "rgba(255,205,110,.95)";
+      ctx.fillRect(cabX + 10 + i * 17, cy - 7, 10, 14);
+      ctx.strokeStyle = "rgba(30,18,8,.85)";
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(cabX + 10 + i * 17, cy - 7, 10, 14);
+    }
+    // mastros com verga, vela enrolada e cordas até o casco
+    for (const fx of [0.42, 0.68]) {
+      const mx = o.x + o.w * fx;
+      ctx.strokeStyle = "rgba(24,16,10,.75)";
+      ctx.lineWidth = 1.6;
+      for (const [rx, ry] of [[o.x + 30, o.y + 12], [o.x + 30, o.y + o.h - 12], [o.x + o.w - 34, o.y + 14], [o.x + o.w - 34, o.y + o.h - 14]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(mx, cy);
+        ctx.lineTo(rx, ry);
+        ctx.stroke();
+      }
+      // verga atravessada com a vela creme enrolada nela
+      ctx.strokeStyle = "#3d2812";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(mx, o.y + 12);
+      ctx.lineTo(mx, o.y + o.h - 12);
+      ctx.stroke();
+      ctx.lineCap = "butt";
+      const sg = ctx.createLinearGradient(mx - 8, 0, mx + 8, 0);
+      sg.addColorStop(0, "#d8c8a4");
+      sg.addColorStop(0.5, "#f4ecd6");
+      sg.addColorStop(1, "#c9b48c");
+      ctx.fillStyle = sg;
+      this.roundRect(mx - 7, o.y + 18, 14, o.h - 36, 7);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(130,106,66,.7)";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      for (let py = o.y + 34; py < o.y + o.h - 24; py += 22) {
+        ctx.beginPath();
+        ctx.moveTo(mx - 7, py);
+        ctx.lineTo(mx + 7, py);
+        ctx.stroke();
+      }
+      // mastro e cesto da gávea no centro
+      ctx.fillStyle = "#5d3a1e";
+      ctx.beginPath();
+      ctx.arc(mx, cy, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#c9973f";
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.fillStyle = "#2c1c0e";
+      ctx.beginPath();
+      ctx.arc(mx, cy, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // bandeira preta com âncora dourada no mastro principal
+    const flagX = o.x + o.w * 0.42;
+    ctx.fillStyle = "#101318";
+    ctx.beginPath();
+    ctx.moveTo(flagX, cy - 4);
+    ctx.quadraticCurveTo(flagX - 30, cy - 16, flagX - 52, cy - 6);
+    ctx.quadraticCurveTo(flagX - 30, cy + 4, flagX, cy + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(201,151,63,.8)";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.strokeStyle = "#f5c04e";
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(flagX - 30, cy - 8);
+    ctx.lineTo(flagX - 30, cy + 3);
+    ctx.moveTo(flagX - 36, cy - 4);
+    ctx.lineTo(flagX - 24, cy - 4);
+    ctx.moveTo(flagX - 38, cy - 1);
+    ctx.quadraticCurveTo(flagX - 38, cy + 5, flagX - 30, cy + 5);
+    ctx.quadraticCurveTo(flagX - 22, cy + 5, flagX - 22, cy - 1);
+    ctx.stroke();
+    ctx.lineCap = "butt";
+    // lanternas da popa e da proa + nome no casco
+    for (const [lx, ly] of [[o.x + 18, cy], [o.x + o.w - 24, cy]] as const) {
+      const glow = ctx.createRadialGradient(lx, ly, 1, lx, ly, 17);
+      glow.addColorStop(0, "rgba(255,205,110,.95)");
+      glow.addColorStop(1, "rgba(255,170,60,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffe3a3";
+      ctx.beginPath();
+      ctx.arc(lx, ly, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#f5c04e";
+    ctx.font = "900 14px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("PORTO PIRATA", cx + 18, o.y + o.h - 9);
+    ctx.textBaseline = "alphabetic";
+  }
+
+  // Plataforma de madeira do cais vista de cima: deck de
+  // tábuas com borda dourada, postes nos cantos, corda de
+  // proteção e lanterna. Destrutível: escurece e racha
+  // conforme apanha, igual parede.
+  private drawPlatform(o: Obstacle) {
+    const ctx = this.ctx;
+    const rnd = seededRand(23000 + o.id * 59);
+    const frac = clamp(o.hp / o.maxHp, 0, 1);
+    ctx.fillStyle = "rgba(0,0,0,.48)";
+    this.roundRect(o.x + 7, o.y + 10, o.w, o.h, 7);
+    ctx.fill();
+    // postes de sustentação aparecendo nas bordas
+    ctx.fillStyle = "#3d2812";
+    for (const [px, py] of [[6, 6], [o.w - 6, 6], [6, o.h - 6], [o.w - 6, o.h - 6], [o.w / 2, 5], [o.w / 2, o.h - 5]] as const) {
+      ctx.beginPath();
+      ctx.arc(o.x + px, o.y + py, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // deck de tábuas azuladas de madeira molhada
+    const g = ctx.createLinearGradient(o.x, o.y, o.x, o.y + o.h);
+    g.addColorStop(0, "#7a5a34");
+    g.addColorStop(0.5, "#66482a");
+    g.addColorStop(1, "#4e3620");
     ctx.fillStyle = g;
-    this.roundRect(o.x, o.y, o.w, o.h, 6);
+    this.roundRect(o.x, o.y, o.w, o.h, 7);
     ctx.fill();
     ctx.save();
-    this.roundRect(o.x, o.y, o.w, o.h, 6);
+    this.roundRect(o.x, o.y, o.w, o.h, 7);
     ctx.clip();
-    // tábuas do telhado
-    ctx.strokeStyle = "rgba(46,28,14,.5)";
+    ctx.strokeStyle = "rgba(38,24,12,.6)";
     ctx.lineWidth = 2;
-    for (let px = o.x + 14; px < o.x + o.w; px += 14) {
+    for (let px = o.x + 16; px < o.x + o.w; px += 16) {
       ctx.beginPath();
       ctx.moveTo(px, o.y);
       ctx.lineTo(px, o.y + o.h);
       ctx.stroke();
     }
-    for (let i = 0; i < 26; i++) {
-      ctx.fillStyle = `rgba(60,36,16,${0.12 + rnd() * 0.2})`;
-      ctx.fillRect(o.x + rnd() * o.w, o.y + rnd() * o.h, 3 + rnd() * 10, 2 + rnd() * 4);
+    // brilho molhado azulado do porto sobre as tábuas
+    const sheen = ctx.createLinearGradient(o.x, o.y, o.x + o.w, o.y + o.h);
+    sheen.addColorStop(0, "rgba(96,165,220,.20)");
+    sheen.addColorStop(0.5, "rgba(96,165,220,0)");
+    sheen.addColorStop(1, "rgba(30,80,130,.22)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(o.x, o.y, o.w, o.h);
+    for (let i = 0; i < 16; i++) {
+      ctx.fillStyle = `rgba(44,28,14,${0.12 + rnd() * 0.2})`;
+      ctx.fillRect(o.x + rnd() * o.w, o.y + rnd() * o.h, 3 + rnd() * 12, 2 + rnd() * 3);
     }
-    // cumeeira no meio do telhado
-    ctx.fillStyle = "rgba(40,24,12,.65)";
-    ctx.fillRect(o.x + o.w / 2 - 4, o.y + 6, 8, o.h - 12);
-    ctx.fillStyle = "rgba(255,220,170,.35)";
-    ctx.fillRect(o.x + o.w / 2 - 4, o.y + 6, 2.5, o.h - 12);
-    // fachada falsa (a frente alta típica do faroeste) virada pra rua
-    const frontX = o.flip ? o.x : o.x + o.w - 16;
-    ctx.fillStyle = "#6e4525";
-    ctx.fillRect(frontX, o.y, 16, o.h);
-    ctx.fillStyle = "rgba(255,214,160,.4)";
-    ctx.fillRect(o.flip ? frontX + 13 : frontX, o.y, 3, o.h);
-    // janelas da fachada, umas acesas de lamparina
-    for (let wy = o.y + 22; wy < o.y + o.h - 18; wy += 42) {
-      ctx.fillStyle = rnd() < 0.45 ? "rgba(255,196,96,.92)" : "rgba(30,20,14,.9)";
-      ctx.fillRect(frontX + 3.5, wy, 9, 16);
-      ctx.strokeStyle = "rgba(20,12,6,.8)";
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(frontX + 3.5, wy, 9, 16);
-    }
-    // chaminé com tijolo aparente
-    const chx = o.x + (o.flip ? o.w - 34 : 16);
-    const chy = o.y + 18 + rnd() * 30;
-    ctx.fillStyle = "#8a4a34";
-    ctx.fillRect(chx, chy, 18, 18);
-    ctx.fillStyle = "#2a1a12";
-    ctx.fillRect(chx + 4, chy + 4, 10, 10);
-    ctx.strokeStyle = "rgba(30,16,8,.7)";
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(chx, chy, 18, 18);
     // dano: escurece e racha as tábuas
     if (frac < 0.85) {
-      ctx.fillStyle = `rgba(24,14,8,${(0.85 - frac) * 0.55})`;
+      ctx.fillStyle = `rgba(18,12,7,${(0.85 - frac) * 0.55})`;
       ctx.fillRect(o.x, o.y, o.w, o.h);
-      ctx.strokeStyle = "rgba(18,10,5,.75)";
+      ctx.strokeStyle = "rgba(14,9,5,.8)";
       ctx.lineWidth = 2;
-      const cracks = Math.round((1 - frac) * 9);
+      const cracks = Math.round((1 - frac) * 8);
       for (let i = 0; i < cracks; i++) {
         let cxp = o.x + rnd() * o.w;
         let cyp = o.y + rnd() * o.h;
         ctx.beginPath();
         ctx.moveTo(cxp, cyp);
         for (let k = 0; k < 3; k++) {
-          cxp += (rnd() - 0.5) * 44;
-          cyp += (rnd() - 0.5) * 44;
+          cxp += (rnd() - 0.5) * 40;
+          cyp += (rnd() - 0.5) * 40;
           ctx.lineTo(cxp, cyp);
         }
         ctx.stroke();
       }
     }
     ctx.restore();
-    ctx.strokeStyle = "rgba(36,20,10,.9)";
+    // borda dourada e corda de proteção com postes
+    ctx.strokeStyle = "#c9973f";
     ctx.lineWidth = 3;
-    this.roundRect(o.x, o.y, o.w, o.h, 6);
+    this.roundRect(o.x + 2, o.y + 2, o.w - 4, o.h - 4, 6);
     ctx.stroke();
-    // placa de madeira com o nome, atravessada no telhado
-    const signW = Math.min(o.w - 26, 118);
-    const signX = o.x + (o.w - signW) / 2;
-    const signY = o.y + o.h / 2 - 17;
-    ctx.fillStyle = "rgba(0,0,0,.4)";
-    this.roundRect(signX + 3, signY + 4, signW, 34, 4);
+    ctx.strokeStyle = "rgba(232,220,192,.85)";
+    ctx.lineWidth = 2.4;
+    for (const sideY of [o.y + 10, o.y + o.h - 10]) {
+      ctx.beginPath();
+      for (let px = o.x + 12; px < o.x + o.w - 12; px += 34) {
+        ctx.moveTo(px, sideY);
+        ctx.quadraticCurveTo(px + 17, sideY + 6, Math.min(px + 34, o.x + o.w - 12), sideY);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#3d2812";
+    for (let px = o.x + 12; px <= o.x + o.w - 10; px += 34) {
+      for (const py of [o.y + 10, o.y + o.h - 10]) {
+        ctx.beginPath();
+        ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // lanterna dourada num canto da plataforma
+    const lx = o.x + o.w - 18;
+    const ly = o.y + 18;
+    const glow = ctx.createRadialGradient(lx, ly, 1, lx, ly, 16);
+    glow.addColorStop(0, "rgba(255,205,110,.9)");
+    glow.addColorStop(1, "rgba(255,170,60,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 16, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#5d3a1e";
-    this.roundRect(signX, signY, signW, 34, 4);
+    ctx.fillStyle = "#ffe3a3";
+    ctx.beginPath();
+    ctx.arc(lx, ly, 4, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#d9a45c";
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    ctx.fillStyle = "#f5deb0";
-    ctx.font = "900 19px Georgia, serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(signs[paint] as string, o.x + o.w / 2, signY + 18);
-    ctx.textBaseline = "alphabetic";
   }
 
-  // Caixote de madeira do faroeste: tábuas com reforço em X e
+  // Caixote de madeira do porto: tábuas com reforço em X e
   // pregos nos cantos. Destrutível, racha conforme apanha.
   private drawCrate(o: Obstacle) {
     const ctx = this.ctx;
@@ -6812,7 +7038,7 @@ export class Game {
     }
   }
 
-  // Pilha de barris do faroeste vista de cima: tampas de madeira
+  // Pilha de barris do porto vista de cima: tampas de madeira
   // com aro de ferro. Indestrutível, igual pneu/concreto.
   private drawBarrel(o: Obstacle) {
     const ctx = this.ctx;
@@ -6871,145 +7097,112 @@ export class Game {
     ctx.restore();
   }
 
-  // Cacto do deserto visto de cima: coluna com braços, costelas,
-  // espinhos e florzinha rosa. Indestrutível.
-  private drawCactus(o: Obstacle) {
+  // Canhão do porto visto de cima: base de madeira, rodas,
+  // cano de ferro com anéis dourados apontado pro centro da
+  // arena e pilha de balas ao lado. Indestrutível.
+  private drawCannon(o: Obstacle) {
     const ctx = this.ctx;
-    const rnd = seededRand(17000 + o.id * 29);
+    const cx = o.x + o.w / 2;
+    const cy = o.y + o.h / 2;
+    // cano apontado pro centro do cais
+    const dir = cx < AW / 2 ? 1 : -1;
     ctx.save();
-    ctx.translate(o.x + o.w / 2, o.y + o.h / 2);
-    ctx.fillStyle = "rgba(0,0,0,.4)";
-    ctx.beginPath();
-    ctx.ellipse(5, 8, o.w * 0.5, o.h * 0.44, 0, 0, Math.PI * 2);
-    ctx.fill();
-    const arm = (ax: number, ay: number, aw: number, ah: number) => {
-      ctx.fillStyle = "#2e7d46";
-      this.roundRect(ax - aw / 2, ay - ah / 2, aw, ah, aw / 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(16,60,30,.8)";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(140,230,160,.35)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay - ah / 2 + 4);
-      ctx.lineTo(ax, ay + ah / 2 - 4);
-      ctx.stroke();
-    };
-    // braços pros lados e coluna central
-    arm(-o.w * 0.3, -o.h * 0.08, 17, o.h * 0.52);
-    arm(o.w * 0.3, o.h * 0.1, 17, o.h * 0.46);
-    arm(0, 0, 24, o.h * 0.78);
-    // espinhos
-    ctx.fillStyle = "rgba(240,248,220,.85)";
-    for (let i = 0; i < 22; i++) {
-      const px = (rnd() - 0.5) * o.w * 0.72;
-      const py = (rnd() - 0.5) * o.h * 0.72;
-      ctx.fillRect(px, py, 1.8, 1.8);
-    }
-    // florzinha no topo da coluna
-    ctx.fillStyle = "#f472b6";
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.arc(Math.cos(a) * 5, -o.h * 0.32 + Math.sin(a) * 5, 3.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = "#fde68a";
-    ctx.beginPath();
-    ctx.arc(0, -o.h * 0.32, 3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // Carroça de lona atravessada no meio da rua: rodas de madeira,
-  // caçamba e toldo de lona clara com costuras. Indestrutível.
-  private drawWagon(o: Obstacle) {
-    const ctx = this.ctx;
-    const rnd = seededRand(19000 + o.id * 53);
-    ctx.save();
-    ctx.translate(o.x + o.w / 2, o.y + o.h / 2);
+    ctx.translate(cx, cy);
+    ctx.scale(dir, 1);
     ctx.fillStyle = "rgba(0,0,0,.45)";
     ctx.beginPath();
-    ctx.ellipse(5, 9, o.w * 0.53, o.h * 0.52, 0, 0, Math.PI * 2);
+    ctx.ellipse(5, 9, o.w * 0.52, o.h * 0.46, 0, 0, Math.PI * 2);
     ctx.fill();
-    // rodas grandes nas laterais
-    const wheel = (wx: number, wy: number, r: number) => {
+    // base redonda de pedra/madeira do posto do canhão
+    const bg = ctx.createRadialGradient(-8, -8, 4, 0, 0, o.w * 0.5);
+    bg.addColorStop(0, "#5b6b7d");
+    bg.addColorStop(0.75, "#3d4a5a");
+    bg.addColorStop(1, "#27313e");
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(0, 0, o.w * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#c9973f";
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(16,24,34,.55)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * o.w * 0.2, Math.sin(a) * o.w * 0.2);
+      ctx.lineTo(Math.cos(a) * o.w * 0.47, Math.sin(a) * o.w * 0.47);
+      ctx.stroke();
+    }
+    // carreta de madeira e rodas
+    ctx.fillStyle = "#6e4a24";
+    this.roundRect(-26, -17, 44, 34, 6);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(40,26,12,.85)";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    for (const wy of [-21, 21]) {
       ctx.fillStyle = "#4a3018";
       ctx.beginPath();
-      ctx.arc(wx, wy, r, 0, Math.PI * 2);
+      ctx.arc(-8, wy, 11, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = "#2c1c0e";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.6;
       ctx.stroke();
       ctx.strokeStyle = "#8a6238";
-      ctx.lineWidth = 2.4;
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + 0.4;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
         ctx.beginPath();
-        ctx.moveTo(wx, wy);
-        ctx.lineTo(wx + Math.cos(a) * (r - 2), wy + Math.sin(a) * (r - 2));
+        ctx.moveTo(-8, wy);
+        ctx.lineTo(-8 + Math.cos(a) * 9, wy + Math.sin(a) * 9);
         ctx.stroke();
       }
-      ctx.fillStyle = "#2c1c0e";
-      ctx.beginPath();
-      ctx.arc(wx, wy, 3.4, 0, Math.PI * 2);
-      ctx.fill();
-    };
-    wheel(-o.w * 0.36, -o.h * 0.52, 15);
-    wheel(o.w * 0.36, -o.h * 0.52, 15);
-    wheel(-o.w * 0.36, o.h * 0.52, 15);
-    wheel(o.w * 0.36, o.h * 0.52, 15);
-    // caçamba de madeira
-    ctx.fillStyle = "#7c5327";
-    this.roundRect(-o.w / 2, -o.h / 2, o.w, o.h, 8);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(46,28,12,.85)";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    // toldo de lona clara com costuras e manchas de poeira
-    const g = ctx.createLinearGradient(0, -o.h / 2, 0, o.h / 2);
-    g.addColorStop(0, "#e8dcc0");
-    g.addColorStop(0.5, "#f4ecd6");
-    g.addColorStop(1, "#d8c8a4");
-    ctx.fillStyle = g;
-    this.roundRect(-o.w / 2 + 12, -o.h / 2 + 7, o.w - 24, o.h - 14, 16);
-    ctx.fill();
-    ctx.save();
-    this.roundRect(-o.w / 2 + 12, -o.h / 2 + 7, o.w - 24, o.h - 14, 16);
-    ctx.clip();
-    ctx.strokeStyle = "rgba(150,128,88,.55)";
-    ctx.lineWidth = 2;
-    for (let px = -o.w / 2 + 34; px < o.w / 2 - 16; px += 24) {
-      ctx.beginPath();
-      ctx.moveTo(px, -o.h / 2);
-      ctx.quadraticCurveTo(px + 5, 0, px, o.h / 2);
-      ctx.stroke();
     }
-    for (let i = 0; i < 12; i++) {
-      ctx.fillStyle = `rgba(160,124,76,${0.14 + rnd() * 0.2})`;
-      ctx.beginPath();
-      ctx.ellipse((rnd() - 0.5) * o.w * 0.8, (rnd() - 0.5) * o.h * 0.7, 5 + rnd() * 12, 3 + rnd() * 6, rnd() * 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-    ctx.strokeStyle = "rgba(120,96,60,.8)";
-    ctx.lineWidth = 2.4;
-    this.roundRect(-o.w / 2 + 12, -o.h / 2 + 7, o.w - 24, o.h - 14, 16);
-    ctx.stroke();
-    // banco do cocheiro e varais na ponta
-    ctx.fillStyle = "#6e4a24";
-    ctx.fillRect(o.w / 2 - 10, -o.h * 0.3, 10, o.h * 0.6);
-    ctx.strokeStyle = "#5d3a1e";
-    ctx.lineWidth = 4;
-    ctx.lineCap = "round";
+    // cano de ferro afunilando pra boca, anéis dourados
+    const barrelG = ctx.createLinearGradient(0, -11, 0, 11);
+    barrelG.addColorStop(0, "#4b5563");
+    barrelG.addColorStop(0.45, "#1f242c");
+    barrelG.addColorStop(1, "#0d1015");
+    ctx.fillStyle = barrelG;
     ctx.beginPath();
-    ctx.moveTo(o.w / 2, -o.h * 0.22);
-    ctx.lineTo(o.w / 2 + 22, -o.h * 0.34);
-    ctx.moveTo(o.w / 2, o.h * 0.22);
-    ctx.lineTo(o.w / 2 + 22, o.h * 0.34);
+    ctx.moveTo(-24, -10);
+    ctx.lineTo(30, -6.5);
+    ctx.lineTo(30, 6.5);
+    ctx.lineTo(-24, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,.8)";
+    ctx.lineWidth = 1.8;
     ctx.stroke();
-    ctx.lineCap = "butt";
+    ctx.fillStyle = "#c9973f";
+    for (const [rx, rh] of [[-16, 10.6], [2, 9.2], [24, 7.6]] as const) {
+      ctx.fillRect(rx - 2.4, -rh, 4.8, rh * 2);
+    }
+    // boca do cano e culatra
+    ctx.fillStyle = "#05070a";
+    ctx.beginPath();
+    ctx.ellipse(31, 0, 4.6, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#f5c04e";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#2c333d";
+    ctx.beginPath();
+    ctx.arc(-27, 0, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#c9973f";
+    ctx.stroke();
+    // pilha de balas de canhão ao lado da carreta
+    for (const [bx, by, br] of [[-24, 27, 7], [-10, 29, 7], [-17, 19, 6.4]] as const) {
+      const ballG = ctx.createRadialGradient(bx - 2, by - 2, 1, bx, by, br);
+      ballG.addColorStop(0, "#6b7684");
+      ballG.addColorStop(1, "#14181f");
+      ctx.fillStyle = ballG;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -10483,7 +10676,7 @@ export class Game {
     const W = this.W;
     const H = this.H;
     const apoc = this.arena === "pos-apocalipse";
-    const west = this.arena === "faroeste";
+    const port = this.arena === "porto-pirata";
     const g = ctx.createLinearGradient(0, 0, 0, H);
     if (apoc) {
       // céu alaranjado de fim do mundo: laranja queimado em cima,
@@ -10492,12 +10685,13 @@ export class Game {
       g.addColorStop(0.32, "#431407");
       g.addColorStop(0.62, "#1c100a");
       g.addColorStop(1, "#120b08");
-    } else if (west) {
-      // pôr do sol no deserto: laranja no horizonte, roxo em cima
-      g.addColorStop(0, "#3b2340");
-      g.addColorStop(0.34, "#8a3b2e");
-      g.addColorStop(0.62, "#c96a35");
-      g.addColorStop(1, "#5d3a22");
+    } else if (port) {
+      // noite no porto: azul profundo em cima, teal no
+      // horizonte e reflexo dourado embaixo
+      g.addColorStop(0, "#06182e");
+      g.addColorStop(0.34, "#0b2c4c");
+      g.addColorStop(0.62, "#11456e");
+      g.addColorStop(1, "#071c30");
     } else {
       g.addColorStop(0, "#141b36");
       g.addColorStop(0.5, "#0b1020");
@@ -10540,37 +10734,63 @@ export class Game {
         sx += bw2 + 3 + rndSky() * 16;
       }
     }
-    if (west) {
-      // sol baixo + mesas (montanhas de topo reto) no horizonte,
-      // atrás da arena, aparecendo nas margens da tela
-      const sun = ctx.createRadialGradient(W / 2, H * 0.16, 4, W / 2, H * 0.16, Math.max(W, H) * 0.5);
-      sun.addColorStop(0, "rgba(255,214,140,.8)");
-      sun.addColorStop(0.3, "rgba(249,150,60,.35)");
-      sun.addColorStop(1, "rgba(249,150,60,0)");
-      ctx.fillStyle = sun;
+    if (port) {
+      // lua dourada + silhueta de navios ancorados e farol no
+      // horizonte, atrás da arena, aparecendo nas margens
+      const moon = ctx.createRadialGradient(W / 2, H * 0.13, 4, W / 2, H * 0.13, Math.max(W, H) * 0.5);
+      moon.addColorStop(0, "rgba(255,224,150,.75)");
+      moon.addColorStop(0.3, "rgba(245,192,78,.28)");
+      moon.addColorStop(1, "rgba(245,192,78,0)");
+      ctx.fillStyle = moon;
       ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = "rgba(255,226,160,.95)";
+      ctx.fillStyle = "rgba(255,238,196,.96)";
       ctx.beginPath();
-      ctx.arc(W / 2, H * 0.16, Math.min(W, H) * 0.055, 0, Math.PI * 2);
+      ctx.arc(W / 2, H * 0.13, Math.min(W, H) * 0.05, 0, Math.PI * 2);
       ctx.fill();
-      const rndMesa = seededRand(777);
-      ctx.fillStyle = "rgba(74,36,30,.92)";
-      let mx = -16;
-      while (mx < W + 16) {
-        const mw = 70 + rndMesa() * 130;
-        const mh = H * (0.05 + rndMesa() * 0.09);
-        const top = H * 0.26 - mh;
+      ctx.fillStyle = "rgba(230,205,150,.55)";
+      ctx.beginPath();
+      ctx.arc(W / 2 - Math.min(W, H) * 0.016, H * 0.13 - 6, Math.min(W, H) * 0.012, 0, Math.PI * 2);
+      ctx.arc(W / 2 + Math.min(W, H) * 0.02, H * 0.13 + 8, Math.min(W, H) * 0.009, 0, Math.PI * 2);
+      ctx.fill();
+      // navios ancorados ao fundo: casco, mastros e velas
+      const rndShip = seededRand(424);
+      ctx.fillStyle = "rgba(6,18,34,.92)";
+      let mx = -30;
+      while (mx < W + 30) {
+        const sw = 90 + rndShip() * 110;
+        const baseY = H * 0.26;
+        const mastH = H * (0.09 + rndShip() * 0.07);
         ctx.beginPath();
-        ctx.moveTo(mx, H * 0.26);
-        ctx.lineTo(mx + mw * 0.16, top);
-        ctx.lineTo(mx + mw * 0.84, top);
-        ctx.lineTo(mx + mw, H * 0.26);
+        ctx.moveTo(mx, baseY);
+        ctx.lineTo(mx + sw * 0.14, baseY - 16);
+        ctx.lineTo(mx + sw * 0.86, baseY - 16);
+        ctx.lineTo(mx + sw, baseY);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = "rgba(255,180,110,.28)";
-        ctx.fillRect(mx + mw * 0.16, top, mw * 0.68, 3);
-        ctx.fillStyle = "rgba(74,36,30,.92)";
-        mx += mw + 14 + rndMesa() * 40;
+        for (const fx of [0.36, 0.62]) {
+          const mastX = mx + sw * fx;
+          ctx.fillRect(mastX - 2, baseY - 16 - mastH, 4, mastH);
+          ctx.beginPath();
+          ctx.moveTo(mastX, baseY - 16 - mastH);
+          ctx.lineTo(mastX + sw * 0.16, baseY - 22);
+          ctx.lineTo(mastX, baseY - 22);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(mastX, baseY - 16 - mastH * 0.92);
+          ctx.lineTo(mastX - sw * 0.13, baseY - 24);
+          ctx.lineTo(mastX, baseY - 24);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // lanterninhas dos navios ao fundo
+        ctx.fillStyle = "rgba(255,205,110,.9)";
+        ctx.beginPath();
+        ctx.arc(mx + sw * 0.2, baseY - 10, 2.4, 0, Math.PI * 2);
+        ctx.arc(mx + sw * 0.8, baseY - 10, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(6,18,34,.92)";
+        mx += sw + 26 + rndShip() * 60;
       }
     }
     ctx.save();
@@ -10582,7 +10802,7 @@ export class Game {
 
     const junk = this.arena === "ferro-velho";
     this.roundRect(0, 0, AW, AH, 14);
-    ctx.fillStyle = apoc ? "#33291f" : west ? "#8a653c" : junk ? "#2b2721" : "#182242";
+    ctx.fillStyle = apoc ? "#33291f" : port ? "#0a2c48" : junk ? "#2b2721" : "#182242";
     ctx.fill();
     ctx.save();
     ctx.clip();
@@ -10674,85 +10894,160 @@ export class Game {
       glow.addColorStop(1, "rgba(249,115,22,0)");
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, AW, AH);
-    } else if (west) {
-      // chão do faroeste: areia do deserto, rua de terra no meio
-      // com sulcos de carroça, calçadas de tábuas na frente dos
-      // prédios, pedras e mato seco espalhados (tudo com semente)
-      const rnd = seededRand(1880);
-      for (let i = 0; i < 30; i++) {
+    } else if (port) {
+      // chão do porto pirata: cais de tábuas sobre a água azul,
+      // canais de água nas laterais com espuma, bacia do navio
+      // no centro, filetes dourados, cordas e rosa dos ventos
+      // pintada no cais (tudo com semente)
+      const rnd = seededRand(1717);
+      // água em volta de tudo
+      const water = ctx.createLinearGradient(0, 0, AW, AH);
+      water.addColorStop(0, "#0d3a5c");
+      water.addColorStop(0.5, "#0a2c48");
+      water.addColorStop(1, "#082238");
+      ctx.fillStyle = water;
+      ctx.fillRect(0, 0, AW, AH);
+      // ondinhas e espuma na água
+      for (let i = 0; i < 150; i++) {
         const px = rnd() * AW;
         const py = rnd() * AH;
-        const pr = 55 + rnd() * 150;
-        ctx.fillStyle =
-          i % 3 === 0 ? "rgba(196,152,96,.22)" : i % 3 === 1 ? "rgba(110,76,42,.22)" : "rgba(220,178,120,.16)";
-        ctx.beginPath();
-        ctx.ellipse(px, py, pr, pr * (0.4 + rnd() * 0.4), rnd() * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // calçadas de tábuas na frente dos prédios (dos dois lados)
-      for (const bx of [188, AW - 224]) {
-        ctx.fillStyle = "#7a5630";
-        ctx.fillRect(bx, 0, 36, AH);
-        ctx.strokeStyle = "rgba(52,34,16,.6)";
+        ctx.strokeStyle = i % 4 === 0 ? "rgba(186,230,253,.34)" : "rgba(125,211,252,.18)";
         ctx.lineWidth = 2;
-        for (let py = 0; py <= AH; py += 26) {
-          ctx.beginPath();
-          ctx.moveTo(bx, py);
-          ctx.lineTo(bx + 36, py);
-          ctx.stroke();
-        }
-        ctx.strokeStyle = "rgba(40,26,12,.85)";
-        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(bx, 0);
-        ctx.lineTo(bx, AH);
-        ctx.moveTo(bx + 36, 0);
-        ctx.lineTo(bx + 36, AH);
+        ctx.arc(px, py, 6 + rnd() * 13, Math.PI * 1.08, Math.PI * 1.72);
         ctx.stroke();
       }
-      // rua de terra batida no meio, mais clara que a areia
-      ctx.fillStyle = "rgba(214,172,112,.5)";
-      ctx.fillRect(224, 0, AW - 448, AH);
-      // sulcos das rodas das carroças
-      ctx.strokeStyle = "rgba(110,78,44,.5)";
-      ctx.lineWidth = 5;
-      for (const rx of [AW / 2 - 62, AW / 2 - 38, AW / 2 + 38, AW / 2 + 62]) {
+      // cais principal de tábuas (o chão da luta)
+      const dockX = 54;
+      const dockW = AW - dockX * 2;
+      const dockG = ctx.createLinearGradient(dockX, 0, AW - dockX, 0);
+      dockG.addColorStop(0, "#5d4326");
+      dockG.addColorStop(0.5, "#71522e");
+      dockG.addColorStop(1, "#523a20");
+      ctx.fillStyle = dockG;
+      ctx.fillRect(dockX, 0, dockW, AH);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(dockX, 0, dockW, AH);
+      ctx.clip();
+      // tábuas atravessadas com juntas desencontradas
+      ctx.strokeStyle = "rgba(38,24,12,.55)";
+      ctx.lineWidth = 2;
+      for (let py = 0; py <= AH; py += 30) {
         ctx.beginPath();
-        for (let py = 0; py <= AH; py += 64) {
-          const wx = rx + Math.sin(py * 0.008 + rx) * 7;
-          if (py === 0) ctx.moveTo(wx, py);
-          else ctx.lineTo(wx, py);
-        }
+        ctx.moveTo(dockX, py);
+        ctx.lineTo(AW - dockX, py);
+        ctx.stroke();
+        const joint = dockX + ((py * 37) % Math.max(60, dockW - 80)) + 30;
+        ctx.beginPath();
+        ctx.moveTo(joint, py);
+        ctx.lineTo(joint, py + 30);
         ctx.stroke();
       }
-      // pegadas e poeira na rua
-      for (let i = 0; i < 90; i++) {
-        ctx.fillStyle = i % 3 === 0 ? "rgba(120,86,48,.5)" : "rgba(232,196,140,.45)";
+      // manchas de madeira molhada e brilho azulado
+      for (let i = 0; i < 34; i++) {
+        const px = dockX + rnd() * dockW;
+        const py = rnd() * AH;
+        const pr = 42 + rnd() * 120;
+        ctx.fillStyle =
+          i % 3 === 0 ? "rgba(30,64,96,.20)" : i % 3 === 1 ? "rgba(24,16,9,.20)" : "rgba(190,150,96,.12)";
         ctx.beginPath();
-        ctx.ellipse(232 + rnd() * (AW - 464), rnd() * AH, 2 + rnd() * 5, 1.5 + rnd() * 3, rnd() * 3, 0, Math.PI * 2);
+        ctx.ellipse(px, py, pr, pr * (0.35 + rnd() * 0.35), rnd() * Math.PI, 0, Math.PI * 2);
         ctx.fill();
       }
-      // pedras e mato seco fora da rua
-      for (let i = 0; i < 120; i++) {
-        const px = rnd() * AW;
-        const py = rnd() * AH;
-        if (px > 218 && px < AW - 218) continue;
-        ctx.fillStyle = i % 4 === 0 ? "rgba(150,118,74,.8)" : "rgba(96,70,44,.7)";
-        ctx.fillRect(px, py, 2 + rnd() * 5, 2 + rnd() * 3);
-      }
-      ctx.strokeStyle = "rgba(140,110,58,.75)";
-      ctx.lineWidth = 1.8;
-      for (let i = 0; i < 26; i++) {
-        const px = rnd() * AW;
-        const py = rnd() * AH;
-        if (px > 210 && px < AW - 210) continue;
-        for (let k = 0; k < 4; k++) {
+      // passarela central mais clara, da base de um ao outro
+      ctx.fillStyle = "rgba(214,172,112,.16)";
+      ctx.fillRect(AW / 2 - 74, 0, 148, AH);
+      ctx.strokeStyle = "rgba(245,192,78,.4)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([30, 24]);
+      ctx.beginPath();
+      ctx.moveTo(AW / 2 - 74, 0);
+      ctx.lineTo(AW / 2 - 74, AH);
+      ctx.moveTo(AW / 2 + 74, 0);
+      ctx.lineTo(AW / 2 + 74, AH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // rosa dos ventos pintada no cais, acima e abaixo do navio
+      for (const cyRose of [AH * 0.31, AH * 0.69]) {
+        ctx.save();
+        ctx.translate(AW / 2, cyRose);
+        ctx.strokeStyle = "rgba(245,192,78,.42)";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 44, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const len = i % 2 === 0 ? 44 : 27;
+          ctx.fillStyle = i % 2 === 0 ? "rgba(245,192,78,.5)" : "rgba(186,230,253,.4)";
           ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.quadraticCurveTo(px + (rnd() - 0.5) * 14, py - 6 - rnd() * 8, px + (rnd() - 0.5) * 22, py - 10 - rnd() * 10);
+          ctx.moveTo(Math.cos(a) * len, Math.sin(a) * len);
+          ctx.lineTo(Math.cos(a + 0.16) * 10, Math.sin(a + 0.16) * 10);
+          ctx.lineTo(Math.cos(a - 0.16) * 10, Math.sin(a - 0.16) * 10);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+      // bacia do navio no centro: água escura com moldura do
+      // cais e espuma encostando no casco
+      ctx.fillStyle = "#07273f";
+      this.roundRect(188, AH / 2 - 84, AW - 376, 168, 18);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(186,230,253,.5)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = "#c9973f";
+      ctx.lineWidth = 4;
+      this.roundRect(180, AH / 2 - 92, AW - 360, 184, 20);
+      ctx.stroke();
+      for (let i = 0; i < 26; i++) {
+        const px = 196 + rnd() * (AW - 392);
+        const py = AH / 2 - 76 + rnd() * 152;
+        ctx.strokeStyle = "rgba(186,230,253,.4)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(px, py, 5 + rnd() * 10, Math.PI * 1.05, Math.PI * 1.7);
+        ctx.stroke();
+      }
+      // borda do cais: vigas, filete dourado e postes com corda
+      for (const edgeX of [dockX, AW - dockX]) {
+        ctx.fillStyle = "#3d2812";
+        ctx.fillRect(edgeX - 7, 0, 14, AH);
+        ctx.fillStyle = "rgba(245,192,78,.75)";
+        ctx.fillRect(edgeX - 1.5, 0, 3, AH);
+        for (let py = 46; py < AH; py += 118) {
+          ctx.fillStyle = "#2c1c0e";
+          ctx.beginPath();
+          ctx.arc(edgeX, py, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#c9973f";
+          ctx.lineWidth = 2.4;
           ctx.stroke();
+          ctx.fillStyle = "#f5c04e";
+          ctx.beginPath();
+          ctx.arc(edgeX, py, 3, 0, Math.PI * 2);
+          ctx.fill();
+          if (py + 118 < AH) {
+            ctx.strokeStyle = "rgba(232,220,192,.55)";
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(edgeX, py + 6);
+            ctx.quadraticCurveTo(edgeX + (edgeX < AW / 2 ? -7 : 7), py + 59, edgeX, py + 112);
+            ctx.stroke();
+          }
         }
       }
+      // reflexo dourado da lua na água das laterais
+      const shine = ctx.createLinearGradient(0, 0, 0, AH);
+      shine.addColorStop(0, "rgba(245,192,78,.16)");
+      shine.addColorStop(0.5, "rgba(245,192,78,.03)");
+      shine.addColorStop(1, "rgba(245,192,78,.12)");
+      ctx.fillStyle = shine;
+      ctx.fillRect(0, 0, dockX - 8, AH);
+      ctx.fillRect(AW - dockX + 8, 0, dockX - 8, AH);
     } else if (junk) {
       // chão de ferro-velho: terra batida, manchas de óleo, vagas
       // apagadas nas bordas e entulho espalhado (tudo com semente)
@@ -10835,7 +11130,7 @@ export class Game {
     ctx.fillRect(0, oppHalfY, AW, AH / 2);
     ctx.fillStyle = "rgba(56,189,248,.07)";
     ctx.fillRect(0, myHalfY, AW, AH / 2);
-    const patches: [number, number, number, number, string][] = junk || apoc || west ? [] : [
+    const patches: [number, number, number, number, string][] = junk || apoc || port ? [] : [
       [-0.34, -0.3, 0.16, 0.3, "rgba(74,222,128,.07)"], [0.34, 0.3, 0.16, 0.3, "rgba(74,222,128,.07)"],
       [-0.34, 0.3, 0.16, 0.3, "rgba(217,164,65,.07)"], [0.34, -0.3, 0.16, 0.3, "rgba(217,164,65,.07)"],
       [-0.1, -0.32, 0.13, 0.26, "rgba(217,164,65,.06)"], [0.1, 0.32, 0.13, 0.26, "rgba(217,164,65,.06)"],
@@ -10847,7 +11142,7 @@ export class Game {
       ctx.ellipse(AW * (0.5 + pt[0]), AH * (0.5 + pt[1]), (AW * pt[2]) / 2, (AH * pt[3]) / 2, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (!west) {
+    if (!port) {
       const roadW = Math.min(AW, AH) * 0.17;
       ctx.fillStyle = apoc
         ? "rgba(20,16,13,.34)"
@@ -10897,21 +11192,21 @@ export class Game {
     ctx.stroke();
     ctx.restore();
     this.roundRect(0, 0, AW, AH, 14);
-    ctx.strokeStyle = apoc ? "rgba(251,146,60,.55)" : west ? "rgba(217,164,92,.7)" : "rgba(165,180,252,.55)";
+    ctx.strokeStyle = apoc ? "rgba(251,146,60,.55)" : port ? "rgba(245,192,78,.75)" : "rgba(165,180,252,.55)";
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
     // sombras projetadas dos covers (v188, só no Alto): cada
     // obstáculo joga sombra no chão na direção contrária à
     // luz da arena, mais comprida quanto mais alto ele é
-    // (saloon e ruína compridas, saco de areia curtinha).
+    // (navio e ruína compridas, saco de areia curtinha).
     // Fica na camada estática: custo zero por frame. No
     // Baixo os covers ficam sem sombra projetada, como antes.
     if (this.fxHigh()) {
       const L = this.arenaLight();
       const heights: Record<string, number> = {
-        saloon: 46, ruin: 42, car: 34, wagon: 32, brick: 28,
-        concrete: 26, crate: 24, cactus: 22, barrel: 20,
+        ship: 52, ruin: 42, car: 34, platform: 30, brick: 28,
+        concrete: 26, cannon: 26, crate: 24, barrel: 20,
         tires: 16, sand: 13, rubble: 12,
       };
       ctx.save();
@@ -10971,8 +11266,12 @@ export class Game {
         this.drawRubble(o);
         continue;
       }
-      if (o.type === "saloon") {
-        this.drawSaloon(o);
+      if (o.type === "ship") {
+        this.drawShip(o);
+        continue;
+      }
+      if (o.type === "platform") {
+        this.drawPlatform(o);
         continue;
       }
       if (o.type === "crate") {
@@ -10983,12 +11282,8 @@ export class Game {
         this.drawBarrel(o);
         continue;
       }
-      if (o.type === "cactus") {
-        this.drawCactus(o);
-        continue;
-      }
-      if (o.type === "wagon") {
-        this.drawWagon(o);
+      if (o.type === "cannon") {
+        this.drawCannon(o);
         continue;
       }
       ctx.fillStyle = "rgba(0,0,0,.35)";

@@ -1,10 +1,11 @@
 // Miniaturas dos cartões de arena do lobby, embutidas como
 // texto (data URI base64) pra publicação no GitHub só com
 // arquivos de texto UTF-8: a ferramenta de push não sobe
-// .webp binário. São as mesmas imagens da v193, só
-// reduzidas pra 256x160 (tamanho do cartão na tela) e
-// comprimidas — o visual do lobby não muda. Pra trocar
-// uma arte, gere o base64 da nova imagem e cole aqui.
+// .webp binário. Neon/Ferro-Velho/Apocalipse são as imagens
+// da v193 reduzidas pra 256x160 (tamanho do cartão na tela);
+// a Porto Pirata (v208) é SVG desenhado em texto, mesmo
+// tamanho. Pra trocar uma arte, gere o base64/SVG novo e
+// cole aqui.
 
 // Arena Neon
 export const arenaNeonImg = [
@@ -344,113 +345,82 @@ export const arenaApocalipseImg = [
   "tOa5DJqilavkVJihYjHcAg0GUUZZuTG7ElOAAAA",
 ].join("");
 
-// Arena Faroeste
-export const arenaFaroesteImg = [
-  "data:image/webp;base64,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",
-].join("");
+// Arena Porto Pirata (v208, no lugar do Faroeste): arte
+// desenhada em SVG embutido como texto (data URI), sem
+// arquivo binário novo — navio pirata ancorado no cais ao
+// luar, azul/dourado, no mesmo tamanho de cartão (256x160).
+export const arenaPortoPirataImg =
+  "data:image/svg+xml;charset=utf-8," +
+  encodeURIComponent(`
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 160'>
+<defs>
+<linearGradient id='sky' x1='0' y1='0' x2='0' y2='1'>
+<stop offset='0' stop-color='#06182e'/><stop offset='.55' stop-color='#0d3560'/><stop offset='1' stop-color='#17608f'/>
+</linearGradient>
+<linearGradient id='sea' x1='0' y1='0' x2='0' y2='1'>
+<stop offset='0' stop-color='#12507e'/><stop offset='1' stop-color='#072a47'/>
+</linearGradient>
+<linearGradient id='sail' x1='0' y1='0' x2='1' y2='1'>
+<stop offset='0' stop-color='#f7efdb'/><stop offset='1' stop-color='#d9c49c'/>
+</linearGradient>
+<linearGradient id='hull' x1='0' y1='0' x2='0' y2='1'>
+<stop offset='0' stop-color='#5a3a1e'/><stop offset='1' stop-color='#241408'/>
+</linearGradient>
+<radialGradient id='moonGlow' cx='.5' cy='.5' r='.5'>
+<stop offset='0' stop-color='#ffe9b0' stop-opacity='.9'/><stop offset='1' stop-color='#f5c04e' stop-opacity='0'/>
+</radialGradient>
+</defs>
+<rect width='256' height='160' fill='url(#sky)'/>
+<circle cx='208' cy='30' r='34' fill='url(#moonGlow)'/>
+<circle cx='208' cy='30' r='15' fill='#ffefc4'/>
+<circle cx='202' cy='25' r='3' fill='#e6cd96'/><circle cx='214' cy='36' r='2.2' fill='#e6cd96'/>
+<g fill='#dbeafe'><circle cx='24' cy='18' r='1.4'/><circle cx='58' cy='10' r='1.1'/><circle cx='92' cy='22' r='1.3'/><circle cx='140' cy='12' r='1.1'/><circle cx='170' cy='20' r='1.3'/><circle cx='238' cy='62' r='1.2'/><circle cx='14' cy='44' r='1.1'/></g>
+<path d='M0 96 L42 78 L84 92 L128 76 L176 90 L220 80 L256 92 L256 160 L0 160 Z' fill='#0a2745' opacity='.75'/>
+<rect y='98' width='256' height='62' fill='url(#sea)'/>
+<g stroke='#7dd3fc' stroke-width='2' fill='none' opacity='.5' stroke-linecap='round'>
+<path d='M8 112 q10-6 20 0'/><path d='M196 108 q10-6 20 0'/><path d='M222 124 q10-6 20 0'/><path d='M16 130 q10-6 20 0'/><path d='M104 148 q10-6 20 0'/>
+</g>
+<path d='M188 44 L252 66 L252 84 L188 58 Z' fill='#f5c04e' opacity='.16'/>
+<g>
+<rect x='176' y='44' width='13' height='58' rx='3' fill='#e8e2d4'/>
+<path d='M176 58 h13 M176 76 h13' stroke='#b33a3a' stroke-width='7'/>
+<rect x='173' y='36' width='19' height='10' rx='3' fill='#26313e'/>
+<circle cx='182.5' cy='41' r='3.4' fill='#ffd97a'/>
+<path d='M170 102 h26 l4 8 h-34 Z' fill='#1b2a3a'/>
+</g>
+<g stroke='#20140a' stroke-width='3' stroke-linecap='round'>
+<path d='M104 22 V104'/><path d='M148 34 V104'/>
+</g>
+<g fill='url(#sail)' stroke='#a68d5f' stroke-width='1.6'>
+<path d='M106 28 L138 52 L106 54 Z'/><path d='M102 34 L74 56 L102 58 Z'/>
+<path d='M106 60 L142 84 L106 86 Z'/><path d='M102 64 L66 86 L102 88 Z'/>
+<path d='M150 42 L176 62 L150 64 Z'/><path d='M146 48 L124 66 L146 68 Z'/>
+<path d='M150 70 L180 90 L150 92 Z'/>
+</g>
+<g stroke='#0f1c2c' stroke-width='1.4' opacity='.8'>
+<path d='M104 22 L52 102'/><path d='M104 22 L196 100'/><path d='M148 34 L196 100'/>
+</g>
+<path d='M104 22 L84 27 L104 34 Z' fill='#101318' stroke='#c9973f' stroke-width='1.2'/>
+<g stroke='#f5c04e' stroke-width='1.7' stroke-linecap='round' fill='none'>
+<path d='M95 24.5 V31'/><path d='M91.5 27 h7'/><path d='M90.5 29 q.5 3.5 4.5 3.5 q4 0 4.5-3.5'/>
+</g>
+<path d='M44 100 L204 100 L188 126 L66 126 Z' fill='url(#hull)' stroke='#c9973f' stroke-width='2.4'/>
+<path d='M204 100 L222 92 L210 112 Z' fill='#3a2412' stroke='#c9973f' stroke-width='2'/>
+<path d='M48 108 H198' stroke='#c9973f' stroke-width='3'/>
+<g fill='#ffd97a'><circle cx='76' cy='116' r='3.4'/><circle cx='104' cy='116' r='3.4'/><circle cx='132' cy='116' r='3.4'/><circle cx='160' cy='116' r='3.4'/></g>
+<g fill='#14181f'><circle cx='90' cy='104' r='4'/><circle cx='118' cy='104' r='4'/><circle cx='146' cy='104' r='4'/></g>
+<rect x='50' y='84' width='30' height='18' rx='3' fill='#4a2c14' stroke='#c9973f' stroke-width='1.8'/>
+<rect x='58' y='90' width='6' height='8' fill='#ffd97a'/><rect x='68' y='90' width='6' height='8' fill='#ffd97a'/>
+<circle cx='206' cy='96' r='9' fill='#f5c04e' opacity='.35'/><circle cx='206' cy='96' r='3.6' fill='#ffe3a3'/>
+<path d='M0 138 L256 130 L256 160 L0 160 Z' fill='#4e3620'/>
+<g stroke='#2c1c0e' stroke-width='2.4'><path d='M0 146 L256 138'/><path d='M0 154 L256 147'/><path d='M36 137 L30 160'/><path d='M92 135 L88 160'/><path d='M150 133 L148 160'/><path d='M208 132 L210 160'/></g>
+<path d='M0 138 L256 130' stroke='#f5c04e' stroke-width='2.6'/>
+<g>
+<rect x='14' y='116' width='26' height='24' rx='3' fill='#8a5f31' stroke='#5d3d1e' stroke-width='2.4'/>
+<path d='M14 116 L40 140 M40 116 L14 140' stroke='#6e4a24' stroke-width='3'/>
+<ellipse cx='52' cy='130' rx='11' ry='13' fill='#8f6535' stroke='#3a3f46' stroke-width='2.6'/>
+<path d='M42 124 h20 M42 136 h20' stroke='#3a3f46' stroke-width='2.4'/>
+<ellipse cx='226' cy='124' rx='10' ry='12' fill='#8f6535' stroke='#3a3f46' stroke-width='2.6'/>
+<path d='M217 118 h18 M217 130 h18' stroke='#3a3f46' stroke-width='2.4'/>
+</g>
+</svg>`);

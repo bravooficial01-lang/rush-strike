@@ -605,8 +605,21 @@ async function buildLeaderboard(
 
 const weaponSchema = z.enum(["fuzil", "escopeta", "p40", "mp5", "p90", "thompson"]);
 type WeaponId = z.infer<typeof weaponSchema>;
-const arenaSchema = z.enum(["classica", "ferro-velho", "pos-apocalipse", "faroeste"]);
+// id antigo "faroeste" (arena que saiu na v208) ainda é
+// aceito na entrada e vira "porto-pirata", que ocupou o
+// lugar dela: celular com versão antiga, sala salva ou
+// ajuste salvo no perfil não quebra nem perde a escolha
+const arenaSchema = z
+  .enum(["classica", "ferro-velho", "pos-apocalipse", "porto-pirata", "faroeste"])
+  .transform((v) => (v === "faroeste" ? ("porto-pirata" as const) : v));
 type ArenaId = z.infer<typeof arenaSchema>;
+function normalizeArenaId(value: string): ArenaId {
+  return value === "faroeste" || value === "porto-pirata"
+    ? "porto-pirata"
+    : value === "ferro-velho" || value === "pos-apocalipse"
+      ? value
+      : "classica";
+}
 // A arena MUDA A CADA RODADA, rodando pelas 4: a arena guardada na
 // sala (a escolhida por quem criou / por quem esperava na busca) é a
 // da rodada 1; a rodada 2 é a próxima da lista, a 3 a seguinte, a 4
@@ -620,10 +633,10 @@ const ARENA_ROTATION: ArenaId[] = [
   "classica",
   "ferro-velho",
   "pos-apocalipse",
-  "faroeste",
+  "porto-pirata",
 ];
 function arenaForRound(start: ArenaId, round: number): ArenaId {
-  const i = ARENA_ROTATION.indexOf(start);
+  const i = ARENA_ROTATION.indexOf(normalizeArenaId(start));
   const at = (i < 0 ? 0 : i) + Math.max(1, Math.floor(round) || 1) - 1;
   return ARENA_ROTATION[at % ARENA_ROTATION.length] ?? "classica";
 }
@@ -2133,7 +2146,7 @@ const profileSettingsSchema = z.object({
   graphics: z.enum(["baixo", "alto"]),
   showFps: z.boolean(),
   musicOn: z.boolean(),
-  arena: z.enum(["classica", "ferro-velho", "pos-apocalipse", "faroeste"]),
+  arena: arenaSchema,
   character: characterSettingSchema,
   redCharacter: characterSettingSchema,
   skin: z.enum(["padrao", "neon", "fogo", "gelo", "sombria", "dourada"]),

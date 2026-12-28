@@ -20,6 +20,7 @@
 // dela, sem mexer na do outro.
 
 import { api } from "./api";
+import { normalizeArenaId } from "./game";
 import type {
   ArenaId,
   CharacterId,
@@ -251,7 +252,10 @@ export async function attachProfileSettings(
     for (const key of Object.keys(saved) as (keyof PlayerSettings)[]) {
       if (key === "controlsLayout" || key === "controlsOpacity") continue;
       if (!changed.has(key)) {
-        Object.assign(settings, { [key]: saved[key] });
+        // arena salva com o id antigo ("faroeste", arena que
+        // saiu na v208) cai na Porto Pirata que ocupou o lugar
+        const value = key === "arena" ? normalizeArenaId(saved.arena) : saved[key];
+        Object.assign(settings, { [key]: value });
       }
     }
     if (!changed.has("controlsLayout")) {
