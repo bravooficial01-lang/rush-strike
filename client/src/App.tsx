@@ -230,7 +230,16 @@ const FIELDS = actionFields<typeof Actions>();
 // cancelar, sem texto explicativo longo. Só visual/layout: lógica de sala,
 // código, copiar, cancelar, editor de botões, HUD salvo,
 // músicas e gemido intactos; nenhum arquivo binário novo.
-const GAME_VERSION = "v197";
+// v198: apertar JOGAR no lobby com o modo BOT selecionado
+// abre a tela CONTRA BOT (antes entrava direto na partida),
+// redesenhada no design novo metálico chanfrado igual à
+// Ranqueada BR: miniatura limpa da arena da 1ª rodada, SUA
+// ARMA e ARMA DO BOT em grade com silhueta e check,
+// DIFICULDADE em seletor chanfrado e JOGAR cobre/âmbar que
+// começa a partida. Sem o texto longo da 1ª rodada. Só
+// visual/fluxo de abertura: lógica de armas, dificuldade e
+// partida, músicas e gemido intactos; nenhum binário novo.
+const GAME_VERSION = "v198";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -6681,8 +6690,8 @@ function BravoGame() {
     value: WeaponId,
     onPick: (w: WeaponId) => void,
     label: string,
-    // grade da Ranqueada BR: silhueta limpa + check na ativa;
-    // nos outros modos continua só o nome, como antes
+    // grade da Ranqueada BR e do Contra Bot: silhueta limpa
+    // + check na ativa; nos outros modos continua só o nome
     withSilhouette = false,
   ) => (
     <div
@@ -7401,13 +7410,14 @@ function BravoGame() {
                       color: "#fbbf24",
                     },
                   ];
-                  // JOGAR inicia o modo escolhido direto; arma,
-                  // dificuldade, sala por código e as
-                  // configurações do jogo ficam juntas na tela
-                  // do modo, pelo botão Ajustes (um lugar só)
+                  // JOGAR no modo BOT abre a tela CONTRA BOT
+                  // (arma, dificuldade e arma do bot, pedido
+                  // do dono v198); Duo e X1 Local começam
+                  // direto e a Ranqueada abre a busca. O botão
+                  // Ajustes continua abrindo a tela do modo
                   const playSelected = () => {
                     unlockAudio();
-                    if (homeMode === "bot") startBot();
+                    if (homeMode === "bot") setMenuView("bot");
                     else if (homeMode === "duo") startDuo();
                     else if (homeMode === "local") startLocal();
                     else if (requireProfileForRanked("play")) {
@@ -7717,7 +7727,11 @@ function BravoGame() {
                           <button
                             type="button"
                             className="lobby-play"
-                            aria-label={`Jogar ${selectedMode.aria}`}
+                            aria-label={
+                              homeMode === "bot"
+                                ? "Jogar contra o Bot: escolher arma e dificuldade"
+                                : `Jogar ${selectedMode.aria}`
+                            }
                             onClick={playSelected}
                           >
                             <LobbyIcon name="play" className="lobby-play-icon" />
@@ -8225,14 +8239,45 @@ function BravoGame() {
                 )}
 
                 {menuView === "bot" && (
-                  <section className="card bot" aria-label="Contra Bot">
-                    <p className="card-note">
-                      1ª rodada: <b>{ARENA_LABEL[arena]}</b> (troca na tela inicial) — depois a arena muda a cada rodada, rodando pelas 4!
-                    </p>
-                    <span className="field-label">Sua arma</span>
-                    {weaponSeg(weapon, pickWeapon, "Sua arma")}
-                    <span className="field-label">Dificuldade</span>
-                    <div className="seg" role="group" aria-label="Dificuldade do bot">
+                  <section className="card bot bot-screen" aria-label="Contra Bot">
+                    {/* miniatura limpa da arena da 1ª rodada,
+                        sem texto longo (pedido do dono v198) */}
+                    <div className="bot-arena">
+                      <img
+                        src={
+                          {
+                            classica: arenaNeonImg,
+                            "ferro-velho": arenaFerroVelhoImg,
+                            "pos-apocalipse": arenaApocalipseImg,
+                            faroeste: arenaFaroesteImg,
+                          }[arena]
+                        }
+                        alt=""
+                        aria-hidden="true"
+                      />
+                      <span>
+                        <small>1ª RODADA</small>
+                        <b>
+                          {
+                            {
+                              classica: "Arena Neon",
+                              "ferro-velho": "Ferro-Velho",
+                              "pos-apocalipse": "Apocalipse",
+                              faroeste: "Faroeste",
+                            }[arena]
+                          }
+                        </b>
+                        <small>Muda a cada rodada</small>
+                      </span>
+                    </div>
+                    <span className="field-label">SUA ARMA</span>
+                    {weaponSeg(weapon, pickWeapon, "Sua arma", true)}
+                    <span className="field-label">DIFICULDADE</span>
+                    <div
+                      className="seg settings-seg bot-difficulty"
+                      role="group"
+                      aria-label="Dificuldade do bot"
+                    >
                       {(
                         [
                           ["facil", "Fácil"],
@@ -8245,6 +8290,7 @@ function BravoGame() {
                           type="button"
                           className={difficulty === value ? "on" : ""}
                           aria-pressed={difficulty === value}
+                          aria-label={`Dificuldade ${label}${difficulty === value ? ", selecionada" : ""}`}
                           onClick={() => {
                             unlockAudio();
                             pickDifficulty(value);
@@ -8254,10 +8300,16 @@ function BravoGame() {
                         </button>
                       ))}
                     </div>
-                    <span className="field-label">Arma do bot</span>
-                    {weaponSeg(robotWeapon, setRobotWeapon, "Arma do bot")}
-                    <button type="button" className="big" onClick={() => startBot()}>
-                      ▶ JOGAR
+                    <span className="field-label">ARMA DO BOT</span>
+                    {weaponSeg(robotWeapon, setRobotWeapon, "Arma do bot", true)}
+                    <button
+                      type="button"
+                      className="big ranked-play bot-play"
+                      aria-label="Jogar contra o Bot"
+                      onClick={() => startBot()}
+                    >
+                      <LobbyIcon name="play" />
+                      JOGAR
                     </button>
                   </section>
                 )}

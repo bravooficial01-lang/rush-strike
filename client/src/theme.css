@@ -9001,3 +9001,278 @@ button.ghost.room-cancel:active {
     transition: none;
   }
 }
+
+/* ---------- v198: CONTRA BOT no design novo ----------
+   JOGAR do lobby com modo BOT abre esta tela (antes entrava
+   direto na partida), na mesma identidade do lobby v193, da
+   entrada v195 e da Ranqueada BR v196: obsidiana/grafite
+   escovado, chanfros de 45° com clip-path, bordas finas de
+   aço, ativo em azul-gelo e JOGAR cobre/âmbar (reusa
+   .ranked-play, .weapons-ranked e .settings-seg). Miniatura
+   limpa da arena da 1ª rodada, sem texto longo. Só visual:
+   armas, dificuldade, partida, músicas e gemido intactos. */
+.menu-overlay.view-bot {
+  gap: 10px;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 10px);
+  padding-left: 12px;
+  padding-right: 12px;
+  background:
+    linear-gradient(180deg, rgba(3, 6, 12, 0.88), rgba(3, 6, 12, 0.62) 30%, rgba(3, 6, 12, 0.78) 72%, rgba(3, 6, 12, 0.94));
+}
+.menu-overlay.view-bot .menu-col {
+  width: min(440px, 100%);
+  gap: 12px;
+}
+/* topo compacto igual ao da Ranqueada: VOLTAR à esquerda,
+   título no centro, linha de aço chanfrada embaixo */
+.menu-screen-head.view-bot {
+  position: relative;
+  width: min(440px, 100%);
+  display: grid;
+  grid-template-columns: 88px 1fr 12px;
+  align-items: center;
+  min-height: 52px;
+  padding-bottom: 9px;
+}
+.menu-screen-head.view-bot::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(203, 213, 225, 0.12),
+    rgba(203, 213, 225, 0.55) 22%,
+    rgba(125, 211, 252, 0.75) 72%,
+    rgba(203, 213, 225, 0.16)
+  );
+  clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 100%, 26px 100%);
+}
+.menu-screen-head.view-bot .menu-topbar {
+  width: auto;
+}
+.menu-screen-head.view-bot .back-btn {
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid rgba(203, 213, 225, 0.38);
+  border-radius: 3px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  background: linear-gradient(180deg, #2a3442, #111822);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: #e8eef6;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+}
+.menu-screen-head.view-bot .game-title.small {
+  grid-column: 2;
+  font-size: clamp(24px, 7.2vw, 34px);
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+  transform: none;
+  color: #eef4fb;
+  text-shadow:
+    0 2px 0 rgba(2, 10, 20, 0.9),
+    0 6px 16px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+  text-align: center;
+}
+.menu-screen-head.view-bot .game-title.small .a {
+  color: #7dd3fc;
+}
+/* painel grafite escovado chanfrado, igual ao da Ranqueada */
+.menu-overlay .card.bot-screen {
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgba(203, 213, 225, 0.34);
+  border-radius: 4px;
+  clip-path: polygon(
+    14px 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    14px 100%,
+    0 calc(100% - 14px),
+    0 14px
+  );
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.008) 0 2px,
+      rgba(255, 255, 255, 0) 2px 5px
+    ),
+    linear-gradient(
+      180deg,
+      rgba(38, 47, 59, 0.97),
+      rgba(20, 27, 37, 0.97) 42%,
+      rgba(10, 14, 21, 0.98)
+    );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -14px 24px rgba(0, 0, 0, 0.35);
+  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.55));
+}
+.bot-screen .field-label {
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  color: #dbe4ee;
+}
+/* miniatura da arena da 1ª rodada, limpa e curta */
+.bot-arena {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border: 1px solid rgba(203, 213, 225, 0.28);
+  border-radius: 4px;
+  clip-path: polygon(
+    12px 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0 calc(100% - 12px),
+    0 12px
+  );
+  background: linear-gradient(180deg, rgba(24, 32, 43, 0.92), rgba(9, 13, 20, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.bot-arena img {
+  width: 104px;
+  height: 52px;
+  flex: none;
+  object-fit: cover;
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  border-radius: 3px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  filter: brightness(1.05) saturate(1.1);
+}
+.bot-arena > span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.bot-arena small {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #8b98a9;
+}
+.bot-screen .bot-arena b {
+  margin: 0;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+/* duas grades de armas na mesma tela: um pouco mais
+   compactas que a da Ranqueada pra caber sem rolar muito */
+.bot-screen .seg.weapons-ranked button {
+  min-height: 62px;
+  gap: 3px;
+  padding: 7px 8px 6px;
+}
+.bot-screen .weapon-silhouette {
+  height: 26px;
+}
+.bot-screen .seg.settings-seg button {
+  min-height: 46px;
+}
+button.big.bot-play {
+  margin-top: 2px;
+}
+button.big.bot-play .lobby-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+/* foco visível no teclado/controle, sem sair do chanfro */
+.bot-screen button:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px rgba(125, 211, 252, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+/* celulares menores/baixos: aperta sem cortar nada */
+@media (max-width: 380px) {
+  .menu-screen-head.view-bot {
+    grid-template-columns: 80px 1fr 8px;
+    min-height: 48px;
+  }
+  .menu-screen-head.view-bot .back-btn {
+    padding: 7px 9px;
+    font-size: 12px;
+  }
+  .menu-screen-head.view-bot .game-title.small {
+    font-size: 23px;
+  }
+  .menu-overlay .card.bot-screen {
+    padding: 12px;
+  }
+  .bot-arena img {
+    width: 92px;
+    height: 48px;
+  }
+  .bot-screen .seg.weapons-ranked button {
+    min-height: 58px;
+  }
+  .bot-screen .weapon-silhouette {
+    height: 24px;
+  }
+}
+@media (max-height: 700px) {
+  .menu-overlay.view-bot {
+    gap: 8px;
+  }
+  .bot-screen .seg.weapons-ranked button {
+    min-height: 56px;
+  }
+  .bot-screen .weapon-silhouette {
+    height: 22px;
+  }
+  .bot-screen .seg.settings-seg button {
+    min-height: 42px;
+  }
+  button.big.bot-play {
+    min-height: 52px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.big.bot-play {
+    transition: none;
+  }
+}
