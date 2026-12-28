@@ -191,7 +191,18 @@ const FIELDS = actionFields<typeof Actions>();
 // de push pro GitHub só aceita arquivo de texto UTF-8.
 // Mesmas imagens da v193 reduzidas pro tamanho do cartão:
 // visual do lobby igual, lógica/músicas/gemido intactos.
-const GAME_VERSION = "v194";
+// v195: tela de entrada (Entrar/Criar Conta) redesenhada
+// seguindo a referência do dono, na mesma identidade do
+// lobby v193: herói inteiro visível na metade de cima, logo
+// RUSH (prata) / STRIKE (vermelho) empilhado logo acima do
+// painel, e painel obsidiana/grafite encaixado na base com
+// topo chanfrado em 45°, abas metálicas com brilho azul-gelo
+// na ativa, campos escuros com ícone, MOSTRAR dentro do
+// campo de senha e botão principal cobre/âmbar em largura
+// total. Só visual/layout: login, cadastro, validação,
+// mensagens de erro, servidor, perfil salvo, músicas e
+// gemido intactos.
+const GAME_VERSION = "v195";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -6424,8 +6435,13 @@ function BravoGame() {
   // define a senha em Criar Conta com o mesmo nome.
   const profilesScreen = (
     <div className="nick-screen">
-      <img src={menuHero} alt="" aria-hidden="true" className="lobby-bg" />
-      <div className="lobby-shade" aria-hidden="true" />
+      <img
+        src={menuHero}
+        alt=""
+        aria-hidden="true"
+        className="lobby-bg nick-bg"
+      />
+      <div className="lobby-shade nick-shade" aria-hidden="true" />
       <div className="nick-content">
         <div className="lobby-title nick-title">
           <h1 className="game-title hero-title">
@@ -6563,7 +6579,7 @@ function BravoGame() {
                 placeholder={
                   authMode === "login"
                     ? "Tua senha"
-                    : "Cria uma senha (mín. 4 letras/números)"
+                    : "Cria uma senha (mín. 4)"
                 }
                 autoComplete={
                   authMode === "login" ? "current-password" : "new-password"
@@ -6658,11 +6674,11 @@ function BravoGame() {
               ? "Usa o mesmo nome e senha que tu criou. Teu perfil, patente, pontos e HUD continuam guardados no servidor."
               : "Sem e-mail: é só nome e senha. Guarda tua senha — é ela que abre teu perfil em outro celular. Perfil que já existe neste celular define a senha aqui com o mesmo nome, sem perder pontos nem HUD."}
           </p>
-        </form>
 
-        <p className="lobby-footer-credit">
-          Rush Strike · {GAME_VERSION}
-        </p>
+          <p className="lobby-footer-credit nick-footer">
+            Rush Strike · {GAME_VERSION}
+          </p>
+        </form>
       </div>
     </div>
   );

@@ -6044,3 +6044,477 @@ button.ghost.settings-btn {
     transition: none;
   }
 }
+
+/* ---------- v195: tela de entrada metálica (referência do dono) ----------
+   Mesma identidade do lobby v193: obsidiana/grafite escovado,
+   chanfros de 45° com clip-path, detalhes em aço/azul-gelo e
+   botão principal cobre/âmbar. Herói inteiro visível na
+   metade de cima (rosto, capacete e arma livres), logo
+   empilhado logo acima do painel e painel encaixado na base
+   com topo chanfrado e borda fina de aço. Só visual: login,
+   cadastro, validação, erros, servidor e perfil salvo
+   intactos. Com teclado aberto ou tela baixa o respiro do
+   herói encolhe (dvh), os tamanhos apertam e a tela rola sem
+   esconder campo, erro nem botão. */
+.nick-screen {
+  background: linear-gradient(180deg, #0a1220 0%, #04060f 40%);
+  overscroll-behavior: contain;
+}
+/* herói deslocado pra cima: rosto/capacete/arma na metade
+   superior, pernas somem atrás do logo e do painel */
+.nick-bg {
+  object-position: 67% 16%;
+}
+@media (max-aspect-ratio: 3/4) {
+  .nick-bg {
+    top: 0;
+    bottom: auto;
+    height: 52dvh;
+    object-position: 92% 0%;
+    -webkit-mask-image: linear-gradient(
+      180deg,
+      #000 72%,
+      transparent 99%
+    );
+    mask-image: linear-gradient(180deg, #000 72%, transparent 99%);
+  }
+}
+.nick-shade {
+  background:
+    linear-gradient(180deg, rgba(3, 6, 12, 0.72) 0%, rgba(3, 6, 12, 0) 24%),
+    linear-gradient(0deg, rgba(4, 7, 13, 0.96) 0%, rgba(4, 7, 13, 0) 46%),
+    radial-gradient(125% 92% at 50% 36%, rgba(3, 6, 12, 0) 56%, rgba(3, 6, 12, 0.52) 100%);
+}
+/* coluna encostada na base: respiro do herói em cima, logo e
+   painel embaixo; o respiro encolhe com a altura da tela */
+.nick-content {
+  width: min(520px, 100%);
+  justify-content: flex-end;
+  gap: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 0 0;
+}
+.nick-content::before {
+  content: "";
+  flex: 1 1 auto;
+  min-height: 24dvh;
+}
+.nick-checking::before {
+  min-height: 30dvh;
+}
+.nick-checking {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 16px;
+  padding-left: 18px;
+  padding-right: 18px;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+}
+/* logo empilhado encostando no topo do painel, igual lobby */
+.nick-title {
+  margin: 0 0 -10px;
+  padding: 0 6px;
+  z-index: 2;
+  text-align: center;
+}
+.nick-title::before {
+  inset: -12px -40px -4px;
+  background:
+    radial-gradient(42% 74% at 50% 50%, rgba(2, 7, 18, 0.58), rgba(2, 7, 18, 0) 72%);
+  filter: blur(4px);
+}
+.nick-title .game-title.hero-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  font-size: clamp(34px, 6dvh, 50px);
+  line-height: 0.94;
+  letter-spacing: 0.03em;
+}
+.nick-title .game-title.hero-title .a {
+  background-image: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #e8eef6 34%,
+    #aeb9c8 58%,
+    #6b7a8d 82%,
+    #dbe4ee 100%
+  );
+  filter:
+    drop-shadow(0 2px 0 rgba(2, 10, 20, 0.9))
+    drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6));
+}
+.nick-title .game-title.hero-title .b {
+  background-image: linear-gradient(
+    180deg,
+    #ffe4e0 0%,
+    #fca5a5 26%,
+    #ef4444 54%,
+    #b91c1c 80%,
+    #7f1d1d 100%
+  );
+  filter:
+    drop-shadow(0 2px 0 rgba(30, 4, 8, 0.9))
+    drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6))
+    drop-shadow(0 0 12px rgba(239, 68, 68, 0.35));
+}
+/* painel encaixado na base: topo chanfrado em 45°, borda
+   fina de aço, grafite escovado */
+.nick-card {
+  position: relative;
+  gap: 11px;
+  padding: 20px 16px calc(env(safe-area-inset-bottom, 0px) + 14px);
+  border: 1px solid rgba(203, 213, 225, 0.34);
+  border-bottom: none;
+  border-radius: 4px;
+  clip-path: polygon(
+    20px 0,
+    calc(100% - 20px) 0,
+    100% 20px,
+    100% 100%,
+    0 100%,
+    0 20px
+  );
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.008) 0 2px,
+      rgba(255, 255, 255, 0) 2px 5px
+    ),
+    linear-gradient(
+      180deg,
+      rgba(38, 47, 59, 0.98) 0%,
+      rgba(20, 27, 37, 0.98) 34%,
+      rgba(10, 14, 21, 0.99) 100%
+    );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 14px 22px rgba(255, 255, 255, 0.03);
+  filter: drop-shadow(0 -14px 30px rgba(0, 0, 0, 0.55));
+}
+/* título da aba já aparece na aba ativa: fica só pra leitor
+   de tela, sem ocupar espaço no painel */
+.nick-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* abas metálicas chanfradas, ativa com brilho azul-gelo */
+.auth-tabs {
+  gap: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+.auth-tab {
+  min-height: 48px;
+  padding: 11px 8px;
+  border: 1px solid rgba(203, 213, 225, 0.26);
+  border-radius: 3px;
+  clip-path: polygon(
+    11px 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    0 calc(100% - 6px),
+    0 11px
+  );
+  background: linear-gradient(180deg, #232d3a, #111822);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: #8b98a9;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.auth-tab.on {
+  border-color: rgba(125, 211, 252, 0.9);
+  background: linear-gradient(
+    180deg,
+    rgba(38, 66, 96, 0.55),
+    rgba(17, 27, 40, 0.94) 58%,
+    rgba(11, 17, 26, 0.96)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.55),
+    inset 0 0 0 1px rgba(125, 211, 252, 0.35),
+    inset 0 -12px 18px rgba(14, 116, 233, 0.22);
+  filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.45));
+  color: #ffffff;
+  text-shadow: 0 1px 8px rgba(2, 20, 40, 0.7);
+}
+.auth-tab:active {
+  transform: scale(0.985);
+}
+/* perfis salvos: linhas metálicas chanfradas, com teto de
+   altura e rolagem própria pra não empurrar o formulário */
+.nick-saved-label {
+  color: #8b98a9;
+}
+.nick-list {
+  max-height: 24dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+.nick-profile {
+  padding: 10px 12px;
+  border: 1px solid rgba(203, 213, 225, 0.26);
+  border-radius: 3px;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+  background: linear-gradient(180deg, #232d3a, #121922);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.nick-profile-icon {
+  color: #7dd3fc;
+}
+.nick-profile-sub {
+  color: #8b98a9;
+}
+.nick-remove {
+  border: 1px solid rgba(203, 213, 225, 0.22);
+  border-radius: 3px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  background: linear-gradient(180deg, #1d2531, #0d1219);
+  color: #aeb9c8;
+}
+/* rótulos e campos escuros com ícone, foco azul-gelo */
+.nick-field {
+  gap: 5px;
+}
+.nick-label {
+  font-size: 11.5px;
+  letter-spacing: 0.13em;
+  color: #c7d2e0;
+}
+.nick-input-icon {
+  left: 13px;
+  width: 19px;
+  height: 19px;
+  color: #7dd3fc;
+  z-index: 1;
+}
+.nick-input {
+  min-height: 52px;
+  padding: 13px 14px 13px 42px;
+  border: 1px solid rgba(203, 213, 225, 0.3);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(13, 19, 28, 0.96), rgba(8, 12, 18, 0.96));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  color: #f8fafc;
+  font-weight: 600;
+}
+.nick-input::placeholder {
+  color: rgba(148, 163, 184, 0.72);
+}
+.nick-input:focus {
+  border-color: rgba(125, 211, 252, 0.9);
+  box-shadow:
+    0 0 0 3px rgba(56, 189, 248, 0.2),
+    inset 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.nick-password {
+  padding-right: 96px;
+}
+.nick-password::placeholder {
+  font-size: 14.5px;
+}
+/* MOSTRAR/OCULTAR: chip metálico dentro do campo */
+.nick-password-toggle {
+  right: 7px;
+  min-height: 36px;
+  padding: 8px 11px;
+  border: 1px solid rgba(203, 213, 225, 0.32);
+  border-radius: 4px;
+  clip-path: polygon(
+    6px 0,
+    calc(100% - 6px) 0,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    0 calc(100% - 6px),
+    0 6px
+  );
+  background: linear-gradient(180deg, #2a3442, #141c27);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: #dbe4ee;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+}
+.nick-password-toggle:active {
+  transform: scale(0.96);
+}
+/* erro/aviso: placa chanfrada, sem quebrar o layout */
+.nick-error,
+.nick-msg {
+  padding: 10px 13px;
+  border-radius: 4px;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+  font-size: 13px;
+}
+.nick-error {
+  border-color: rgba(251, 113, 133, 0.55);
+  background: linear-gradient(180deg, rgba(96, 12, 30, 0.72), rgba(60, 6, 20, 0.72));
+}
+.nick-msg {
+  border-color: rgba(74, 222, 128, 0.45);
+  background: linear-gradient(180deg, rgba(8, 64, 32, 0.66), rgba(4, 40, 20, 0.66));
+}
+/* botão principal cobre/âmbar metálico, largura total */
+.nick-submit {
+  min-height: 58px;
+  margin-top: 3px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 214, 170, 0.45);
+  border-radius: 4px;
+  clip-path: polygon(
+    14px 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    14px 100%,
+    0 calc(100% - 14px),
+    0 14px
+  );
+  background:
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.05) 0 14px,
+      rgba(255, 255, 255, 0) 14px 38px
+    ),
+    linear-gradient(
+      100deg,
+      #7f1d1d 0%,
+      #b91c1c 22%,
+      #dc2626 42%,
+      #ea580c 68%,
+      #f59e0b 92%,
+      #d97706 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -4px 0 rgba(0, 0, 0, 0.28);
+  filter: drop-shadow(0 12px 24px rgba(220, 38, 38, 0.38));
+  font-size: 19px;
+  letter-spacing: 0.13em;
+  text-shadow: 0 1px 8px rgba(60, 10, 0, 0.55);
+}
+.nick-submit:active {
+  transform: scale(0.985);
+}
+.nick-back {
+  color: #aeb9c8;
+  padding: 4px;
+}
+.nick-note {
+  color: rgba(203, 213, 225, 0.85);
+}
+.nick-footer {
+  margin-top: 1px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: rgba(203, 213, 225, 0.62);
+  text-shadow: none;
+}
+/* telas baixas / teclado aberto: aperta tudo junto, herói
+   continua visível e o painel inteiro alcança rolando */
+@media (max-height: 720px) {
+  .nick-content::before {
+    min-height: 15dvh;
+  }
+  .nick-title .game-title.hero-title {
+    font-size: clamp(28px, 5dvh, 40px);
+  }
+  .nick-card {
+    gap: 9px;
+    padding-top: 16px;
+  }
+  .auth-tab {
+    min-height: 44px;
+  }
+  .nick-input {
+    min-height: 48px;
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+  .nick-submit {
+    min-height: 52px;
+    font-size: 17px;
+  }
+  .nick-list {
+    max-height: 18dvh;
+  }
+}
+@media (max-height: 560px) {
+  .nick-content::before {
+    min-height: 8dvh;
+  }
+  .nick-title .game-title.hero-title {
+    font-size: 26px;
+  }
+  .nick-card {
+    gap: 8px;
+    padding-top: 14px;
+  }
+  .auth-tab {
+    min-height: 42px;
+    font-size: 14px;
+  }
+  .nick-input {
+    min-height: 46px;
+  }
+  .nick-submit {
+    min-height: 50px;
+  }
+  .nick-note {
+    font-size: 12px;
+  }
+  .nick-list {
+    max-height: 14dvh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-tab,
+  .nick-password-toggle,
+  .nick-submit {
+    transition: none;
+  }
+}
