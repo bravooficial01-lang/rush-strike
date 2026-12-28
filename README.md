@@ -3,7 +3,47 @@
 Jogo de tiro x1 pra celular (React + TypeScript no cliente, ações de
 servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
-Versão do jogo neste pacote: **v217** (rodapé do jogo: v1.0).
+Versão do jogo neste pacote: **v218** (rodapé do jogo: v1.0).
+
+Novidade da v218: print real do dono no Render às 20:11,
+depois do deploy do commit 6c9f430 já Live — aba ENTRAR,
+perfil salvo danielserra, nome e senha preenchidos, e erro
+vermelho "Usuário não encontrado: não tem conta com o nome
+danielserra". Ou seja: a linha da conta E o registro da
+chave salva sumiram do Render/Neon; a prova da v217 não
+tinha onde conferir. A pedido explícito e urgente do
+próprio dono, que está presente pedindo pra recuperar só a
+conta dele, abre uma janela curta de reivindicação SÓ pro
+nome exato danielserra e SÓ enquanto não houver senha
+definida pra ele (até 2026-12-28 23:59:59 -03, fechando
+assim que a senha for definida; ele entra imediatamente
+depois do deploy e não compartilha o link antes disso): a
+primeira ação durável depois do deploy recria/restaura só
+a linha dele (sem senha) e espelha no Neon na mesma ação,
+e o Entrar define a senha digitada uma vez e cai no lobby
+— sem Criar Conta, sem 1234, sem repetir senha. Se a linha
+ainda não tiver sido recriada, o próprio Entrar recria e
+entra. Mínimo coerente corrigido por ele: estava Ouro I
+com 1.785 pontos e 2 vitórias/0 derrotas e subiu jogando
+até Ouro IV; vitória no Ouro vale +70, então são pelo
+menos mais 5 vitórias — 2.135 pontos, 7 vitórias, 0
+derrotas inventadas e XP 900 + 5×60 = 1.200, verificado.
+Valor maior comprovado no histórico guardado continua
+valendo e derrota conhecida nunca é apagada. Nome parecido
+(danielserra1234 e afins) não ganha selo, pontos nem a
+conta dele; conta com senha definida nunca é redefinida
+pela janela, senha errada continua recusada e, vencido o
+prazo, volta a exigência normal (senha certa/chave
+válida). Testado no estado exato do print (sem linha, sem
+chave registrada, só ranking/perfil salvo): primeira ação
+durável recria, Entrar define a senha e entra Ouro IV
+2.135/verificado/1.200 XP/7V-0D, segundo Entrar com a
+mesma senha entra, senha errada e nome parecido não ganham
+nada. Versão mostrada continua v1.0; músicas e gemido
+intactos, nenhum binário novo, nenhuma migração nova.
+Arquivos alterados nesta versão: `client/src/App.tsx`
+(só o comentário da versão), `server/src/actions.ts` e
+este `README.md`.
 
 Novidade da v217: print do dono no Render (2026-12-28 19:49)
 — perfil salvo danielserra neste celular, ele tocou ENTRAR,

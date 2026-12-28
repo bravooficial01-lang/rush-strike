@@ -437,6 +437,28 @@ const FIELDS = actionFields<typeof Actions>();
 // ficou com o nome sugerido (salvo + números) volta pro nome
 // salvo no Entrar. Versão mostrada continua v1.0; músicas e
 // gemido intactos, nenhum binário novo.
+// v218: print real do Render às 20:11, deploy 6c9f430 já
+// Live — aba ENTRAR, perfil salvo danielserra, nome e senha
+// preenchidos, e "Usuário não encontrado": a linha da conta
+// E o registro da chave salva sumiram do Render/Neon, limite
+// honesto da prova da v217. A pedido explícito e urgente do
+// dono, janela curta de reivindicação só pro nome exato
+// danielserra e só enquanto não houver senha definida (até
+// 2026-12-28 23:59:59 -03, fechando assim que a senha for
+// definida; ele entra imediatamente depois do deploy e não
+// compartilha o link antes): a primeira ação durável recria/
+// restaura só a linha dele, espelha no Neon, e o Entrar
+// define a senha digitada uma vez e cai no lobby — sem Criar
+// Conta, sem 1234, sem repetir senha. Mínimo coerente
+// corrigido por ele: Ouro I 1.785 com 2V/0D, vitória no Ouro
+// +70, subida até Ouro IV = pelo menos mais 5 vitórias:
+// 2.135 pontos, 7 vitórias, 0 derrotas inventadas, XP
+// 900 + 5×60 = 1.200 (maior valor comprovado vale, derrota
+// conhecida não é apagada). Nome parecido não ganha nada e
+// conta com senha definida nunca é redefinida pela janela.
+// Só servidor + este comentário: cliente, músicas e gemido
+// intactos, versão mostrada continua v1.0, nenhum binário
+// novo.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
