@@ -2529,6 +2529,37 @@ async function profileByKeyRaw(
   return restoreOwnerProfile(ctx, profile, Date.now(), true);
 }
 
+// Linha da chave salva no servidor (profile_saves), se a chave
+// apresentada foi emitida por este servidor e ainda não expirou
+// — confere o hash novo e o antigo, igual ao profileByKeyRaw,
+// sem abrir perfil nenhum. Serve pra recuperação do dono
+// (v217): a chave salva no aparelho dele continua registrada
+// no servidor/Neon mesmo quando a linha da conta sumiu na
+// cópia velha; chave inventada não tem linha e não prova nada.
+async function savedKeyRowFor(
+  ctx: Ctx,
+  profileKey: string | undefined,
+): Promise<{ profileId: string } | null> {
+  if (!profileKey) return null;
+  const db = ctx.db<typeof schema>();
+  for (const keyHash of [
+    await hashProfileKey(profileKey),
+    await hashProfileKeyLegacy(profileKey),
+  ]) {
+    const rows = await db
+      .select()
+      .from(schema.savedProfileKeys)
+      .where(eq(schema.savedProfileKeys.keyHash, keyHash))
+      .limit(1);
+    const row = rows[0];
+    if (row) {
+      if (Date.now() - row.createdAt > PROFILE_KEY_TTL_MS) return null;
+      return { profileId: row.profileId };
+    }
+  }
+  return null;
+}
+
 // A chave do perfil salva neste aparelho é a prova de posse do
 // perfil — inclusive o verificado do dono, dentro ou fora do
 // app dele. Sem a chave (ou sem a senha certa no Entrar), nome
@@ -4841,7 +4872,7 @@ export const Actions = {
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto, e o reparo único pós-pull do Neon devolve o Ouro IV/verificado/Nv. 7 que o reset derrubou, sem apagar derrotas nem trocar a senha. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; se a linha da conta/senha dela sumiu na cópia velha mas o perfil exato danielserra tá salvo neste aparelho com a chave dele conferida no servidor, o Entrar dentro da janela de reparo define a senha digitada uma vez e entra na conta exata reparada Ouro IV/verificado/Nv. 7, sem sugerir nome parecido. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -4858,9 +4889,12 @@ export const Actions = {
       // token deste aparelho: prova que um registro do ranking com
       // esse nome (ou com ele cortado) é do próprio jogador
       token: tokenSchema.optional(),
-      // chave do perfil salva neste aparelho: prova de posse pra
-      // definir a senha de um perfil antigo ainda sem senha (ou
-      // trocar a senha esquecida) em Criar Conta com o mesmo nome
+      // chave do perfil salva neste aparelho: o cliente só manda
+      // a chave do perfil salvo com ESTE nome exato. Prova de
+      // posse pra definir a senha de um perfil antigo ainda sem
+      // senha no Entrar; pro dono exato salvo aqui, dentro da
+      // janela de reparo, também recupera a conta se a linha
+      // dela/senha sumiu na cópia velha (v217)
       profileKey: profileKeySchema,
     }),
     response: profileSchema,
@@ -4912,6 +4946,83 @@ export const Actions = {
         ...allProfiles.map((a) => a.name),
         ...allPlayers.map((pl) => pl.name),
       ];
+      // v217 (print do dono no Render, 2026-12-28 19:49): perfil
+      // salvo danielserra neste celular, ele tocou ENTRAR e caiu
+      // na aba CRIAR CONTA com o campo virado danielserra1234 e
+      // aviso de nome igual/quase igual ao do ranking. Causa:
+      // neste banco só tinha o registro dele no ranking, sem a
+      // linha da conta — o Entrar respondeu "usuário não
+      // encontrado", a tela trocou sozinha pra Criar Conta e lá
+      // a trava anti-imitação tratou o dono exato como imitador
+      // e sugeriu danielserra1234. Correção: o cliente só manda
+      // profileKey quando o perfil salvo neste aparelho tem
+      // ESTE nome exato, e o servidor confere essa chave contra
+      // o registro dela em profile_saves (chave emitida pelo
+      // servidor, espelhada no Neon): ela precisa estar ligada
+      // à conta exata do dono — ou, se a linha da conta caiu na
+      // cópia velha (o caso do print), ter prova positiva desse
+      // vínculo no histórico guardado (partida no nome dele com
+      // esse profile_id, marca de reparo dele, ou token deste
+      // aparelho no registro dele do ranking). Chave inventada,
+      // chave de outra conta e chave órfã sem vínculo com o
+      // dono não recuperam nada. Dentro da janela de reparo, esse
+      // perfil salvo do dono exato recupera a conta dele no
+      // Entrar (define a senha digitada uma vez se a senha/
+      // linha sumiu), sem sugerir nome parecido. Limites: só
+      // nome EXATO danielserra, só na janela, e só quando não
+      // há senha conferível guardada — hash que confere
+      // continua exigindo a senha certa, nunca é redefinido por
+      // cima. Nome parecido (danielserra1234 e afins) continua
+      // recusado/sugerido pela anti-imitação, sem selo nem
+      // pontos dele.
+      let ownerSavedOnDevice = false;
+      if (
+        isOwnerProfileName(name) &&
+        now < OWNER_RECOVERY_UNTIL_MS &&
+        args.profileKey
+      ) {
+        const savedKeyRow = await savedKeyRowFor(ctx, args.profileKey);
+        if (savedKeyRow) {
+          const linkedProfile = allProfiles.find(
+            (a) => a.profileId === savedKeyRow.profileId,
+          );
+          if (linkedProfile) {
+            ownerSavedOnDevice = isOwnerProfileName(linkedProfile.name);
+          } else {
+            // perfil da chave sumiu deste banco (o print): a
+            // chave órfã só vale com prova positiva ligando ela
+            // à conta exata do dono — partida ranqueada
+            // registrada com esse profile_id no nome dele, marca
+            // de reparo desse profile_id, ou o token deste
+            // aparelho batendo com o registro dele no ranking.
+            // Chave órfã sem esse vínculo (de outra conta que
+            // sumiu, por exemplo) não recupera nada, e partida
+            // dela em outro nome barra de vez
+            const matchRows = await db.select().from(schema.rankedMatches);
+            const marks = await ownerRepairMarks(ctx);
+            const tiedToOwner =
+              matchRows.some(
+                (r) =>
+                  r.profileId === savedKeyRow.profileId &&
+                  r.name !== null &&
+                  isOwnerProfileName(r.name),
+              ) ||
+              marks.has(`profile:${savedKeyRow.profileId}`) ||
+              (args.token !== undefined &&
+                allPlayers.some(
+                  (pl) =>
+                    isOwnerProfileName(pl.name) && pl.token === args.token,
+                ));
+            const tiedToOther = matchRows.some(
+              (r) =>
+                r.profileId === savedKeyRow.profileId &&
+                r.name !== null &&
+                !isOwnerProfileName(r.name),
+            );
+            ownerSavedOnDevice = tiedToOwner && !tiedToOther;
+          }
+        }
+      }
       // Nome que já tem perfil: Entrar abre com a senha certa
       // (em qualquer celular) e continua de onde estava
       // (patente, pontos, XP, histórico, visuais, ajustes e
@@ -5027,7 +5138,14 @@ export const Actions = {
             return openExisting(true);
           };
           if (passwordRows.length === 0) {
-            if (provenOwner) return definePasswordAndEnter();
+            // sem senha guardada (apagada pela cópia velha ou
+            // perfil antigo): posse provada — ou, pro dono
+            // exato, perfil salvo neste aparelho dentro da
+            // janela de reparo (v217) — define a senha
+            // digitada no Entrar uma vez e entra direto
+            if (provenOwner || ownerSavedOnDevice) {
+              return definePasswordAndEnter();
+            }
             return fail(
               `O nome ${profile.name} já tem perfil, mas ainda não tem senha definida. A senha só pode ser definida no celular onde esse perfil tá salvo. Se esse perfil não é teu, cria tua conta com outro nome.`,
               "password_not_set",
@@ -5046,7 +5164,11 @@ export const Actions = {
             }
             if (verdict === "unsupported") unsupportedHash = true;
           }
-          if (!matchedHash && unsupportedHash && provenOwner) {
+          if (
+            !matchedHash &&
+            unsupportedHash &&
+            (provenOwner || ownerSavedOnDevice)
+          ) {
             // hash que não dá pra conferir aqui, mas a posse
             // tá provada neste aparelho: define a senha
             // digitada e entra direto, sem perder nada
@@ -5080,8 +5202,15 @@ export const Actions = {
         // Criar Conta com nome que já tem perfil: só define
         // (ou troca, se esqueceu) a senha quem prova a posse
         // pela sessão salva neste aparelho — ou o dono dentro
-        // do app dele, pro nome verificado.
-        if (!provenOwner) {
+        // do app dele, pro nome verificado. Dono exato salvo
+        // neste aparelho sem senha guardada, na janela de
+        // reparo (v217), também define e entra na conta dele
+        // aqui — nunca recebe sugestão de nome parecido. Com
+        // senha guardada, vale o Entrar com a senha certa.
+        if (
+          !provenOwner &&
+          !(ownerSavedOnDevice && passwordRows.length === 0)
+        ) {
           if (passwordRows.length > 0) {
             return fail(
               `O nome ${profile.name} já tem conta com senha. Toca em Entrar e usa tua senha pra abrir teu perfil.`,
@@ -5105,20 +5234,27 @@ export const Actions = {
         return openExisting(true);
       }
       // conta do dono que não existe neste banco (Render/Neon
-      // novo): só ele mesmo, abrindo como dono dentro do app,
-      // recria a conta verificada dele — no Entrar também
-      // (v215), sem precisar ir em Criar Conta repetir a
-      // senha. No link público, só digitar o nome dele (com
-      // ou sem uma chave qualquer apresentada) NÃO cria nem
-      // recupera conta verificada pra ninguém: presença de
-      // chave não é prova de posse.
+      // novo, ou linha apagada pela cópia velha — o print da
+      // v217, em que só o nome dele tinha sobrado no ranking):
+      // ele mesmo, abrindo como dono dentro do app, OU o perfil
+      // exato danielserra salvo neste aparelho dentro da janela
+      // de reparo, recria/recupera a conta verificada dele — no
+      // Entrar também, definindo a senha digitada uma vez, sem
+      // ir em Criar Conta repetir a senha e sem a trava
+      // anti-imitação sugerir danielserra1234 pro dono. Sem o
+      // perfil salvo neste aparelho e fora do app, só digitar
+      // o nome dele NÃO cria nem recupera conta verificada pra
+      // ninguém, e nome parecido continua recusado abaixo.
       const ownerRecovery =
         isOwnerProfileName(name) &&
         ctx.viewer?.isOwner === true &&
         now < OWNER_RECOVERY_UNTIL_MS;
+      const ownerSavedRecovery = ownerSavedOnDevice;
       // Entrar com nome que não tem perfil: usuário não
-      // encontrado, sem rodeio — a tela manda pra Criar Conta
-      if (args.mode === "login" && !ownerRecovery) {
+      // encontrado, sem rodeio — a tela fica no Entrar (v217:
+      // nunca troca sozinha pra Criar Conta) e quem quiser
+      // criar conta toca na aba Criar Conta
+      if (args.mode === "login" && !ownerRecovery && !ownerSavedRecovery) {
         return fail(
           `Usuário não encontrado: não tem conta com o nome ${name}. Confere o nome ou toca em Criar Conta pra criar a tua!`,
           "user_not_found",
@@ -5162,6 +5298,7 @@ export const Actions = {
       );
       if (
         !ownerRecovery &&
+        !ownerSavedRecovery &&
         (truncatedOfSomeone ||
           extendsProfile ||
           (relatedPlayers.length > 0 && !ownsRelatedPlayers))
@@ -5203,16 +5340,32 @@ export const Actions = {
           .where(eq(schema.profiles.profileId, profileId))
           .limit(1);
         if (existing[0]) continue;
-        // conta nova só nasce verificada se for o dono abrindo
-        // dentro do app dele com o nome exato dele
-        // (ownerRecovery acima já exige isso). No link
-        // público, só digitar o nome dele — com ou sem uma
-        // chave qualquer apresentada — não ganha selo nenhum
+        // conta nova só nasce verificada se for o dono com o
+        // nome exato dele: abrindo dentro do app dele
+        // (ownerRecovery) ou com o perfil exato salvo neste
+        // aparelho dentro da janela de reparo (v217,
+        // ownerSavedRecovery — a linha da conta tinha sumido
+        // e só o nome dele sobrou no ranking). No link
+        // público, só digitar o nome dele sem o perfil salvo
+        // aqui não ganha selo nenhum, e nome parecido nunca
+        // entra neste caminho: selo/pontos não vazam pra
+        // danielserra1234 nem pra outra conta
         const ownerCreating =
           ownerRecovery ||
+          ownerSavedRecovery ||
           (isOwnerProfileName(name) && ctx.viewer?.isOwner === true);
+        // histórico da recuperação só dos registros do nome
+        // EXATO dele no ranking — registro de nome parecido
+        // não entra nem sai daqui
+        const ownerExactPlayers = ownerCreating
+          ? relatedPlayers.filter((pl) => isOwnerProfileName(pl.name))
+          : [];
         const startPoints = ownerCreating
-          ? Math.max(args.points, OWNER_RESTORE_POINTS)
+          ? Math.max(
+              args.points,
+              OWNER_RESTORE_POINTS,
+              ...ownerExactPlayers.map((pl) => normalizePoints(pl.points)),
+            )
           : args.points;
         const profile: ProfileRow = {
           profileId,
@@ -5224,25 +5377,33 @@ export const Actions = {
           xp: Math.max(
             ownerCreating ? OWNER_RESTORE_XP : 0,
             args.points - START_POINTS,
-            ...(ownsRelatedPlayers
-              ? relatedPlayers.map((pl) => pl.xp)
-              : []),
+            ...(ownerCreating
+              ? ownerExactPlayers.map((pl) => pl.xp)
+              : ownsRelatedPlayers
+                ? relatedPlayers.map((pl) => pl.xp)
+                : []),
           ),
           wins: Math.max(
             ownerCreating ? OWNER_RESTORE_WINS : 0,
-            ...(ownsRelatedPlayers
-              ? relatedPlayers.map((pl) => pl.wins)
-              : []),
+            ...(ownerCreating
+              ? ownerExactPlayers.map((pl) => pl.wins)
+              : ownsRelatedPlayers
+                ? relatedPlayers.map((pl) => pl.wins)
+                : []),
           ),
           // derrotas nunca são apagadas (v216): nem na
           // recuperação da conta do dono
-          losses:
-            ownsRelatedPlayers || ownerCreating
+          losses: ownerCreating
+            ? Math.max(0, ...ownerExactPlayers.map((pl) => pl.losses))
+            : ownsRelatedPlayers
               ? Math.max(0, ...relatedPlayers.map((pl) => pl.losses))
               : 0,
           country:
-            (ownsRelatedPlayers ? relatedPlayers[0]?.country : undefined) ??
-            "BR",
+            (ownerCreating
+              ? ownerExactPlayers[0]?.country
+              : ownsRelatedPlayers
+                ? relatedPlayers[0]?.country
+                : undefined) ?? "BR",
           verified: ownerCreating ? 1 : 0,
           avatarBlobKey: null,
           setWeapon: null,
@@ -5307,8 +5468,13 @@ export const Actions = {
           losses: profile.losses,
           country: profile.country,
           avatarUrl: null,
-          created: true,
+          // recuperação do dono salvo (v217) não é conta nova:
+          // é a conta exata dele voltando com a senha digitada
+          // definida uma vez — a tela avisa isso, sem mandar
+          // criar outra conta nem repetir a senha
+          created: !ownerSavedRecovery,
           hasPassword: true,
+          passwordDefined: ownerSavedRecovery,
         };
       }
       return fail("Não consegui criar tua conta agora. Tenta de novo!", null);
@@ -5317,7 +5483,7 @@ export const Actions = {
 
   refreshProfile: defineDurableAction({
     description:
-      "Busca o perfil provado pela chave do perfil salva neste aparelho e devolve nome, pontos, rank e se ele já tem senha (perfil antigo sem senha vai pra Criar Conta definir a dele); a conta verificada do dono abre com a chave salva dele dentro ou fora do app.",
+      "Busca o perfil provado pela chave do perfil salva neste aparelho e devolve nome, pontos, rank e se ele já tem senha (perfil antigo sem senha define a dele no Entrar, sem repetir); a conta verificada do dono abre com a chave salva dele dentro ou fora do app.",
     request: z.object({
       profileKey: profileKeySchema,
     }),

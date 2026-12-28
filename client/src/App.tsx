@@ -417,6 +417,26 @@ const FIELDS = actionFields<typeof Actions>();
 // Criar Conta duas vezes. Abrir o jogo logo depois do deploy
 // já aplica o reparo. Cliente, músicas e gemido intactos;
 // versão mostrada continua v1.0.
+// v217: print do dono no Render (19:49) — perfil salvo
+// danielserra, ele tocou ENTRAR, não entrou na conta dele e
+// caiu sozinho na aba CRIAR CONTA com o campo virado
+// danielserra1234 e aviso de nome igual/quase igual ao do
+// ranking. Causa: neste banco só tinha o nome dele no
+// ranking, sem a linha da conta; o Entrar respondeu "usuário
+// não encontrado", a tela trocou sozinha pra Criar Conta e
+// lá a trava anti-imitação sugeriu danielserra1234 pro dono.
+// Correção: ENTRAR nunca troca sozinho pra CRIAR CONTA nem
+// renomeia perfil salvo neste celular (sugestão de nome só
+// em Criar Conta manual, pra nome que não é o salvo aqui);
+// com o perfil exato danielserra salvo neste aparelho, o
+// Entrar dentro da janela de reparo define a senha digitada
+// uma vez (se a senha/linha sumiu na cópia velha) e entra na
+// conta exata reparada Ouro IV 2.100/verificado/Nv. 7, sem
+// repetir senha. Nome parecido de outra pessoa continua
+// recusado/sugerido, sem selo nem pontos do dono. Campo que
+// ficou com o nome sugerido (salvo + números) volta pro nome
+// salvo no Entrar. Versão mostrada continua v1.0; músicas e
+// gemido intactos, nenhum binário novo.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
@@ -4188,8 +4208,8 @@ function BravoGame() {
   // e-mail), como na v177: Entrar/Criar Conta antes do menu.
   // Ao abrir o jogo, o perfil salvo neste aparelho que já
   // tem senha volta direto pro menu; perfil antigo ainda
-  // sem senha cai em Criar Conta pra definir a senha com o
-  // mesmo nome (a sessão salva aqui prova a posse), sem
+  // sem senha define a senha no Entrar com o mesmo nome
+  // (a sessão salva aqui prova a posse), sem
   // resetar nada. Vários perfis podem morar no mesmo
   // celular, cada um com pontos, patente, visual e HUD
   // próprios — trocar de conta pede a senha e não apaga nada.
@@ -4249,6 +4269,38 @@ function BravoGame() {
   // "Voltar pro menu" na tela de trocar de conta. Só ter a
   // sessão salva de um perfil ainda sem senha NÃO libera.
   const [loggedIn, setLoggedIn] = useState(false);
+  // v217: se o campo ficou com o nome que a trava anti-imitação
+  // sugeriu por engano pro dono (perfil salvo neste celular +
+  // números, ex.: danielserra1234 com danielserra salvo aqui),
+  // volta pro nome salvo exato e pra aba Entrar — o dono entra
+  // na conta dele, nunca numa conta parecida. Nome que também
+  // tá salvo aqui (conta de verdade de outra pessoa neste
+  // celular) não é mexido.
+  useEffect(() => {
+    const draft = nameDraft.trim().toLowerCase();
+    if (!draft) return;
+    if (
+      savedProfiles.some(
+        (profile) => profile.name.trim().toLowerCase() === draft,
+      )
+    ) {
+      return;
+    }
+    const saved = savedProfiles.find((profile) => {
+      const savedName = profile.name.trim().toLowerCase();
+      return (
+        savedName.length >= 2 &&
+        draft.startsWith(savedName) &&
+        /^\d+$/.test(draft.slice(savedName.length))
+      );
+    });
+    if (saved) {
+      setNameDraft(saved.name);
+      setAuthMode("login");
+    }
+    // só na abertura: depois o campo é do jogador
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // boas-vindas/perfil criada no menu principal vira toast
   // discreto flutuando sobre a arte (não empurra nada do
   // layout) e some sozinho em 3 segundos; tocar nele fecha
@@ -6041,12 +6093,16 @@ function BravoGame() {
 
   // Entrar/Criar Conta com nome de usuário e senha (sem
   // e-mail), como na v177: Entrar abre o perfil com a senha
-  // certa; Criar Conta cria conta nova já com senha, ou
-  // define a senha de um perfil antigo ainda sem senha com
-  // o mesmo nome — só a partir da sessão salva neste
-  // aparelho, que prova a posse. Erro diz se o problema é o
-  // nome (usuário não encontrado) ou a senha (senha errada),
-  // e a tela troca de aba sozinha quando isso ajuda.
+  // certa — e, se a senha/linha da conta sumiu mas o perfil
+  // exato tá salvo neste aparelho, define a senha digitada
+  // uma vez e entra direto (v217), sem repetir a senha.
+  // Criar Conta cria conta nova já com senha. Erro diz se o
+  // problema é o nome (usuário não encontrado) ou a senha
+  // (senha errada). ENTRAR nunca troca sozinho pra CRIAR
+  // CONTA nem renomeia o nome digitado/salvo (v217: era o
+  // bug do print, danielserra virando danielserra1234);
+  // sugestão de nome livre só aparece em Criar Conta manual
+  // pra nome que não é o perfil salvo neste celular.
   const submitAuth = async () => {
     const name = cleanTypedName(nameDraft);
     if (name.length < 2) {
@@ -6112,34 +6168,43 @@ function BravoGame() {
         }),
       );
       if (!res.ok || !res.profileKey) {
-        if (res.suggestedName) {
+        // v217: ENTRAR nunca troca sozinho pra CRIAR CONTA e
+        // nunca renomeia o nome — perfil salvo neste celular
+        // (ex.: danielserra) jamais vira nome sugerido
+        // (danielserra1234). Sugestão de nome livre só vale em
+        // Criar Conta manual, pra nome que não é o salvo aqui
+        // (trava anti-imitação pra outra pessoa).
+        if (res.suggestedName && authMode === "register" && !savedHere) {
           setNameDraft(res.suggestedName);
         }
-        // a tela se ajeita sozinha: usuário que não existe vai
-        // pra Criar Conta, nome que já tem senha vai pra
-        // Entrar, perfil sem senha salvo aqui vai pra Criar
-        // Conta definir a senha com o mesmo nome — mantendo a
-        // senha já digitada, só falta confirmar ela
-        const defineHere =
-          res.errorCode === "password_not_set" &&
-          (!!savedHere || sameAsCurrent);
-        if (res.errorCode === "user_not_found" || defineHere) {
-          setAuthMode("register");
+        if (authMode === "login") {
+          // fica no Entrar, com o nome intacto. Senha errada
+          // limpa o campo pra digitar de novo; usuário não
+          // encontrado/sem senha mantém a senha digitada pra
+          // corrigir o nome ou tentar de novo sem repetir
           setConfirmPasswordDraft("");
-        } else {
-          setPasswordDraft("");
-          setConfirmPasswordDraft("");
-          if (res.errorCode === "password_exists") {
-            setAuthMode("login");
+          if (res.errorCode === "wrong_password") {
+            setPasswordDraft("");
           }
+          setProfileError(
+            res.errorCode === "user_not_found"
+              ? savedHere
+                ? `${res.error ?? "Usuário não encontrado."} Teu perfil ${savedHere.name} continua salvo neste celular — confere o nome e a senha e toca ENTRAR de novo.`
+                : (res.error ??
+                  "Usuário não encontrado. Confere o nome ou toca em Criar Conta pra criar a tua!")
+              : (res.error ?? "Não consegui entrar agora. Tenta de novo!"),
+          );
+          return;
+        }
+        setPasswordDraft("");
+        setConfirmPasswordDraft("");
+        if (res.errorCode === "password_exists") {
+          // nome que já tem conta com senha: Criar Conta manda
+          // pro Entrar com o mesmo nome (nunca o contrário)
+          setAuthMode("login");
         }
         setProfileError(
-          res.errorCode === "user_not_found"
-            ? `${res.error ?? "Usuário não encontrado."} Já deixei na aba Criar Conta com tua senha digitada: repete ela em Confirmar senha e toca CRIAR CONTA.`
-            : (res.error ??
-              (authMode === "login"
-                ? "Não consegui entrar agora. Tenta de novo!"
-                : "Não consegui criar tua conta agora. Tenta de novo!")),
+          res.error ?? "Não consegui criar tua conta agora. Tenta de novo!",
         );
         return;
       }
@@ -7077,7 +7142,7 @@ function BravoGame() {
   // nome de usuário e senha, sem e-mail. Perfis salvos neste
   // aparelho aparecem pra tocar e preencher o nome — quem
   // abre o perfil é a senha. Perfil antigo ainda sem senha
-  // define a senha em Criar Conta com o mesmo nome.
+  // define a senha no Entrar com o mesmo nome, sem repetir.
   const profilesScreen = (
     <div className="nick-screen">
       <img
@@ -7317,7 +7382,7 @@ function BravoGame() {
           <p className="nick-note">
             {authMode === "login"
               ? "Usa o mesmo nome e senha que tu criou. Teu perfil, patente, pontos e HUD continuam guardados no servidor."
-              : "Sem e-mail: é só nome e senha. Guarda tua senha — é ela que abre teu perfil em outro celular. Perfil que já existe neste celular define a senha aqui com o mesmo nome, sem perder pontos nem HUD."}
+              : "Sem e-mail: é só nome e senha. Guarda tua senha — é ela que abre teu perfil em outro celular. Perfil que já existe neste celular entra pela aba Entrar com o mesmo nome, sem perder pontos nem HUD."}
           </p>
 
           <p className="lobby-footer-credit nick-footer">

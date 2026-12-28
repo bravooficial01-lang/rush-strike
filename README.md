@@ -3,7 +3,43 @@
 Jogo de tiro x1 pra celular (React + TypeScript no cliente, ações de
 servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
-Versão do jogo neste pacote: **v216** (rodapé do jogo: v1.0).
+Versão do jogo neste pacote: **v217** (rodapé do jogo: v1.0).
+
+Novidade da v217: print do dono no Render (2026-12-28 19:49)
+— perfil salvo danielserra neste celular, ele tocou ENTRAR,
+não entrou na conta dele e caiu sozinho na aba CRIAR CONTA
+com o campo virado danielserra1234 e aviso vermelho de nome
+igual/quase igual ao de jogador no ranking, sugerindo criar
+com 1234. Causa: neste banco só tinha o nome dele no
+ranking, sem a linha da conta — o Entrar respondeu "usuário
+não encontrado", a tela trocou sozinha pra Criar Conta e lá
+a trava anti-imitação tratou o dono exato como imitador.
+Correção: ENTRAR nunca troca sozinho pra CRIAR CONTA nem
+renomeia o nome digitado/perfil salvo (sugestão de nome
+livre só em Criar Conta manual, pra nome que não é o salvo
+neste celular; campo que ficou com o nome sugerido —
+salvo + números — volta pro nome salvo exato no Entrar).
+Com o perfil exato danielserra salvo neste aparelho, o
+Entrar dentro da janela de reparo (até 2027-01-04 19:16
+-03) define a senha digitada uma vez se a senha/linha da
+conta sumiu na cópia velha e entra direto na conta exata
+reparada Ouro IV 2.100/verificado/Nv. 7, sem repetir a
+senha; a chave salva é conferida contra o registro dela no
+servidor (profile_saves, espelhada no Neon) e precisa estar
+ligada à conta do dono — ou, se a linha da conta sumiu
+deste banco, com prova positiva desse vínculo no histórico
+guardado (partida no nome dele com esse profile_id, marca
+de reparo dele, ou token deste aparelho no registro dele
+do ranking). Chave inventada, chave de outra conta e chave
+órfã sem vínculo com o dono não recuperam nada, e hash de senha que confere continua
+exigindo a senha certa, nunca é redefinido por cima. Nome
+parecido de outra pessoa (danielserra1 e afins) continua
+recusado/sugerido pela trava anti-imitação, e
+danielserra1234 não recebe selo, pontos nem a conta do
+dono. Versão mostrada continua v1.0; músicas e gemido
+intactos, nenhum binário novo, nenhuma migração nova.
+Arquivos alterados nesta versão: `client/src/App.tsx`,
+`server/src/actions.ts` e este `README.md`.
 
 Novidade da v216: o dono fez o deploy da v215 no Render e a
 conta pública continuou Bronze I, Nv. 1, 1.000 pontos, sem
