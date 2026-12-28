@@ -360,6 +360,18 @@ const FIELDS = actionFields<typeof Actions>();
 // faixas diagonais douradas). Quem não é verificado continua
 // com o cartão de jogador de antes. A versão mostrada
 // continua v1.0. Só texto: músicas e gemido intactos.
+// v213: pedido do dono ("Fácil não meio termo") — o bot da
+// busca online que não acha pessoa passa a vir no nível fácil
+// no Bronze, na Prata e no Ouro (antes o Ouro caía no
+// meio-termo entre fácil e normal, que sai do jogo), normal
+// na Platina e difícil no Diamante e no Mestre. E o fácil não
+// fica bobo ("nem tão fácil nem tão difícil, não deixa muito
+// bobo que fica chato"): o perfil fácil sobe um pouco em
+// reação, mira, cadência, movimento e chances, continuando
+// claramente abaixo do normal — vale também pro Contra Bot
+// no Fácil, que é o mesmo perfil. O texto da busca e o da
+// tela de patentes acompanham. A versão mostrada continua
+// v1.0. Só texto: músicas e gemido intactos.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
@@ -893,17 +905,15 @@ const RANKS = [
 ] as const;
 
 // dificuldade do bot quando a busca online não acha pessoa e cai
-// contra ele, conforme a patente do jogador: Bronze e Prata no
-// fácil, Ouro no meio-termo (nem difícil nem fácil — entre o
-// fácil e o normal, pedido do dono), Platina no normal,
-// Diamante e Mestre no difícil. No fácil a movimentação dele é
-// ruim (lento e previsível), mas o tiro dá dano de verdade e
-// mata quem ficar exposto — sem enfraquecimento escondido por
-// cima do nível (robotSkill 1).
+// contra ele, conforme a patente do jogador: Bronze, Prata e
+// Ouro no fácil de verdade (pedido do dono: "Fácil não meio
+// termo"), Platina no normal, Diamante e Mestre no difícil. No
+// fácil a movimentação dele é ruim (lento e previsível), mas o
+// tiro dá dano de verdade e mata quem ficar exposto — sem
+// enfraquecimento escondido por cima do nível (robotSkill 1).
 function fallbackBotDifficulty(points: number): Difficulty {
   const rank = rankOf(points).name;
-  if (rank === "Bronze" || rank === "Prata") return "facil";
-  if (rank === "Ouro") return "medio";
+  if (rank === "Bronze" || rank === "Prata" || rank === "Ouro") return "facil";
   return rank === "Diamante" || rank === "Mestre" ? "dificil" : "normal";
 }
 
@@ -1872,15 +1882,17 @@ function VerifiedBadge() {
   );
 }
 
-// Selo "V" grande do banner de perfil: hexágono laranja/dourado
-// com borda metálica clara e V branco bem grosso, desenhado em
-// vetor pra ficar nítido em qualquer tamanho. Um reflexo
-// metálico (shimmer) varre o hexágono a cada poucos segundos.
-// Só aparece pra quem é verificado de verdade (servidor decide).
+// Selo "V" grande do banner de perfil: hexágono de borda
+// dourada, miolo vinho escuro e V dourado bem grosso, igual
+// à referência da asa que o dono mandou (2026-12-28),
+// desenhado em vetor pra ficar nítido em qualquer tamanho.
+// Um reflexo metálico (shimmer) varre o hexágono a cada
+// poucos segundos. Só aparece pra quem é verificado de
+// verdade (servidor decide).
 function VerifiedHexSeal() {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const metalId = `vs-metal-${uid}`;
-  const orangeId = `vs-orange-${uid}`;
+  const wineId = `vs-wine-${uid}`;
   const clipId = `vs-clip-${uid}`;
   const innerHex = "24,6 39.6,15 39.6,33 24,42 8.4,33 8.4,15";
   return (
@@ -1893,10 +1905,10 @@ function VerifiedHexSeal() {
             <stop offset="72%" stopColor="#f59e0b" />
             <stop offset="100%" stopColor="#92400e" />
           </linearGradient>
-          <linearGradient id={orangeId} x1="0" y1="0" x2="0.7" y2="1">
-            <stop offset="0%" stopColor="#fbbf24" />
-            <stop offset="55%" stopColor="#f97316" />
-            <stop offset="100%" stopColor="#c2410c" />
+          <linearGradient id={wineId} x1="0" y1="0" x2="0.7" y2="1">
+            <stop offset="0%" stopColor="#8a1c1c" />
+            <stop offset="55%" stopColor="#5c0d0d" />
+            <stop offset="100%" stopColor="#2a0505" />
           </linearGradient>
           <clipPath id={clipId}>
             <polygon points={innerHex} />
@@ -1910,11 +1922,11 @@ function VerifiedHexSeal() {
           strokeWidth="1"
           strokeLinejoin="round"
         />
-        {/* miolo laranja/dourado */}
+        {/* miolo vinho escuro, como na referência */}
         <polygon
           points={innerHex}
-          fill={`url(#${orangeId})`}
-          stroke="rgba(255,255,255,0.65)"
+          fill={`url(#${wineId})`}
+          stroke="rgba(253,230,138,0.55)"
           strokeWidth="1"
           strokeLinejoin="round"
         />
@@ -1922,7 +1934,7 @@ function VerifiedHexSeal() {
         <polygon
           points="24,6 39.6,15 39.6,20.5 8.4,20.5 8.4,15"
           fill="#ffffff"
-          opacity="0.18"
+          opacity="0.12"
         />
         {/* reflexo metálico varrendo o selo de tempos em tempos */}
         <g clipPath={`url(#${clipId})`}>
@@ -1935,16 +1947,16 @@ function VerifiedHexSeal() {
             fill="rgba(255,255,255,0.5)"
           />
         </g>
-        {/* V branco bem grosso e legível */}
+        {/* V dourado bem grosso e legível */}
         <polyline
           points="15.5,16.5 24,32.5 32.5,16.5"
           fill="none"
-          stroke="#ffffff"
+          stroke={`url(#${metalId})`}
           strokeWidth="6.8"
           strokeLinecap="round"
           strokeLinejoin="round"
           style={{
-            filter: "drop-shadow(0 1.5px 1px rgba(124,45,18,0.65))",
+            filter: "drop-shadow(0 1.5px 1px rgba(0,0,0,0.7))",
           }}
         />
       </svg>
@@ -1954,9 +1966,7 @@ function VerifiedHexSeal() {
 
 // Asa branca estilizada do lado direito do banner de perfil:
 // penas longas saindo da borda direita, com sombra suave e a
-// ponta esquerda desvanecendo no fundo (máscara no CSS). A
-// mesma arte, menor e sem a máscara, é a asinha branca que
-// sai do avatar do verificado (classe própria no CSS).
+// ponta esquerda desvanecendo no fundo (máscara no CSS).
 function ProfileWing({
   className = "profile-banner-wing",
 }: {
@@ -2021,22 +2031,83 @@ function ProfileWing({
   );
 }
 
+// Emblema do verificado que mora na caixinha esquerda do
+// banner, NO LUGAR do personagem (pedido do dono 2026-12-28,
+// referência que ele mandou: "Coloca esse também" e depois
+// "a asa com selo V vai no lugar do personagem no banner,
+// não junto"): asa branca grande na diagonal, penas longas
+// subindo pra direita e base arredondada embaixo à esquerda,
+// sobre o fundo verde-petróleo da caixinha; o selo V dourado
+// (VerifiedHexSeal) fica no topo dela, sobrepondo o canto
+// superior direito da moldura. Desenho próprio em vetor.
+function VerifiedWingEmblem() {
+  return (
+    <svg
+      className="profile-wing-emblem"
+      viewBox="0 0 100 100"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {/* penas longas, da de trás pra da frente, subindo na
+          diagonal pra direita como na referência */}
+      <path
+        d="M26 86 C32 54 46 24 68 4 C66 30 54 60 38 84 Z"
+        fill="#dfeaf3"
+      />
+      <path
+        d="M32 88 C42 58 58 32 84 16 C76 44 60 70 44 87 Z"
+        fill="#eef5fa"
+      />
+      <path
+        d="M40 90 C52 68 70 50 92 40 C80 62 62 80 48 89 Z"
+        fill="#ffffff"
+      />
+      <path
+        d="M34 92 C48 80 64 72 82 68 C68 82 50 90 38 93 Z"
+        fill="#e8f1f8"
+      />
+      {/* base arredondada da asa, embaixo à esquerda */}
+      <path
+        d="M14 82 C12 68 22 58 34 62 C44 65 46 78 38 87 C29 95 16 93 14 82 Z"
+        fill="#f8fbfd"
+      />
+      <path
+        d="M20 90 C28 84 38 82 48 84 C40 91 28 94 20 90 Z"
+        fill="#ffffff"
+      />
+      {/* risquinhos separando as penas */}
+      <g
+        fill="none"
+        stroke="#b9c9d8"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        opacity="0.8"
+      >
+        <path d="M36 80 C44 54 55 30 66 12" />
+        <path d="M44 83 C54 60 68 38 82 24" />
+        <path d="M50 85 C62 68 76 54 90 46" />
+        <path d="M42 89 C54 80 68 74 80 71" />
+      </g>
+    </svg>
+  );
+}
+
 // Banner de perfil do topo do menu e da tela de perfil.
 // O visual angelical/verificado é só do perfil verificado
 // (o dono, provado pelo servidor — pedido dele 2026-12-27:
 // "O banner verificador só pra mim porque vou verificado"):
 // barra retangular com degradê preto → azul-petróleo escuro e
-// pontinhos de brilho, avatar quadrado de borda branca à
-// esquerda (skin/personagem equipado) com o selo V pequeno
-// (cerca de 1/3 da largura do avatar, como na referência)
-// sobrepondo o canto superior direito da moldura, asa branca
-// saindo da borda direita, nome em maiúsculas logo ao lado do
-// selo (sem repetir o V depois do nome) e o Nv. no canto
-// inferior direito, sobre a asa. Quem não é verificado ganha
-// o banner simples (classe "plain" no CSS): grafite escuro,
-// sem asa, sem brilhos, sem selo — só avatar, nome, patente,
-// barrinha fina de XP e Nv. Pontos e ícones ficam fora do
-// banner, na faixa limpa logo abaixo dele no menu.
+// pontinhos de brilho, caixinha quadrada de borda branca à
+// esquerda com a asa branca grande e o selo V dourado no
+// topo dela, no lugar do personagem (pedido dele 2026-12-28),
+// asa branca saindo da borda direita, nome em maiúsculas
+// logo ao lado do selo (sem repetir o V depois do nome) e o
+// "Nv.7" numa linha só no canto inferior direito, sobre a
+// asa. Quem não é verificado ganha o banner simples (classe
+// "plain" no CSS): grafite escuro, sem asa, sem brilhos, sem
+// selo — só avatar, nome, patente, barrinha fina de XP e Nv.
+// Pontos e ícones ficam fora do banner, na faixa limpa logo
+// abaixo dele no menu.
 function ProfileBanner({
   name,
   points,
@@ -2073,11 +2144,15 @@ function ProfileBanner({
       {/* asa branca só no banner do verificado */}
       {verified && <ProfileWing />}
       <span
-        className={`profile-banner-avatar${avatarId ? "" : " emblem-only"}`}
+        className={`profile-banner-avatar${verified || !avatarId ? " emblem-only" : ""}`}
         aria-hidden="true"
       >
         <span className="profile-banner-avatar-clip">
-          {avatarId ? (
+          {verified ? (
+            /* verificado: asa branca grande no lugar do
+               personagem, com o selo V dourado no topo dela */
+            <VerifiedWingEmblem />
+          ) : avatarId ? (
             <CharacterPreview
               id={avatarId}
               className="profile-banner-avatar-img"
@@ -2090,9 +2165,6 @@ function ProfileBanner({
             />
           )}
         </span>
-        {/* asinha branca saindo do avatar, como na referência
-            do dono (v212) — só no banner do verificado */}
-        {verified && <ProfileWing className="profile-avatar-wing" />}
         {verified && <VerifiedHexSeal />}
       </span>
       <span className="profile-banner-text">
@@ -3798,7 +3870,6 @@ function BravoGame() {
   // Difícil) ou nos Ajustes: vale na hora e fica salvo na
   // perfil; a Ranqueada segue automática pela patente
   const pickDifficulty = useCallback((value: Difficulty) => {
-    if (value === "medio") return;
     setDifficulty(value);
     updateSettings({ difficulty: value });
   }, []);
@@ -6223,9 +6294,9 @@ function BravoGame() {
   // patente. `fallbackPoints` só vem da busca online que não
   // achou ninguém — essa partida conta rank (é a busca online) e
   // a dificuldade sai dos pontos do jogador, não da tela do robô.
-  // A dificuldade do bot segue a patente: fácil no Bronze e na
-  // Prata, meio-termo no Ouro (nem difícil nem fácil), normal
-  // na Platina, difícil no Diamante e Mestre. No fácil ele se
+  // A dificuldade do bot segue a patente: fácil de verdade no
+  // Bronze, na Prata e no Ouro, normal na Platina, difícil no
+  // Diamante e Mestre. No fácil ele se
   // movimenta mal (lento e previsível),
   // mas o tiro dá dano de verdade e mata quem ficar exposto. No
   // treino vale a dificuldade que o jogador escolheu na tela.
@@ -8258,11 +8329,9 @@ function BravoGame() {
                           o Bot no nível{" "}
                           {fallbackBotDifficulty(points) === "facil"
                             ? "fácil"
-                            : fallbackBotDifficulty(points) === "medio"
-                              ? "meio-termo"
-                              : fallbackBotDifficulty(points) === "normal"
-                                ? "normal"
-                                : "difícil"}{" "}
+                            : fallbackBotDifficulty(points) === "normal"
+                              ? "normal"
+                              : "difícil"}{" "}
                           da tua patente ({rankOf(points).label}).
                         </p>
                         <button
@@ -8943,9 +9012,8 @@ function BravoGame() {
                       (sobe rápido, em poucas partidas); Platina
                       +45/−25, Diamante +30/−25 e Mestre +20/−25. Se a
                       busca online não achar pessoa, o Bot vem no
-                      fácil no Bronze e na Prata, no meio-termo no
-                      Ouro (nem difícil nem fácil), no normal na
-                      Platina e no difícil no Diamante e no Mestre.
+                      fácil no Bronze, na Prata e no Ouro, no normal
+                      na Platina e no difícil no Diamante e no Mestre.
                       No fácil ele se movimenta mal —
                       anda devagar e é previsível — mas o tiro
                       dele dá dano de verdade e mata quem ficar

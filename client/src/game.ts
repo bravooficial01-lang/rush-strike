@@ -209,10 +209,10 @@ export function arenaForRound(start: ArenaId, round: number): ArenaId {
   const at = (i < 0 ? 0 : i) + Math.max(1, Math.floor(round) || 1) - 1;
   return ARENA_ROTATION[at % ARENA_ROTATION.length] ?? "classica";
 }
-// "medio" é o meio-termo do Ouro na ranqueada (nem fácil nem
-// difícil, entre o fácil e o normal); no treino/Duo o jogador
-// escolhe só fácil/normal/difícil na tela
-export type Difficulty = "facil" | "medio" | "normal" | "dificil";
+// níveis do bot: fácil, normal e difícil — sem meio-termo
+// (pedido do dono: no Ouro da ranqueada o bot vem no fácil de
+// verdade, igual ao Bronze e à Prata)
+export type Difficulty = "facil" | "normal" | "dificil";
 export type Phase = "menu" | "waiting" | "countdown" | "play" | "roundEnd" | "matchEnd";
 
 export interface Snapshot {
@@ -524,18 +524,27 @@ const WEAPONS: Record<
 // rota A* mira sempre na posição atual dele; pra atirar ele
 // precisa de linha de tiro livre (e do tempoReacao do nível).
 const PERFIL_BOT = {
+  // v213 (pedido do dono: Bronze/Prata/Ouro no fácil, mas
+  // "nem tão fácil nem tão difícil, não deixa muito bobo que
+  // fica chato"): o fácil sobe um pouco em relação ao perfil
+  // antigo (reação 0,9s, erro 18°, pausa 1,0s, chances
+  // 0,15–0,25) sem virar meio-termo — cada número continua
+  // claramente abaixo do normal (reação 0,5s, erro 8°, pausa
+  // 0,65s, chances 0,4–0,6) e ele segue ingênuo: não prevê
+  // movimento, cura exposto e não recua sem escudo. Dano e
+  // vida iguais em todos os níveis, como sempre.
   facil: {
-    tempoReacao: 0.9,
-    erroMiraGraus: 18,
+    tempoReacao: 0.75,
+    erroMiraGraus: 14,
     preverMovimento: false,
-    cadenciaTiro: 1.0, // segundos entre rajadas/tiros
-    chanceStrafe: 0.25,
-    chanceUsarEscudo: 0.25,
-    chanceUsarGranada: 0.15,
-    vidaParaCurar: 0.25, // 25%
+    cadenciaTiro: 0.85, // segundos entre rajadas/tiros
+    chanceStrafe: 0.38,
+    chanceUsarEscudo: 0.38,
+    chanceUsarGranada: 0.25,
+    vidaParaCurar: 0.32, // 32%
     buscaCoberturaParaCurar: false,
     recuaSemEscudo: false,
-    chanceUsarCobertura: 0.2,
+    chanceUsarCobertura: 0.32,
   },
   normal: {
     tempoReacao: 0.5,
@@ -575,26 +584,6 @@ const PERFIL_BOT = {
   },
 };
 
-// Nível meio-termo (bot do Ouro, pedido do dono: nem difícil
-// nem fácil): a média exata entre o fácil e o normal do perfil
-// acima em todos os números; nos sim/não ele fica com o do
-// normal (não prevê movimento, mas já busca cobertura pra curar
-// e recua sem escudo).
-const botMedio = {
-  tempoReacao: (PERFIL_BOT.facil.tempoReacao + PERFIL_BOT.normal.tempoReacao) / 2,
-  erroMiraGraus: (PERFIL_BOT.facil.erroMiraGraus + PERFIL_BOT.normal.erroMiraGraus) / 2,
-  preverMovimento: PERFIL_BOT.normal.preverMovimento,
-  cadenciaTiro: (PERFIL_BOT.facil.cadenciaTiro + PERFIL_BOT.normal.cadenciaTiro) / 2,
-  chanceStrafe: (PERFIL_BOT.facil.chanceStrafe + PERFIL_BOT.normal.chanceStrafe) / 2,
-  chanceUsarEscudo: (PERFIL_BOT.facil.chanceUsarEscudo + PERFIL_BOT.normal.chanceUsarEscudo) / 2,
-  chanceUsarGranada: (PERFIL_BOT.facil.chanceUsarGranada + PERFIL_BOT.normal.chanceUsarGranada) / 2,
-  vidaParaCurar: (PERFIL_BOT.facil.vidaParaCurar + PERFIL_BOT.normal.vidaParaCurar) / 2,
-  buscaCoberturaParaCurar: PERFIL_BOT.normal.buscaCoberturaParaCurar,
-  recuaSemEscudo: PERFIL_BOT.normal.recuaSemEscudo,
-  chanceUsarCobertura:
-    (PERFIL_BOT.facil.chanceUsarCobertura + PERFIL_BOT.normal.chanceUsarCobertura) / 2,
-};
-
 // O resto do comportamento (velocidade, duração da rajada,
 // quanto a bala curva atrás do alvo — home — e ritmo de trocar
 // de lado do strafe) acompanha o nível: o fácil anda
@@ -613,7 +602,10 @@ const DIFF: Record<
   }
 > = {
   facil: {
-    speed: 0.62, burst: 0.8, home: 0.35, strafe: 1.9, strafeAmp: 0.45,
+    // v213: anda e desvia um pouco melhor que o fácil antigo
+    // (speed 0,62, home 0,35, strafe 1,9/0,45), ainda bem
+    // abaixo do normal (0,92 / 1,1 / 1,1 / 0,8)
+    speed: 0.72, burst: 0.85, home: 0.55, strafe: 1.65, strafeAmp: 0.55,
     react: PERFIL_BOT.facil.tempoReacao,
     err: (PERFIL_BOT.facil.erroMiraGraus * Math.PI) / 180,
     lead: PERFIL_BOT.facil.preverMovimento ? 0.95 : 0,
@@ -625,20 +617,6 @@ const DIFF: Record<
     coverHeal: PERFIL_BOT.facil.buscaCoberturaParaCurar,
     retreatNoShield: PERFIL_BOT.facil.recuaSemEscudo,
     cover: PERFIL_BOT.facil.chanceUsarCobertura,
-  },
-  medio: {
-    speed: 0.77, burst: 0.9, home: 0.7, strafe: 1.5, strafeAmp: 0.62,
-    react: botMedio.tempoReacao,
-    err: (botMedio.erroMiraGraus * Math.PI) / 180,
-    lead: botMedio.preverMovimento ? 0.95 : 0,
-    pause: botMedio.cadenciaTiro,
-    strafeChance: botMedio.chanceStrafe,
-    shield: botMedio.chanceUsarEscudo,
-    grenadeChance: botMedio.chanceUsarGranada,
-    healHp: botMedio.vidaParaCurar * 100,
-    coverHeal: botMedio.buscaCoberturaParaCurar,
-    retreatNoShield: botMedio.recuaSemEscudo,
-    cover: botMedio.chanceUsarCobertura,
   },
   normal: {
     speed: 0.92, burst: 1.0, home: 1.1, strafe: 1.1, strafeAmp: 0.8,
@@ -5008,8 +4986,8 @@ export class Game {
     // vida tá baixa → recua pra cobertura, igual jogador de
     // verdade, em vez de ficar trocando tiro exposto no mesmo
     // corredor. Vale pra quem tem recuaSemEscudo/
-    // buscaCoberturaParaCurar no perfil (normal, meio-termo e
-    // difícil; o fácil continua ingênuo, cura exposto e não
+    // buscaCoberturaParaCurar no perfil (normal e difícil; o
+    // fácil continua ingênuo, cura exposto e não
     // recua). A chanceUsarCobertura ganha um empurrão no
     // emergência (o difícil, com chance maior no perfil, recua
     // quase sempre — mas não é mais garantido como antes da
@@ -5277,7 +5255,7 @@ export class Game {
       if (!p.shieldOn && d < 720 && (danger || p.hp < 35) && Math.random() < D.shield) {
         this.activateShield(p);
         if (p.shieldOn) {
-          ai.shieldHold = difficulty === "facil" ? 2.6 : difficulty === "medio" ? 2.3 : difficulty === "normal" ? 2.0 : 1.88;
+          ai.shieldHold = difficulty === "facil" ? 2.6 : difficulty === "normal" ? 2.0 : 1.88;
           // ritmo do robô (não é recarga do jogador): depois de
           // atirar e cancelar, ele troca tiro um tempo antes de
           // pensar em religar, senão ficava liga-desliga sem parar
@@ -5292,7 +5270,7 @@ export class Game {
     if (p.shieldOn && ai.shieldHold > 0) firing = false;
     // robô usa o botão de kit igual ao jogador: 5 kits por round,
     // lembrado quando a vida cai pra vidaParaCurar do perfil
-    // (fácil 25%, normal 45%, difícil 49%). Quem tem
+    // (fácil 32%, normal 45%, difícil 49%). Quem tem
     // buscaCoberturaParaCurar se protege atrás de cobertura (ou
     // do escudo) antes de curar e exposto só cura no desespero;
     // o fácil cura exposto mesmo, no meio da troca
@@ -5301,7 +5279,7 @@ export class Game {
       ai.kitT = 0.4;
       const safe = ai.mode === "cover" || p.shieldOn || !sees;
       const chance =
-        (difficulty === "facil" ? 0.45 : difficulty === "medio" ? 0.6 : difficulty === "normal" ? 0.75 : 0.8) *
+        (difficulty === "facil" ? 0.52 : difficulty === "normal" ? 0.75 : 0.8) *
         skill *
         (safe ? 1.4 : 0.55);
       const waitsCover = D.coverHeal && !safe && p.hp >= 15;
