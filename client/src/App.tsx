@@ -202,7 +202,20 @@ const FIELDS = actionFields<typeof Actions>();
 // total. Só visual/layout: login, cadastro, validação,
 // mensagens de erro, servidor, perfil salvo, músicas e
 // gemido intactos.
-const GAME_VERSION = "v195";
+// v196: Ranqueada BR, Configurações, Meu Perfil e
+// Personagens redesenhados seguindo as referências do dono,
+// na mesma identidade do lobby v193 e da entrada v195:
+// obsidiana/grafite escovado, chanfros de 45°, bordas finas
+// de aço, ativo em azul-gelo e ação principal cobre/âmbar.
+// Banner dourado da patente com pílulas curtas, armas com
+// silhueta e check, sala privada com miniatura da 1ª rodada,
+// dicas de 1 linha nas Configurações, cartão de jogador com
+// brasão de nível e barras de pontos/XP, estatísticas 2×2
+// só com nomes (sem emojis) e cards de personagem com tag de
+// raridade. Só layout/CSS/ícones em vetor: lógica, servidor,
+// ranking, armas, contas, histórico, filtros, equipamentos,
+// músicas e gemido intactos; nenhum arquivo binário novo.
+const GAME_VERSION = "v196";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -1876,6 +1889,7 @@ function ProfileBanner({
   xpInto,
   xpNeed,
   avatarId,
+  country,
 }: {
   name: string;
   points: number;
@@ -1886,6 +1900,9 @@ function ProfileBanner({
   // skin/personagem equipado; sem ele (perfil de outro
   // jogador, que não manda a skin) vai o emblema da patente
   avatarId?: CharacterId;
+  // país já formatado (bandeira + nome), mostrado sob a
+  // patente no cartão de jogador da tela de perfil
+  country?: string;
 }) {
   const rank = rankOf(points);
   const xpPct =
@@ -1893,6 +1910,7 @@ function ProfileBanner({
   return (
     <span
       className={`profile-banner tier-${rank.tier}${verified ? " verified" : " plain"}`}
+      style={{ "--profile-rank-color": rank.color } as CSSProperties}
       role="img"
       aria-label={`Banner de ${name}${verified ? ", verificado de influenciador" : ""}: patente ${rank.label}, nível ${level}, ${xpInto} de ${xpNeed} XP`}
     >
@@ -1924,6 +1942,9 @@ function ProfileBanner({
           <RankEmblem name={rank.name} pips={rank.divIdx + 1} />
           <span>{rank.label}</span>
         </span>
+        {country && (
+          <span className="profile-banner-country">{country}</span>
+        )}
         {/* só a barrinha fina: os números do XP ficam no
             perfil, pra não cair em cima das penas da asa */}
         <span className="profile-banner-xp" aria-hidden="true">
@@ -1932,7 +1953,10 @@ function ProfileBanner({
           </span>
         </span>
       </span>
-      <span className="profile-banner-level">Nv. {level}</span>
+      <span className="profile-banner-level">
+        <small>Nv.</small>
+        <b>{level}</b>
+      </span>
     </span>
   );
 }
@@ -2437,12 +2461,68 @@ function ProfileRecord({
         <b>{fmtPoints(losses)}</b>
       </div>
       <div className="profile-record-stat played">
-        <small>Partidas jogadas</small>
+        <small>Partidas</small>
         <b>{fmtPoints(played)}</b>
       </div>
       <div className="profile-record-stat rate">
         <small>Aproveitamento</small>
         <b>{played > 0 ? `${winRate}%` : "—"}</b>
+      </div>
+    </div>
+  );
+}
+
+// Bloco de progresso do perfil: barra dourada de pontos
+// dentro da divisão atual e barra azul-gelo de XP do nível,
+// com os números reais do rankOf/profileLevel.
+function ProfileProgress({
+  points,
+  level,
+  xpInto,
+  xpNeed,
+  xpToNext,
+}: {
+  points: number;
+  level: number;
+  xpInto: number;
+  xpNeed: number;
+  xpToNext: number;
+}) {
+  const rank = rankOf(points);
+  const span =
+    rank.nextMin !== null ? Math.max(1, rank.nextMin - rank.divisionMin) : 1;
+  const pointsPct =
+    rank.nextMin !== null
+      ? Math.min(
+          100,
+          Math.max(3, ((points - rank.divisionMin) / span) * 100),
+        )
+      : 100;
+  const xpPct =
+    xpNeed > 0 ? Math.min(100, Math.max(3, (xpInto / xpNeed) * 100)) : 3;
+  return (
+    <div className="profile-progress">
+      <div className="profile-progress-row">
+        <b className="profile-progress-points">{fmtPoints(points)} PTS</b>
+        <span>
+          {rank.nextLabel
+            ? `Faltam ${fmtPoints(rank.toNext)} pra ${rank.nextLabel}`
+            : "Patente máxima!"}
+        </span>
+      </div>
+      <span className="profile-progress-bar points" aria-hidden="true">
+        <span style={{ width: `${pointsPct}%` }} />
+      </span>
+      <span className="profile-progress-bar xp" aria-hidden="true">
+        <span style={{ width: `${xpPct}%` }} />
+      </span>
+      <div className="profile-progress-row xp-row">
+        <span>
+          {fmtPoints(xpInto)} / {fmtPoints(xpNeed)} XP
+        </span>
+        <span>
+          Faltam {fmtPoints(xpToNext)} pro Nv. {level + 1}
+        </span>
       </div>
     </div>
   );
@@ -3192,6 +3272,11 @@ type LobbyIconName =
   | "check"
   | "engrenagem"
   | "gema"
+  | "cadeado"
+  | "musica"
+  | "controle"
+  | "atualizar"
+  | "trocar"
   | "sair";
 
 function LobbyIcon({
@@ -3298,6 +3383,42 @@ function LobbyIcon({
         <path d="M5 10h14M12 3.2 8.8 10l3.2 10.8L15.2 10z" />
       </>
     ),
+    cadeado: (
+      <>
+        <rect x="5" y="10.5" width="14" height="9.5" rx="1.6" />
+        <path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7" />
+        <circle cx="12" cy="15.2" r="1.15" fill="currentColor" stroke="none" />
+      </>
+    ),
+    musica: (
+      <>
+        <path d="M9 18.2V6l10-2v11.2" />
+        <circle cx="6.4" cy="18.2" r="2.6" />
+        <circle cx="16.4" cy="15.2" r="2.6" />
+      </>
+    ),
+    controle: (
+      <>
+        <path d="M7.2 8h9.6a5 5 0 0 1 4.9 6.1l-.7 2.4a2.7 2.7 0 0 1-4.6 1.2L14.6 16H9.4l-1.8 1.7A2.7 2.7 0 0 1 3 16.5l-.7-2.4A5 5 0 0 1 7.2 8z" />
+        <path d="M7.5 11.2v3M6 12.7h3" />
+        <circle cx="16" cy="11.4" r="0.95" fill="currentColor" stroke="none" />
+        <circle cx="18.3" cy="13.7" r="0.95" fill="currentColor" stroke="none" />
+      </>
+    ),
+    atualizar: (
+      <>
+        <path d="M20 12a8 8 0 1 1-2.3-5.6" />
+        <path d="M20.2 3.8v4.4h-4.4" />
+      </>
+    ),
+    trocar: (
+      <>
+        <circle cx="9" cy="8" r="3.4" />
+        <path d="M3.2 19.6c.7-3.2 3-4.9 5.8-4.9 1.5 0 2.8.5 3.9 1.5" />
+        <path d="M15.5 4.8h5.2M18.6 2.7l2.1 2.1-2.1 2.1" />
+        <path d="M20.7 11.2h-5.2M17.6 9.1l-2.1 2.1 2.1 2.1" />
+      </>
+    ),
     sair: (
       <>
         <path d="M14 4h4.5a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18.5 20H14" />
@@ -3319,6 +3440,67 @@ function LobbyIcon({
       focusable="false"
     >
       {paths[name]}
+    </svg>
+  );
+}
+
+// Silhueta limpa de cada arma (grade da Ranqueada BR):
+// desenho próprio em vetor, uma forma reconhecível por arma
+// — AK com carregador curvo, escopeta com pump, P40 compacta
+// de carregador reto, MP5 fina, P90 bullpup e Thompson com
+// tambor redondo. Só ícone: dano/tiro continuam no game.ts.
+function WeaponSilhouette({ id }: { id: WeaponId }) {
+  const shapes: Record<WeaponId, ReactNode> = {
+    fuzil: (
+      <>
+        <path d="M3 15h13l3-2h17l2 2h24l1 3H40l-2 4h-7l-2-4H17l-3 5H8l3-5H3z" />
+        <path d="M63 14h27v3H63zM84 10h3v5h-3zM38 9h9l1 4H37z" />
+        <path d="M34 22h7l3 10h-7zM22 22h6l-2 8h-6z" />
+      </>
+    ),
+    escopeta: (
+      <>
+        <path d="M3 14h15l4-2h18v6H24l-4 6H9l4-6H3z" />
+        <path d="M40 12h49v4H40zM43 18h24v5H43zM82 9h3v4h-3z" />
+        <path d="M28 22h6l-2 8h-6z" />
+      </>
+    ),
+    p40: (
+      <>
+        <path d="M8 13h10l3-3h30l8 3h18v4H59l-2 5h-9l-1-5H25l-3 5h-7l3-5H8z" />
+        <path d="M77 14h14v3H77zM38 22h6v12h-6zM24 22h5l-2 7h-5z" />
+      </>
+    ),
+    mp5: (
+      <>
+        <path d="M5 14h14l3-2h28l3 2h17v4H53l-2 4h-8l-1-4H24l-3 5h-7l3-5H5z" />
+        <path d="M70 13h20v5H70zM34 22h7l2 9h-7zM20 22h5l-2 7h-5zM40 8h8v4h-8z" />
+      </>
+    ),
+    p90: (
+      <>
+        <path d="M12 11h48l10 5v7H58l-4 5H34l-5-5H16l-4 6h-7l5-8v-6z" />
+        <path d="M70 14h20v4H70zM20 8h38v3H20zM38 23h12l-3 7H40z" />
+      </>
+    ),
+    thompson: (
+      <>
+        <path d="M3 15h16l4-3h25l3 3h22v4H51l-2 4H39l-2-4H22l-4 6H8l4-6H3z" />
+        <path d="M73 14h18v3H73zM58 19h5v9h-5zM24 23h6l-2 8h-6z" />
+        <circle cx="43" cy="26" r="7" />
+        <circle cx="43" cy="26" r="2.6" fill="rgba(8,12,18,0.85)" />
+      </>
+    ),
+  };
+  return (
+    <svg
+      className="weapon-silhouette"
+      viewBox="0 0 96 36"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {shapes[id]}
     </svg>
   );
 }
@@ -6408,21 +6590,34 @@ function BravoGame() {
     value: WeaponId,
     onPick: (w: WeaponId) => void,
     label: string,
+    // grade da Ranqueada BR: silhueta limpa + check na ativa;
+    // nos outros modos continua só o nome, como antes
+    withSilhouette = false,
   ) => (
-    <div className="seg weapons" role="group" aria-label={label}>
+    <div
+      className={`seg weapons${withSilhouette ? " weapons-ranked" : ""}`}
+      role="group"
+      aria-label={label}
+    >
       {WEAPON_OPTIONS.map((w) => (
         <button
           key={w.id}
           type="button"
           className={value === w.id ? "on" : ""}
           aria-pressed={value === w.id}
-          aria-label={`${label}: ${w.label}`}
+          aria-label={`${label}: ${w.label}${value === w.id ? ", selecionada" : ""}`}
           onClick={() => {
             unlockAudio();
             onPick(w.id);
           }}
         >
+          {withSilhouette && <WeaponSilhouette id={w.id} />}
           <b>{w.label}</b>
+          {withSilhouette && value === w.id && (
+            <span className="weapon-check" aria-hidden="true">
+              <LobbyIcon name="check" />
+            </span>
+          )}
         </button>
       ))}
     </div>
@@ -7024,7 +7219,7 @@ function BravoGame() {
           className={
             menuView === "home"
               ? "overlay menu-overlay lobby-overlay"
-              : "overlay menu-overlay"
+              : `overlay menu-overlay view-${menuView}`
           }
           style={
             menuView === "home"
@@ -7457,6 +7652,7 @@ function BravoGame() {
 
           {menuView !== "home" && (
             <>
+              <div className={`menu-screen-head view-${menuView}`}>
               <div className="menu-topbar">
                 <button
                   type="button"
@@ -7479,7 +7675,7 @@ function BravoGame() {
                     setError("");
                   }}
                 >
-                  ← Voltar
+                  <span aria-hidden="true">‹</span> VOLTAR
                 </button>
               </div>
 
@@ -7520,22 +7716,22 @@ function BravoGame() {
               )}
               {menuView === "profile" && (
                 <h1 className="game-title small">
-                  👤 {viewedProfile ? "PERFIL DO" : "MEU"}{" "}
+                  {viewedProfile ? "PERFIL DO" : "MEU"}{" "}
                   <span className="a">
                     {viewedProfile ? "JOGADOR" : "PERFIL"}
                   </span>
                 </h1>
               )}
               {menuView === "characters" && (
-                <>
-                  <h1 className="game-title small">
-                    👤 <span className="a">PERSONAGENS</span>
-                  </h1>
-                  <p className="sub">
-                    Toca num visual pra equipar — vale em todos os
-                    modos e o adversário online vê quem tu é!
-                  </p>
-                </>
+                <h1 className="game-title small">
+                  PERSONAGENS
+                </h1>
+              )}
+              </div>
+              {menuView === "characters" && (
+                <p className="sub characters-sub">
+                  Escolha seu visual — visível para todos os jogadores.
+                </p>
               )}
 
               <div className="menu-col">
@@ -7553,9 +7749,9 @@ function BravoGame() {
                     >
                       {(
                         [
-                          ["todos", "Todos"],
-                          ["liberados", "Liberados"],
-                          ["bloqueados", "Bloqueados"],
+                          ["todos", "TODOS"],
+                          ["liberados", "LIBERADOS"],
+                          ["bloqueados", "BLOQUEADOS"],
                         ] as const
                       ).map(([value, label]) => (
                         <button
@@ -7595,6 +7791,10 @@ function BravoGame() {
                           onlineWins,
                         );
                         const selected = equippedVisualId === v.id;
+                        // soldados também levam a tag COMUM
+                        // no card (só visual; o dado segue
+                        // sem raridade como sempre foi)
+                        const displayRarity = v.rarity ?? "COMUM";
                         const rarityClass =
                           v.rarity === "LENDÁRIA"
                             ? "lendaria"
@@ -7607,7 +7807,7 @@ function BravoGame() {
                           <button
                             key={v.id}
                             type="button"
-                            className={`character-card${v.rarity ? ` rarity-${rarityClass}` : ""}${selected ? " on" : ""}${locked ? " locked" : ""}${v.id === "soldado-verde" ? " green" : ""}${v.id === "dourada" ? " gold" : ""}${v.id === "ninja" ? " ninja" : ""}`}
+                            className={`character-card rarity-${rarityClass}${selected ? " on" : ""}${locked ? " locked" : ""}${v.id === "soldado-verde" ? " green" : ""}${v.id === "dourada" ? " gold" : ""}${v.id === "ninja" ? " ninja" : ""}`}
                             aria-pressed={selected}
                             aria-label={
                               locked
@@ -7621,22 +7821,19 @@ function BravoGame() {
                               if (!locked) pickVisual(v);
                             }}
                           >
-                            {/* fileira do selo com altura fixa:
-                                o selo fica acima do boneco, sem
-                                cobrir coroa, orelha nem antena;
-                                soldado sem selo mantém o espaço */}
+                            {/* tag de raridade no canto do
+                                card, sem cobrir coroa, orelha
+                                nem antena do boneco */}
                             <span
                               className="character-card-top"
                               aria-hidden="true"
                             >
-                              {v.rarity && (
-                                <span
-                                  className={`character-tag rarity-${rarityClass}`}
-                                >
-                                  {locked ? "🔒 " : ""}
-                                  {v.rarity}
-                                </span>
-                              )}
+                              <span
+                                className={`character-tag rarity-${rarityClass}`}
+                              >
+                                {locked && <LobbyIcon name="cadeado" />}
+                                {displayRarity}
+                              </span>
                             </span>
                             <span
                               className={`skin-aura-stage ${v.id === "dourada" ? "skin-aura-dourada" : v.id === "ninja" ? "skin-aura-ninja" : "skin-aura-padrao"}`}
@@ -7656,19 +7853,17 @@ function BravoGame() {
                               />
                             </span>
                             <b>{v.name}</b>
-                            <small>{v.desc}</small>
                             <span className="character-card-status">
-                              {locked
-                                ? // faltam milhar não cabe com "pts"
-                                  // no card: encurta só nesse caso
-                                  // (o aria-label diz os pontos)
-                                  Math.max(0, v.unlockPoints - points) >=
-                                  1000
-                                  ? `🔒 ${v.unlockRank} · faltam ${fmtPoints(Math.max(0, v.unlockPoints - points))}`
-                                  : `🔒 ${v.unlockRank} · faltam ${fmtPoints(Math.max(0, v.unlockPoints - points))} pts`
-                                : selected
-                                  ? "✓ Equipado"
-                                  : "Equipar"}
+                              {locked ? (
+                                <>
+                                  <LobbyIcon name="cadeado" />
+                                  {`${v.unlockRank} · faltam ${fmtPoints(Math.max(0, v.unlockPoints - points))} pts`}
+                                </>
+                              ) : selected ? (
+                                "✓ EQUIPADO"
+                              ) : (
+                                "EQUIPAR"
+                              )}
                             </span>
                           </button>
                         );
@@ -7678,24 +7873,26 @@ function BravoGame() {
                       VISUALS.every((v) =>
                         visualUnlocked(v, points, onlineWins),
                       ) && (
-                        <p className="card-note">
-                          Nenhum visual bloqueado — tu liberou todos! 🎉
+                        <p className="card-note characters-note">
+                          Nenhum visual bloqueado — tu liberou todos!
                         </p>
                       )}
-                    <p className="card-note">
-                      Visuais são apenas aparência (mesma vida, arma e
-                      escudo) e aparecem nas partidas online.
+                    <p className="card-note characters-note">
+                      Visuais são só aparência — mesma vida, arma e escudo.
                     </p>
                   </section>
                 )}
 
                 {menuView === "online" && (
-                  <section className="card c1" aria-label="Ranqueada BR">
+                  <section
+                    className="card c1 ranked-screen"
+                    aria-label="Ranqueada BR"
+                  >
                     {searching ? (
-                      <>
+                      <div className="ranked-searching">
                         <div className="search-spinner" aria-hidden="true" />
                         <p className="card-note search-note" aria-live="polite">
-                          🔎 Procurando outro jogador online… ({searchSecs}s)
+                          Procurando outro jogador online… ({searchSecs}s)
                           <br />
                           Se não achar ninguém em 20 segundos, você cai contra
                           o Bot no nível{" "}
@@ -7710,95 +7907,150 @@ function BravoGame() {
                         </p>
                         <button
                           type="button"
-                          className="ghost wide"
+                          className="ghost wide ranked-cancel"
                           onClick={cancelMatchmaking}
                         >
-                          ✖ Cancelar busca
+                          ✖ CANCELAR BUSCA
                         </button>
-                      </>
+                      </div>
                     ) : (
                       <>
-                        <p className="card-note online-rank-line">
-                          <RankEmblem name={rankOf(points).name} className="md" />{" "}
-                          Valendo rank · {rankOf(points).label}: vitória{" "}
-                          <b>+{rankOf(points).win}</b> · derrota{" "}
-                          <b>−{rankOf(points).loss}</b> · sair no meio perde{" "}
-                          <b>−{rankOf(points).loss}</b> igual a derrota
-                        </p>
-                        <span className="field-label">Sua arma</span>
-                        {weaponSeg(weapon, pickWeapon, "Sua arma")}
+                        {/* banner metálico da patente com as
+                            pílulas curtas de pontos da patente
+                            atual (valores reais do rankOf) */}
+                        <div
+                          className="ranked-banner"
+                          style={
+                            {
+                              "--ranked-rank-color": rankOf(points).color,
+                            } as CSSProperties
+                          }
+                        >
+                          <RankEmblem
+                            name={rankOf(points).name}
+                            pips={rankOf(points).divIdx + 1}
+                            className="ranked-banner-emblem"
+                          />
+                          <div className="ranked-banner-text">
+                            <b>{rankOf(points).label}</b>
+                            <span>{fmtPoints(points)} PTS · valendo rank</span>
+                          </div>
+                          <div className="ranked-pills">
+                            <span className="ranked-pill win">
+                              Vitória +{rankOf(points).win}
+                            </span>
+                            <span className="ranked-pill loss">
+                              Derrota −{rankOf(points).loss}
+                            </span>
+                            <span className="ranked-pill loss">
+                              Abandono −{rankOf(points).loss}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="field-label ranked-weapon-label">
+                          SUA ARMA
+                        </span>
+                        {weaponSeg(weapon, pickWeapon, "Sua arma", true)}
                         {!hasProfile && (
-                          <p className="card-note online-rank-line">
-                            👤 Pra jogar a Ranqueada BR é só entrar com
-                            teu nome e senha: toca em JOGAR ONLINE.
+                          <p className="card-note ranked-profile-note">
+                            Pra jogar a Ranqueada BR é só entrar com teu
+                            nome e senha: toca em JOGAR ONLINE.
                           </p>
                         )}
                         <button
                           type="button"
-                          className="big"
+                          className="big ranked-play"
                           disabled={busy}
                           onClick={() => void startMatchmaking()}
                         >
-                          🌐 JOGAR ONLINE
+                          <LobbyIcon name="globo" />
+                          JOGAR ONLINE
                         </button>
-                        <p className="or-line">
-                          ou sala com um amigo por código (amistoso, sem
-                          rank)
-                        </p>
                       </>
                     )}
                     {!searching && (
-                      <>
-                    <p className="card-note online-rank-line">
-                      1ª rodada: <b>{ARENA_LABEL[arena]}</b> — depois a
-                      arena muda a cada rodada, rodando pelas 4!
-                    </p>
-                    <button type="button" className="ghost wide" disabled={busy} onClick={() => void createRoom()}>
-                      {busy ? "CRIANDO…" : "CRIAR SALA"}
-                    </button>
-                    <p className="or-line">ou entra com o código do amigo</p>
-                    <p className="card-note">
-                      Entra pelo <b>mesmo link</b> que teu amigo abriu pra
-                      criar a sala — um no link e outro dentro do app não se
-                      encontram.
-                    </p>
-                    <input
-                      className="code-input"
-                      aria-label="Código da sala"
-                      placeholder="CÓDIGO"
-                      maxLength={4}
-                      autoCapitalize="characters"
-                      autoCorrect="off"
-                      value={joinCode}
-                      onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") void joinRoom(joinCode);
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="ghost wide"
-                      disabled={busy}
-                      onClick={() => void joinRoom(joinCode)}
-                    >
-                      {busy ? "ENTRANDO…" : "▶ ENTRAR COM CÓDIGO"}
-                    </button>
-                    {savedRoom && (
-                      <button
-                        type="button"
-                        className="ghost wide"
-                        disabled={busy}
-                        onClick={() => void joinRoom(savedRoom.code)}
-                      >
-                        ↩ Voltar pra sala {savedRoom.code}
-                      </button>
-                    )}
-                    {error && (
-                      <p role="alert" className="menu-error">
-                        {error}
-                      </p>
-                    )}
-                      </>
+                      <div className="private-room">
+                        <div className="private-room-head">
+                          <b>SALA PRIVADA</b>
+                          <span>Amistoso com um amigo · sem rank</span>
+                        </div>
+                        <div className="private-room-arena">
+                          <img
+                            src={
+                              {
+                                classica: arenaNeonImg,
+                                "ferro-velho": arenaFerroVelhoImg,
+                                "pos-apocalipse": arenaApocalipseImg,
+                                faroeste: arenaFaroesteImg,
+                              }[arena]
+                            }
+                            alt=""
+                            aria-hidden="true"
+                          />
+                          <span>
+                            <small>1ª RODADA</small>
+                            <b>{ARENA_LABEL[arena]}</b>
+                            <small>Muda a cada rodada</small>
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="ghost wide private-room-create"
+                          disabled={busy}
+                          onClick={() => void createRoom()}
+                        >
+                          {busy ? "CRIANDO…" : "CRIAR SALA"}
+                        </button>
+                        <div className="private-room-join">
+                          <input
+                            className="code-input"
+                            aria-label="Código da sala"
+                            placeholder="CÓDIGO"
+                            maxLength={4}
+                            autoCapitalize="characters"
+                            autoCorrect="off"
+                            value={joinCode}
+                            onChange={(e) =>
+                              setJoinCode(
+                                e.target.value
+                                  .toUpperCase()
+                                  .replace(/[^A-Z0-9]/g, ""),
+                              )
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") void joinRoom(joinCode);
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="ghost private-room-enter"
+                            disabled={busy}
+                            aria-label="Entrar com o código da sala"
+                            onClick={() => void joinRoom(joinCode)}
+                          >
+                            {busy ? "ENTRANDO…" : "ENTRAR"}
+                          </button>
+                        </div>
+                        <p className="card-note private-room-note">
+                          Entra pelo <b>mesmo link</b> que teu amigo abriu
+                          pra criar a sala.
+                        </p>
+                        {savedRoom && (
+                          <button
+                            type="button"
+                            className="ghost wide private-room-back"
+                            disabled={busy}
+                            onClick={() => void joinRoom(savedRoom.code)}
+                          >
+                            ↩ Voltar pra sala {savedRoom.code}
+                          </button>
+                        )}
+                        {error && (
+                          <p role="alert" className="menu-error">
+                            {error}
+                          </p>
+                        )}
+                      </div>
                     )}
                   </section>
                 )}
@@ -8300,19 +8552,18 @@ function BravoGame() {
 
                 {menuView === "profile" && viewedProfile && (
                   <section
-                    className="card profile"
+                    className="card profile profile-screen"
                     aria-label={`Perfil de ${viewedProfile.name}`}
                   >
                     {(() => {
-                      const rank = rankOf(viewedProfile.points);
                       const lvl = profileLevel(viewedProfile.xp);
                       return (
                         <>
-                          {/* mesmo banner do menu (angelical
-                              só se ele for o verificado, simples
-                              pros outros); sem a skin do outro
-                              jogador, o avatar quadrado leva o
-                              emblema da patente dele */}
+                          {/* cartão de jogador: moldura na cor
+                              da patente, selo de verificado,
+                              brasão de nível e arte diagonal;
+                              sem a skin do outro jogador, o
+                              avatar leva o emblema da patente */}
                           <ProfileBanner
                             name={viewedProfile.name}
                             points={viewedProfile.points}
@@ -8320,44 +8571,41 @@ function BravoGame() {
                             level={lvl.level}
                             xpInto={lvl.into}
                             xpNeed={lvl.need}
+                            country={`${countryFlag(viewedProfile.country)} ${countryName(viewedProfile.country)}`}
                           />
-                          <p className="profile-country-line profile-country-only">
-                            {countryFlag(viewedProfile.country)}{" "}
-                            {countryName(viewedProfile.country)}
+                          <ProfileProgress
+                            points={viewedProfile.points}
+                            level={lvl.level}
+                            xpInto={lvl.into}
+                            xpNeed={lvl.need}
+                            xpToNext={lvl.toNext}
+                          />
+                          <p className="card-note profile-position">
+                            Posição #{viewedProfile.position} no Top Regional
                           </p>
-                          <p className="card-note rank-me">
-                            <span style={{ color: rank.color }}>
-                              {rank.label}
-                            </span>{" "}
-                            · Nível {lvl.level} · ⭐{" "}
-                            {fmtPoints(viewedProfile.points)} pontos ·
-                            posição #{viewedProfile.position} no Top
-                            Regional
-                          </p>
-                          <span className="field-label">
-                            🌐 No online · Ranqueada BR
+                          <span className="field-label profile-stats-label">
+                            <LobbyIcon name="globo" />
+                            ESTATÍSTICAS · RANQUEADA BR
                           </span>
                           <ProfileRecord
                             wins={viewedProfile.wins}
                             losses={viewedProfile.losses}
                             whose={viewedProfile.name}
                           />
-                          <p className="card-note">
-                            Partidas, vitórias e derrotas de{" "}
-                            {viewedProfile.name} na busca online
-                            (Ranqueada BR). Treino, X1 Local e sala
-                            por código são amistosos e não contam.
+                          <p className="card-note profile-stats-note">
+                            Apenas partidas da Ranqueada BR entram nas
+                            estatísticas.
                           </p>
                           <button
                             type="button"
-                            className="ghost wide"
+                            className="ghost wide profile-back-ranking"
                             onClick={() => {
                               unlockAudio();
                               setViewedProfile(null);
                               setMenuView("ranking");
                             }}
                           >
-                            ⭐ Voltar pro Top Regional
+                            Voltar pro Top Regional
                           </button>
                         </>
                       );
@@ -8366,15 +8614,16 @@ function BravoGame() {
                 )}
 
                 {menuView === "profile" && !viewedProfile && (
-                  <section className="card profile" aria-label="Teu perfil">
+                  <section
+                    className="card profile profile-screen"
+                    aria-label="Teu perfil"
+                  >
                     {(() => {
-                      const rank = rankOf(points);
                       const lvl = profileLevel(profileXp);
                       return (
                         <>
-                          {/* banner igual ao do topo do menu
-                              (angelical só pro verificado), com
-                              a skin equipada no avatar quadrado */}
+                          {/* cartão de jogador com a skin
+                              equipada no avatar emoldurado */}
                           <ProfileBanner
                             name={playerName || "Bravo"}
                             points={points}
@@ -8383,97 +8632,85 @@ function BravoGame() {
                             xpInto={lvl.into}
                             xpNeed={lvl.need}
                             avatarId={equippedId}
+                            country={`${countryFlag(country)} ${countryName(country)}`}
                           />
-                          <p className="profile-country-line profile-country-only">
-                            {countryFlag(country)} {countryName(country)}
-                          </p>
-                          <p className="card-note rank-me">
-                            <span style={{ color: rank.color }}>
-                              {rank.label}
-                            </span>{" "}
-                            · Nível {lvl.level} · ⭐ {fmtPoints(points)}{" "}
-                            pontos
-                            {rank.nextLabel
-                              ? ` · faltam ${fmtPoints(rank.toNext)} pra ${rank.nextLabel}`
-                              : " · patente máxima!"}
-                          </p>
-                          {/* a barrinha de XP mora no banner;
-                              aqui ficam só os números */}
-                          <p className="card-note profile-xp-line">
-                            {lvl.into}/{lvl.need} XP · faltam {lvl.toNext}{" "}
-                            pro nível {lvl.level + 1}
-                          </p>
-
-                          <span className="field-label">
-                            🌐 No online · Ranqueada BR
+                          <ProfileProgress
+                            points={points}
+                            level={lvl.level}
+                            xpInto={lvl.into}
+                            xpNeed={lvl.need}
+                            xpToNext={lvl.toNext}
+                          />
+                          <span className="field-label profile-stats-label">
+                            <LobbyIcon name="globo" />
+                            ESTATÍSTICAS · RANQUEADA BR
                           </span>
                           <ProfileRecord
                             wins={onlineWins}
                             losses={onlineLosses}
                             whose="Você"
                           />
-                          <p className="card-note">
-                            Só a busca online (Ranqueada BR) perfil aqui:
-                            vitória soma, derrota e sair/abandonar no
-                            meio contam como derrota. Treino Contra
-                            Bot, X1 Local e sala por código são
-                            amistosos e não entram. Fica salvo no teu
-                            perfil neste celular — abrindo o jogo
-                            aqui, o histórico continua de onde parou.
+                          <p className="card-note profile-stats-note">
+                            Apenas partidas da Ranqueada BR entram nas
+                            estatísticas.
                           </p>
 
-                          <label
-                            className="field-label"
-                            htmlFor="profile-country"
-                          >
-                            🌎 País
-                          </label>
-                          <select
-                            id="profile-country"
-                            className="profile-country-select"
-                            aria-label={`País do perfil: ${countryName(country)}. Toca pra trocar.`}
-                            value={country}
-                            onChange={(e) => {
-                              unlockAudio();
-                              pickCountry(e.target.value);
-                            }}
-                          >
-                            {COUNTRIES.map(([code, name]) => (
-                              <option key={code} value={code}>
-                                {countryFlag(code)} {name}
-                              </option>
-                            ))}
-                          </select>
-                          {rankError && (
-                            <p role="alert" className="menu-error">
-                              {rankError}
-                            </p>
-                          )}
-                          <button
-                            type="button"
-                            className="ghost wide"
-                            disabled={rankBusy}
-                            onClick={() => {
-                              unlockAudio();
-                              void refreshLeaderboard();
-                            }}
-                          >
-                            {rankBusy ? "Atualizando…" : "🔄 Atualizar perfil"}
-                          </button>
+                          <div className="profile-country-panel">
+                            <label
+                              className="field-label"
+                              htmlFor="profile-country"
+                            >
+                              PAÍS
+                            </label>
+                            <select
+                              id="profile-country"
+                              className="profile-country-select"
+                              aria-label={`País do perfil: ${countryName(country)}. Toca pra trocar.`}
+                              value={country}
+                              onChange={(e) => {
+                                unlockAudio();
+                                pickCountry(e.target.value);
+                              }}
+                            >
+                              {COUNTRIES.map(([code, name]) => (
+                                <option key={code} value={code}>
+                                  {countryFlag(code)} {name}
+                                </option>
+                              ))}
+                            </select>
+                            {rankError && (
+                              <p role="alert" className="menu-error">
+                                {rankError}
+                              </p>
+                            )}
+                            <button
+                              type="button"
+                              className="ghost wide profile-refresh"
+                              disabled={rankBusy}
+                              onClick={() => {
+                                unlockAudio();
+                                void refreshLeaderboard();
+                              }}
+                            >
+                              <LobbyIcon name="atualizar" />
+                              {rankBusy
+                                ? "ATUALIZANDO…"
+                                : "ATUALIZAR PERFIL"}
+                            </button>
+                          </div>
                           {!hasProfile && (
                             <>
-                              <p className="card-note">
-                                Tu ainda não abriu um perfil neste
-                                celular: entra com teu nome e senha pra patente,
-                                vitórias e derrotas ficarem salvas
-                                aqui.
+                              <p className="card-note profile-login-note">
+                                Tu ainda não abriu um perfil neste celular:
+                                entra com teu nome e senha pra patente,
+                                vitórias e derrotas ficarem salvas aqui.
                               </p>
                               <button
                                 type="button"
-                                className="big"
+                                className="big profile-login"
                                 onClick={switchProfiles}
                               >
-                                👤 Entrar / Criar Conta
+                                Entrar / Criar Conta
                               </button>
                             </>
                           )}
@@ -8493,159 +8730,176 @@ function BravoGame() {
                   menuView === "local" ||
                   (menuView === "online" && !searching)) && (
                   <section
-                    className="card settings"
+                    className="card settings settings-screen"
                     aria-label="Configurações do jogo"
                   >
                     <h2 className="settings-heading">
-                      ⚙️ Configurações do jogo
+                      <LobbyIcon name="engrenagem" />
+                      CONFIGURAÇÕES
                     </h2>
-                    <span className="field-label">Botões na tela</span>
-                    <button
-                      type="button"
-                      className="big"
-                      onClick={() => {
-                        unlockAudio();
-                        setEditingControls(true);
-                      }}
-                    >
-                      🎮 Editar botões
-                    </button>
-                    <p className="card-note">
-                      {controlsLayout ||
-                      controlsOpacity !== CONTROLS_OPACITY_DEFAULT
-                        ? "Seus botões estão do seu jeito: arrasta joystick, atirar, escudo, kit e granada pra onde quiser, muda o tamanho de cada um e a transparência de todos. Fica salvo e vale em todos os modos (no X1 Local, o vermelho espelha pra ponta dele)."
-                        : "Arrasta joystick, atirar, escudo, kit e granada pra onde quiser na tela, muda o tamanho de cada um e a transparência de todos, igual no Free Fire. Fica salvo e vale em todos os modos (no X1 Local, o vermelho espelha pra ponta dele)."}
-                    </p>
-                    <span className="field-label">Gráficos</span>
-                    <div className="seg" role="group" aria-label="Gráficos">
-                      {(
-                        [
-                          ["baixo", "Baixo"],
-                          ["alto", "Alto"],
-                        ] as [GraphicsMode, string][]
-                      ).map(([value, label]) => (
+                    <div className="settings-group">
+                      <span className="field-label">BOTÕES NA TELA</span>
+                      <button
+                        type="button"
+                        className="big settings-edit"
+                        onClick={() => {
+                          unlockAudio();
+                          setEditingControls(true);
+                        }}
+                      >
+                        <LobbyIcon name="controle" />
+                        EDITAR BOTÕES
+                      </button>
+                      <p className="card-note settings-hint">
+                        Posição, tamanho e transparência dos controles.
+                      </p>
+                    </div>
+                    <div className="settings-group">
+                      <span className="field-label">GRÁFICOS</span>
+                      <div
+                        className="seg settings-seg"
+                        role="group"
+                        aria-label="Gráficos"
+                      >
+                        {(
+                          [
+                            ["baixo", "BAIXO"],
+                            ["alto", "ALTO"],
+                          ] as [GraphicsMode, string][]
+                        ).map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            className={graphics === value ? "on" : ""}
+                            aria-pressed={graphics === value}
+                            onClick={() => {
+                              unlockAudio();
+                              pickGraphics(value);
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="card-note settings-hint">
+                        Alto ativa luz, sombras e efeitos de tiro.
+                      </p>
+                    </div>
+                    <div className="settings-group">
+                      <span className="field-label">FLUIDEZ (FPS)</span>
+                      <div
+                        className="seg settings-seg"
+                        role="group"
+                        aria-label="Fluidez do jogo em FPS"
+                      >
+                        {([60, 90, 120] as FpsCap[]).map((fps) => (
+                          <button
+                            key={fps}
+                            type="button"
+                            className={fpsCap === fps ? "on" : ""}
+                            aria-pressed={fpsCap === fps}
+                            onClick={() => {
+                              unlockAudio();
+                              pickFps(fps);
+                            }}
+                          >
+                            {fps} FPS
+                          </button>
+                        ))}
+                      </div>
+                      <p className="card-note settings-hint">
+                        Reduza para 90 ou 60 se aquecer ou travar.
+                      </p>
+                    </div>
+                    <div className="settings-group">
+                      <span className="field-label">CONTADOR DE FPS</span>
+                      <div
+                        className="seg settings-seg"
+                        role="group"
+                        aria-label="Contador de FPS na partida"
+                      >
                         <button
-                          key={value}
                           type="button"
-                          className={graphics === value ? "on" : ""}
-                          aria-pressed={graphics === value}
+                          className={showFps ? "on" : ""}
+                          aria-pressed={showFps}
                           onClick={() => {
                             unlockAudio();
-                            pickGraphics(value);
+                            pickShowFps(true);
                           }}
                         >
-                          {label}
+                          ATIVADA
                         </button>
-                      ))}
-                    </div>
-                    <p className="card-note">
-                      Alto tem luz, sombra e efeitos de tiro. Baixo é o
-                      visual antigo, sem luz, sem sombra e sem efeitos de
-                      tiro — mais leve se travar no seu celular. A escolha
-                      fica salva na sua conta e vale na hora.
-                    </p>
-                    <span className="field-label">Fluidez</span>
-                    <div className="seg" role="group" aria-label="Fluidez do jogo em FPS">
-                      {([60, 90, 120] as FpsCap[]).map((fps) => (
                         <button
-                          key={fps}
                           type="button"
-                          className={fpsCap === fps ? "on" : ""}
-                          aria-pressed={fpsCap === fps}
+                          className={!showFps ? "on" : ""}
+                          aria-pressed={!showFps}
                           onClick={() => {
                             unlockAudio();
-                            pickFps(fps);
+                            pickShowFps(false);
                           }}
                         >
-                          {fps} FPS
+                          DESATIVADA
                         </button>
-                      ))}
+                      </div>
+                      <p className="card-note settings-hint">
+                        Mostra o FPS no topo durante a partida.
+                      </p>
                     </div>
-                    <p className="card-note">
-                      120 é o mais liso; se travar, baixa pra 90 ou 60. Tela de 60Hz
-                      mostra no máximo 60.
-                    </p>
-                    <span className="field-label">Taxa de quadros na partida</span>
-                    <div className="seg" role="group" aria-label="Taxa de quadros na partida">
-                      <button
-                        type="button"
-                        className={showFps ? "on" : ""}
-                        aria-pressed={showFps}
-                        onClick={() => {
-                          unlockAudio();
-                          pickShowFps(true);
-                        }}
+                    <div className="settings-group">
+                      <span className="field-label">MÚSICA</span>
+                      <div
+                        className="seg settings-seg"
+                        role="group"
+                        aria-label="Música do jogo"
                       >
-                        Ativada
-                      </button>
-                      <button
-                        type="button"
-                        className={!showFps ? "on" : ""}
-                        aria-pressed={!showFps}
-                        onClick={() => {
-                          unlockAudio();
-                          pickShowFps(false);
-                        }}
-                      >
-                        Desativada
-                      </button>
+                        <button
+                          type="button"
+                          className={musicOn ? "on" : ""}
+                          aria-pressed={musicOn}
+                          onClick={() => {
+                            pickMusic(true);
+                            startMenuMusicFromTap();
+                            unlockAudio();
+                          }}
+                        >
+                          <LobbyIcon name="musica" />
+                          ATIVADA
+                        </button>
+                        <button
+                          type="button"
+                          className={!musicOn ? "on" : ""}
+                          aria-pressed={!musicOn}
+                          onClick={() => {
+                            unlockAudio();
+                            pickMusic(false);
+                          }}
+                        >
+                          DESATIVADA
+                        </button>
+                      </div>
+                      <p className="card-note settings-hint">
+                        Toca no menu e na partida sem cobrir os tiros.
+                      </p>
                     </div>
-                    <p className="card-note">
-                      Ativada mostra o contador de FPS pequenininho no canto do
-                      placar superior durante a partida; desativada esconde o
-                      contador.
-                    </p>
-                    <span className="field-label">Música</span>
-                    <div className="seg" role="group" aria-label="Música do jogo">
-                      <button
-                        type="button"
-                        className={musicOn ? "on" : ""}
-                        aria-pressed={musicOn}
-                        onClick={() => {
-                          pickMusic(true);
-                          startMenuMusicFromTap();
-                          unlockAudio();
-                        }}
-                      >
-                        🎵 Ativada
-                      </button>
-                      <button
-                        type="button"
-                        className={!musicOn ? "on" : ""}
-                        aria-pressed={!musicOn}
-                        onClick={() => {
-                          unlockAudio();
-                          pickMusic(false);
-                        }}
-                      >
-                        Desativada
-                      </button>
-                    </div>
-                    <p className="card-note">
-                      A música do menu toca em loop; na partida entra a
-                      música da partida, também em loop, abaixando sozinha
-                      quando sai tiro pra não cobrir os sons do jogo.
-                      Desativada cala só a música; os sons do jogo continuam.
-                    </p>
                     {/* Trocar de conta mora aqui dentro dos
                         Ajustes: abre a tela de Entrar/Criar
                         Conta sem apagar perfil, HUD nem
                         ajustes de ninguém */}
-                    <span className="field-label">Perfil neste celular</span>
-                    <button
-                      type="button"
-                      className="ghost wide"
-                      aria-label="Trocar de conta ou criar outra conta neste celular"
-                      onClick={switchProfiles}
-                    >
-                      Trocar de conta
-                    </button>
-                    <p className="card-note">
-                      Mais de uma pessoa joga neste celular? Cada
-                      perfil tem patente, pontos, visual e HUD
-                      próprios, salvos aqui. Trocar de conta não
-                      apaga nada — é só entrar com nome e senha pra voltar.
-                    </p>
+                    <div className="settings-group settings-account">
+                      <span className="field-label">CONTA</span>
+                      <button
+                        type="button"
+                        className="ghost wide settings-switch"
+                        aria-label="Trocar de conta ou criar outra conta neste celular"
+                        onClick={switchProfiles}
+                      >
+                        <LobbyIcon name="trocar" />
+                        TROCAR DE CONTA
+                      </button>
+                      <p className="card-note settings-hint">
+                        Seu progresso e HUD continuam salvos.
+                      </p>
+                    </div>
                   </section>
                 )}
               </div>

@@ -6518,3 +6518,1650 @@ button.ghost.settings-btn {
     transition: none;
   }
 }
+
+/* ---------- v196: Ranqueada BR, Configurações, Meu Perfil
+   e Personagens metálicos (referências do dono) ----------
+   Mesma identidade do lobby v193 e da entrada v195:
+   obsidiana/grafite escovado, chanfros de 45° com clip-path,
+   bordas finas de aço, ativo em azul-gelo e ação principal
+   em metal cobre/âmbar. Chakra Petch nos rótulos/botões e
+   Black Ops One nos títulos. Só visual: lógica, servidor,
+   ranking, armas, contas, histórico, filtros, equipamentos,
+   músicas e gemido intactos. */
+.menu-overlay.view-online,
+.menu-overlay.view-profile,
+.menu-overlay.view-characters {
+  gap: 10px;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 10px);
+  padding-left: 12px;
+  padding-right: 12px;
+  background:
+    linear-gradient(180deg, rgba(3, 6, 12, 0.88), rgba(3, 6, 12, 0.62) 30%, rgba(3, 6, 12, 0.78) 72%, rgba(3, 6, 12, 0.94));
+}
+.menu-overlay.view-online .menu-col,
+.menu-overlay.view-profile .menu-col,
+.menu-overlay.view-characters .menu-col {
+  width: min(440px, 100%);
+  gap: 12px;
+}
+/* topo compacto: VOLTAR à esquerda, título no centro,
+   linha de aço com chanfro embaixo */
+.menu-screen-head.view-online,
+.menu-screen-head.view-profile,
+.menu-screen-head.view-characters {
+  position: relative;
+  width: min(440px, 100%);
+  display: grid;
+  grid-template-columns: 88px 1fr 12px;
+  align-items: center;
+  min-height: 52px;
+  padding-bottom: 9px;
+}
+.menu-screen-head.view-online::after,
+.menu-screen-head.view-profile::after,
+.menu-screen-head.view-characters::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(203, 213, 225, 0.12),
+    rgba(203, 213, 225, 0.55) 22%,
+    rgba(125, 211, 252, 0.75) 72%,
+    rgba(203, 213, 225, 0.16)
+  );
+  clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 100%, 26px 100%);
+}
+.menu-screen-head.view-online .menu-topbar,
+.menu-screen-head.view-profile .menu-topbar,
+.menu-screen-head.view-characters .menu-topbar {
+  width: auto;
+}
+.menu-screen-head.view-online .back-btn,
+.menu-screen-head.view-profile .back-btn,
+.menu-screen-head.view-characters .back-btn {
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid rgba(203, 213, 225, 0.38);
+  border-radius: 3px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  background: linear-gradient(180deg, #2a3442, #111822);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: #e8eef6;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+}
+.menu-screen-head.view-online .game-title.small,
+.menu-screen-head.view-profile .game-title.small,
+.menu-screen-head.view-characters .game-title.small {
+  grid-column: 2;
+  font-size: clamp(24px, 7.2vw, 34px);
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+  transform: none;
+  color: #eef4fb;
+  text-shadow:
+    0 2px 0 rgba(2, 10, 20, 0.9),
+    0 6px 16px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+  text-align: center;
+}
+.menu-screen-head.view-online .game-title.small .a,
+.menu-screen-head.view-profile .game-title.small .a {
+  color: #7dd3fc;
+}
+.characters-sub {
+  width: min(440px, 100%);
+  text-align: center;
+  color: #c7d2e0;
+  font-size: 13.5px;
+}
+
+/* painéis grafite escovado chanfrados das 4 telas */
+.menu-overlay .card.ranked-screen,
+.menu-overlay .card.profile-screen,
+.menu-overlay .card.settings-screen {
+  gap: 11px;
+  padding: 14px;
+  border: 1px solid rgba(203, 213, 225, 0.34);
+  border-radius: 4px;
+  clip-path: polygon(
+    14px 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    14px 100%,
+    0 calc(100% - 14px),
+    0 14px
+  );
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.008) 0 2px,
+      rgba(255, 255, 255, 0) 2px 5px
+    ),
+    linear-gradient(
+      180deg,
+      rgba(38, 47, 59, 0.97),
+      rgba(20, 27, 37, 0.97) 42%,
+      rgba(10, 14, 21, 0.98)
+    );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -14px 24px rgba(0, 0, 0, 0.35);
+  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.55));
+}
+.ranked-screen .field-label,
+.settings-screen .field-label,
+.profile-screen .field-label {
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  color: #dbe4ee;
+}
+
+/* ----- Ranqueada BR ----- */
+.ranked-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 11px;
+  padding: 12px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  border-radius: 4px;
+  clip-path: polygon(
+    12px 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0 calc(100% - 12px),
+    0 12px
+  );
+  background:
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.05) 0 12px,
+      rgba(255, 255, 255, 0) 12px 30px
+    ),
+    linear-gradient(
+      105deg,
+      rgba(69, 26, 3, 0.96),
+      rgba(120, 72, 8, 0.92) 42%,
+      rgba(61, 44, 4, 0.96) 78%,
+      rgba(28, 20, 6, 0.97)
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 243, 176, 0.45),
+    inset 0 -12px 20px rgba(0, 0, 0, 0.4);
+}
+.ranked-banner-emblem {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  filter: drop-shadow(0 5px 9px rgba(0, 0, 0, 0.55));
+}
+.ranked-banner-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ranked-banner-text b {
+  margin: 0;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  color: var(--ranked-rank-color, #facc15);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+}
+.ranked-banner-text span {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fde68a;
+}
+.ranked-pills {
+  flex-basis: 100%;
+  display: flex;
+  gap: 6px;
+}
+.ranked-pill {
+  flex: 1;
+  padding: 5px 4px;
+  border: 1px solid rgba(203, 213, 225, 0.3);
+  border-radius: 3px;
+  clip-path: polygon(
+    6px 0,
+    calc(100% - 6px) 0,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    0 calc(100% - 6px),
+    0 6px
+  );
+  background: rgba(8, 12, 18, 0.72);
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: center;
+  white-space: nowrap;
+  color: #e8eef6;
+}
+.ranked-pill.win {
+  border-color: rgba(74, 222, 128, 0.55);
+  color: #86efac;
+}
+.ranked-pill.loss {
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fca5a5;
+}
+.ranked-weapon-label {
+  margin-top: 2px;
+}
+/* grade 2×3 de armas com silhueta e check na ativa */
+.seg.weapons-ranked {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+.seg.weapons-ranked button {
+  position: relative;
+  min-height: 78px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 8px 8px;
+  border: 1px solid rgba(203, 213, 225, 0.28);
+  border-radius: 4px;
+  clip-path: polygon(
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 calc(100% - 10px),
+    0 10px
+  );
+  background: linear-gradient(180deg, #232d3a, #10161f);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #c3cedd;
+}
+.weapon-silhouette {
+  width: min(118px, 92%);
+  height: 34px;
+  color: #dbe4ee;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.6));
+}
+.seg.weapons-ranked button b {
+  margin: 0;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #e8eef6;
+}
+.seg.weapons-ranked button.on {
+  border-color: rgba(125, 211, 252, 0.95);
+  background: linear-gradient(
+    180deg,
+    rgba(38, 66, 96, 0.72),
+    rgba(13, 24, 38, 0.96) 62%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.5),
+    inset 0 0 0 1px rgba(125, 211, 252, 0.35),
+    inset 0 -12px 18px rgba(14, 116, 233, 0.2);
+  filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.45));
+  color: #ffffff;
+}
+.seg.weapons-ranked button.on .weapon-silhouette {
+  color: #ffffff;
+}
+.weapon-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 3px;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+  background: linear-gradient(180deg, #bae6fd, #38bdf8);
+  color: #082f49;
+}
+.weapon-check .lobby-icon {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.6;
+}
+.ranked-profile-note {
+  text-align: center;
+  color: #c7d2e0;
+}
+/* botão principal cobre/âmbar */
+button.big.ranked-play,
+button.big.settings-edit,
+button.big.profile-login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 13px 16px;
+  border: 1px solid rgba(255, 214, 170, 0.45);
+  border-radius: 4px;
+  clip-path: polygon(
+    14px 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    14px 100%,
+    0 calc(100% - 14px),
+    0 14px
+  );
+  background:
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.05) 0 14px,
+      rgba(255, 255, 255, 0) 14px 38px
+    ),
+    linear-gradient(
+      100deg,
+      #7f1d1d 0%,
+      #b91c1c 22%,
+      #dc2626 42%,
+      #ea580c 68%,
+      #f59e0b 92%,
+      #d97706 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -4px 0 rgba(0, 0, 0, 0.28);
+  filter: drop-shadow(0 12px 24px rgba(220, 38, 38, 0.38));
+  color: #ffffff;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-shadow: 0 1px 8px rgba(60, 10, 0, 0.55);
+}
+button.big.ranked-play .lobby-icon,
+button.big.settings-edit .lobby-icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.ranked-searching {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 2px 4px;
+  text-align: center;
+}
+.ranked-searching .search-note {
+  color: #c7d2e0;
+  font-size: 13.5px;
+}
+button.ghost.ranked-cancel {
+  border-radius: 4px;
+  clip-path: polygon(
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 calc(100% - 10px),
+    0 10px
+  );
+  border-color: rgba(248, 113, 113, 0.5);
+  background: linear-gradient(180deg, #2a1d24, #160f16);
+  color: #fca5a5;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  letter-spacing: 0.08em;
+}
+/* bloco de sala privada */
+.private-room {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(203, 213, 225, 0.28);
+  border-radius: 4px;
+  clip-path: polygon(
+    12px 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0 calc(100% - 12px),
+    0 12px
+  );
+  background: linear-gradient(180deg, rgba(24, 32, 43, 0.92), rgba(9, 13, 20, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.private-room-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ranked-screen .private-room-head b {
+  margin: 0;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #eef4fb;
+}
+.private-room-head span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #8b98a9;
+  text-align: right;
+}
+.private-room-arena {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.private-room-arena img {
+  width: 116px;
+  height: 60px;
+  flex: none;
+  object-fit: cover;
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  border-radius: 3px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  filter: brightness(1.05) saturate(1.1);
+}
+.private-room-arena > span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.private-room-arena small {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #8b98a9;
+}
+.ranked-screen .private-room-arena b {
+  margin: 0;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+button.ghost.private-room-create,
+button.ghost.private-room-back {
+  min-height: 50px;
+  border: 1px solid rgba(125, 211, 252, 0.6);
+  border-radius: 4px;
+  clip-path: polygon(
+    11px 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% calc(100% - 11px),
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0 calc(100% - 11px),
+    0 11px
+  );
+  background: linear-gradient(
+    180deg,
+    rgba(38, 66, 96, 0.66),
+    rgba(15, 27, 41, 0.96)
+  );
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.35);
+  color: #e0f2fe;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+}
+.private-room-join {
+  display: flex;
+  gap: 8px;
+}
+.private-room-join .code-input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  min-height: 52px;
+  padding: 9px 6px 9px 14px;
+  border: 1px solid rgba(203, 213, 225, 0.36);
+  border-radius: 4px;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+  background: linear-gradient(180deg, rgba(13, 19, 28, 0.96), rgba(8, 12, 18, 0.96));
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+}
+.private-room-join .code-input::placeholder {
+  color: rgba(148, 163, 184, 0.72);
+  letter-spacing: 0.18em;
+}
+.private-room-join .code-input:focus {
+  border-color: rgba(125, 211, 252, 0.95);
+  box-shadow:
+    inset 0 0 0 1px rgba(125, 211, 252, 0.4),
+    inset 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+button.ghost.private-room-enter {
+  flex: none;
+  width: 118px;
+  min-height: 52px;
+  padding: 10px 8px;
+  border: 1px solid rgba(125, 211, 252, 0.75);
+  border-radius: 4px;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+  background: linear-gradient(
+    180deg,
+    rgba(56, 116, 160, 0.72),
+    rgba(18, 38, 58, 0.97)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.45),
+    inset 0 -10px 16px rgba(14, 116, 233, 0.18);
+  color: #ffffff;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.private-room-note {
+  text-align: center;
+  color: #8b98a9;
+}
+.private-room-note b {
+  display: inline;
+  margin: 0;
+  font-size: inherit;
+  color: #c7d2e0;
+}
+
+/* ----- Configurações ----- */
+.settings-screen .settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 2px 0 1px;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: clamp(20px, 6vw, 25px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #eef4fb;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+}
+.settings-screen .settings-heading .lobby-icon {
+  width: 25px;
+  height: 25px;
+  color: #c3cedd;
+}
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px 10px;
+  border: 1px solid rgba(203, 213, 225, 0.24);
+  border-radius: 4px;
+  clip-path: polygon(
+    11px 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% calc(100% - 11px),
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0 calc(100% - 11px),
+    0 11px
+  );
+  background: linear-gradient(180deg, rgba(30, 39, 51, 0.88), rgba(12, 17, 25, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+.settings-group .field-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.settings-group .field-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(203, 213, 225, 0.4), rgba(203, 213, 225, 0.05));
+}
+.settings-hint {
+  text-align: center;
+  color: #aeb9c8;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.seg.settings-seg {
+  gap: 6px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+.seg.settings-seg button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 47px;
+  padding: 10px 5px;
+  border: 1px solid rgba(203, 213, 225, 0.28);
+  border-radius: 4px;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+  background: linear-gradient(180deg, #232d3a, #10161f);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  color: #aeb9c8;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.seg.settings-seg button .lobby-icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.seg.settings-seg button.on {
+  border-color: rgba(125, 211, 252, 0.95);
+  background: linear-gradient(
+    180deg,
+    rgba(38, 66, 96, 0.78),
+    rgba(13, 24, 38, 0.97) 62%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.55),
+    inset 0 0 0 1px rgba(125, 211, 252, 0.35),
+    inset 0 -12px 18px rgba(14, 116, 233, 0.22);
+  filter: drop-shadow(0 0 9px rgba(56, 189, 248, 0.42));
+  color: #ffffff;
+}
+button.big.settings-edit {
+  min-height: 54px;
+  font-size: 17px;
+}
+button.ghost.settings-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 50px;
+  border: 1px solid rgba(248, 113, 113, 0.42);
+  border-radius: 4px;
+  clip-path: polygon(
+    11px 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% calc(100% - 11px),
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0 calc(100% - 11px),
+    0 11px
+  );
+  background: linear-gradient(180deg, #26202a, #121016);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: #f1f5f9;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+button.ghost.settings-switch .lobby-icon {
+  width: 20px;
+  height: 20px;
+  color: #fca5a5;
+}
+
+/* ----- Meu Perfil ----- */
+.profile-screen {
+  gap: 12px;
+}
+/* cartão de jogador: arte diagonal dourada/azul-petróleo,
+   moldura da patente e brasão de nível */
+.profile-screen .profile-banner {
+  min-height: 106px;
+  gap: 13px;
+  padding: 14px;
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  border-radius: 4px;
+  clip-path: polygon(
+    14px 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    14px 100%,
+    0 calc(100% - 14px),
+    0 14px
+  );
+  background: linear-gradient(
+    102deg,
+    #0a1018 0%,
+    #14202e 48%,
+    #0d2b33 78%,
+    #08131c 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -16px 26px rgba(0, 0, 0, 0.42);
+}
+.profile-screen .profile-banner::before {
+  background: none;
+  opacity: 1;
+}
+.profile-screen .profile-banner::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 58%;
+  background:
+    linear-gradient(
+      118deg,
+      transparent 0 34%,
+      rgba(20, 184, 166, 0.34) 34% 43%,
+      transparent 43% 52%,
+      rgba(245, 197, 24, 0.5) 52% 62%,
+      transparent 62% 70%,
+      rgba(245, 197, 24, 0.28) 70% 82%,
+      transparent 82%
+    );
+  pointer-events: none;
+}
+.profile-screen .profile-banner-wing {
+  display: none;
+}
+.profile-screen .profile-banner-avatar {
+  width: 78px;
+  height: 78px;
+  border: none;
+  border-radius: 4px;
+  clip-path: polygon(
+    11px 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% calc(100% - 11px),
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0 calc(100% - 11px),
+    0 11px
+  );
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--profile-rank-color, #f5c518) 72%, #ffffff),
+    var(--profile-rank-color, #f5c518) 52%,
+    color-mix(in srgb, var(--profile-rank-color, #f5c518) 52%, #000000)
+  );
+  box-shadow: none;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.55));
+}
+.profile-screen .profile-banner-avatar-clip {
+  inset: 2.5px;
+  clip-path: polygon(
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 calc(100% - 10px),
+    0 10px
+  );
+  background: linear-gradient(165deg, #2a3442, #0d141f 78%);
+}
+.profile-screen .profile-banner-avatar-img {
+  width: 66px;
+  margin-top: 3px;
+}
+.profile-screen .profile-banner-avatar-emblem {
+  width: 54px;
+  height: 54px;
+}
+.profile-screen .profile-seal {
+  width: 25px;
+  height: 25px;
+  top: -8px;
+  right: -8px;
+}
+.profile-screen .profile-banner-text,
+.profile-screen .profile-banner.plain .profile-banner-text {
+  gap: 3px;
+  padding-left: 2px;
+  padding-right: 72px;
+}
+.profile-screen .profile-banner-name {
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: clamp(19px, 5.8vw, 24px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.profile-screen .profile-banner-rank {
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  color: var(--profile-rank-color, #facc15);
+}
+.profile-screen .profile-banner-rank .rank-emblem {
+  width: 19px;
+  height: 19px;
+}
+.profile-banner-country {
+  font-size: 13px;
+  font-weight: 700;
+  color: #dbe4ee;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+}
+/* a barra de XP mora no bloco de progresso abaixo */
+.profile-screen .profile-banner-xp {
+  display: none;
+}
+/* Nv. em brasão dourado */
+.profile-screen .profile-banner-level {
+  top: 50%;
+  right: 14px;
+  bottom: auto;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 68px;
+  padding-bottom: 7px;
+  transform: translateY(-50%);
+  clip-path: polygon(
+    14% 5%,
+    86% 5%,
+    100% 30%,
+    85% 78%,
+    50% 100%,
+    15% 78%,
+    0 30%
+  );
+  background:
+    linear-gradient(165deg, #fff3b0 0%, #f5c518 34%, #b8860b 68%, #6b4a04 100%);
+  color: #2b1d02;
+  font-style: normal;
+  text-shadow: none;
+  filter: drop-shadow(0 8px 15px rgba(0, 0, 0, 0.55));
+}
+.profile-screen .profile-banner-level small {
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1;
+}
+.profile-screen .profile-banner-level b {
+  margin: 0;
+  font-family: "Black Ops One", system-ui, sans-serif;
+  font-size: 27px;
+  font-weight: 400;
+  line-height: 1.05;
+  color: #2b1d02;
+}
+/* bloco de pontos (dourado) + XP (azul-gelo) */
+.profile-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px;
+  border: 1px solid rgba(203, 213, 225, 0.26);
+  border-radius: 4px;
+  clip-path: polygon(
+    12px 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0 calc(100% - 12px),
+    0 12px
+  );
+  background: linear-gradient(180deg, rgba(30, 39, 51, 0.9), rgba(11, 16, 24, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.profile-progress-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #aeb9c8;
+}
+.profile-progress-points {
+  margin: 0;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #facc15;
+  text-shadow: 0 2px 9px rgba(0, 0, 0, 0.65);
+}
+.profile-progress-bar {
+  display: block;
+  height: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(203, 213, 225, 0.28);
+  border-radius: 3px;
+  clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+  background: rgba(5, 8, 13, 0.9);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.65);
+}
+.profile-progress-bar > span {
+  display: block;
+  height: 100%;
+}
+.profile-progress-bar.points > span {
+  background: linear-gradient(90deg, #b8860b, #f5c518 62%, #fff3b0);
+  box-shadow: 0 0 12px rgba(245, 197, 24, 0.65);
+}
+.profile-progress-bar.xp > span {
+  background: linear-gradient(90deg, #0284c7, #38bdf8 62%, #bae6fd);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+}
+.profile-position {
+  text-align: center;
+  color: #aeb9c8;
+}
+.profile-stats-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 1px;
+}
+.profile-stats-label .lobby-icon {
+  width: 18px;
+  height: 18px;
+  color: #7dd3fc;
+  flex: none;
+}
+.profile-stats-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(125, 211, 252, 0.55), rgba(203, 213, 225, 0.05));
+}
+/* grade 2×2 escura, cantos coloridos sutis, só nomes */
+.profile-screen .profile-record {
+  gap: 10px;
+}
+.profile-screen .profile-record-stat {
+  position: relative;
+  min-height: 94px;
+  justify-content: center;
+  gap: 3px;
+  padding: 12px 8px;
+  overflow: hidden;
+  border: 1px solid rgba(203, 213, 225, 0.3);
+  border-radius: 4px;
+  clip-path: polygon(
+    12px 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0 calc(100% - 12px),
+    0 12px
+  );
+  background: linear-gradient(165deg, rgba(28, 37, 50, 0.96), rgba(9, 13, 20, 0.97));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.profile-screen .profile-record-stat::before,
+.profile-screen .profile-record-stat::after {
+  content: "";
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+}
+.profile-screen .profile-record-stat::before {
+  top: 0;
+  left: 0;
+  background: linear-gradient(135deg, var(--stat-color, #94a3b8) 0 2px, transparent 2px);
+  opacity: 0.75;
+}
+.profile-screen .profile-record-stat::after {
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(315deg, var(--stat-color, #94a3b8) 0 2px, transparent 2px);
+  opacity: 0.75;
+}
+.profile-screen .profile-record-stat small {
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  color: #eef4fb;
+}
+.profile-screen .profile-record-stat b {
+  margin: 0;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.05;
+}
+.profile-screen .profile-record-stat.wins {
+  --stat-color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.5);
+  background:
+    radial-gradient(90% 90% at 0% 0%, rgba(74, 222, 128, 0.16), transparent 55%),
+    linear-gradient(165deg, rgba(24, 38, 36, 0.96), rgba(8, 15, 14, 0.97));
+}
+.profile-screen .profile-record-stat.wins b {
+  color: #4ade80;
+}
+.profile-screen .profile-record-stat.losses {
+  --stat-color: #f87171;
+  border-color: rgba(248, 113, 113, 0.5);
+  background:
+    radial-gradient(90% 90% at 100% 0%, rgba(248, 113, 113, 0.16), transparent 55%),
+    linear-gradient(165deg, rgba(40, 27, 32, 0.96), rgba(16, 9, 12, 0.97));
+}
+.profile-screen .profile-record-stat.losses b {
+  color: #f87171;
+}
+.profile-screen .profile-record-stat.played {
+  --stat-color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.5);
+  background:
+    radial-gradient(90% 90% at 0% 100%, rgba(56, 189, 248, 0.15), transparent 55%),
+    linear-gradient(165deg, rgba(24, 36, 50, 0.96), rgba(8, 13, 21, 0.97));
+}
+.profile-screen .profile-record-stat.played b {
+  color: #38bdf8;
+}
+.profile-screen .profile-record-stat.rate {
+  --stat-color: #facc15;
+  border-color: rgba(250, 204, 21, 0.5);
+  background:
+    radial-gradient(90% 90% at 100% 100%, rgba(250, 204, 21, 0.16), transparent 55%),
+    linear-gradient(165deg, rgba(42, 36, 20, 0.96), rgba(18, 14, 6, 0.97));
+}
+.profile-screen .profile-record-stat.rate b {
+  color: #facc15;
+}
+.profile-stats-note {
+  text-align: center;
+  color: #aeb9c8;
+  font-size: 12.5px;
+}
+.profile-country-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid rgba(203, 213, 225, 0.26);
+  border-radius: 4px;
+  clip-path: polygon(
+    12px 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0 calc(100% - 12px),
+    0 12px
+  );
+  background: linear-gradient(180deg, rgba(30, 39, 51, 0.9), rgba(11, 16, 24, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.profile-country-panel .field-label {
+  margin: 0;
+}
+.profile-screen .profile-country-select {
+  min-height: 52px;
+  padding: 11px 13px;
+  border: 1px solid rgba(203, 213, 225, 0.36);
+  border-radius: 4px;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+  background: linear-gradient(180deg, rgba(20, 28, 39, 0.97), rgba(9, 13, 20, 0.97));
+  color: #f8fafc;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+}
+.profile-screen .profile-country-select:focus {
+  border-color: rgba(125, 211, 252, 0.95);
+  box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.4);
+}
+button.ghost.profile-refresh,
+button.ghost.profile-back-ranking {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 52px;
+  border: 1px solid rgba(125, 211, 252, 0.65);
+  border-radius: 4px;
+  clip-path: polygon(
+    11px 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% calc(100% - 11px),
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0 calc(100% - 11px),
+    0 11px
+  );
+  background: linear-gradient(
+    180deg,
+    rgba(44, 76, 108, 0.78),
+    rgba(16, 31, 47, 0.97)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.42),
+    inset 0 -12px 18px rgba(14, 116, 233, 0.16);
+  color: #ffffff;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+button.ghost.profile-refresh .lobby-icon {
+  width: 19px;
+  height: 19px;
+  color: #bae6fd;
+}
+.profile-login-note {
+  text-align: center;
+  color: #c7d2e0;
+}
+
+/* ----- Personagens ----- */
+.menu-overlay .card.characters {
+  gap: 12px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+/* abas chanfradas TODOS | LIBERADOS | BLOQUEADOS */
+.seg.visual-filter {
+  gap: 6px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+.seg.visual-filter button {
+  min-height: 47px;
+  padding: 10px 4px;
+  border: 1px solid rgba(203, 213, 225, 0.3);
+  border-radius: 4px;
+  clip-path: polygon(
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    0 calc(100% - 6px),
+    0 10px
+  );
+  background: linear-gradient(180deg, #232d3a, #10161f);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  color: #aeb9c8;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.seg.visual-filter button.on {
+  border-color: rgba(125, 211, 252, 0.95);
+  background: linear-gradient(
+    180deg,
+    rgba(44, 84, 122, 0.85),
+    rgba(15, 32, 50, 0.97) 62%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.55),
+    inset 0 0 0 1px rgba(125, 211, 252, 0.35),
+    inset 0 -12px 18px rgba(14, 116, 233, 0.24);
+  filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.45));
+  color: #ffffff;
+}
+/* grade 2 colunas, cards chanfrados por raridade */
+.view-characters .character-grid {
+  gap: 10px;
+}
+.view-characters .character-card {
+  gap: 4px;
+  min-height: 222px;
+  padding: 10px 10px 11px;
+  border: 1px solid rgba(203, 213, 225, 0.34);
+  border-radius: 4px;
+  clip-path: polygon(
+    13px 0,
+    calc(100% - 13px) 0,
+    100% 13px,
+    100% calc(100% - 13px),
+    calc(100% - 13px) 100%,
+    13px 100%,
+    0 calc(100% - 13px),
+    0 13px
+  );
+  background:
+    radial-gradient(95% 62% at 50% 30%, rgba(56, 89, 130, 0.34), transparent 68%),
+    linear-gradient(168deg, rgba(34, 45, 60, 0.97), rgba(10, 15, 23, 0.98) 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    inset 0 -16px 24px rgba(0, 0, 0, 0.38);
+  filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.5));
+}
+.view-characters .character-card.rarity-comum {
+  border-color: rgba(203, 213, 225, 0.38);
+}
+.view-characters .character-card.rarity-rara {
+  border-color: rgba(34, 211, 238, 0.72);
+  background:
+    radial-gradient(95% 62% at 50% 30%, rgba(8, 145, 178, 0.34), transparent 68%),
+    linear-gradient(168deg, rgba(18, 42, 56, 0.97), rgba(7, 17, 26, 0.98) 72%);
+}
+.view-characters .character-card.rarity-epica {
+  border-color: rgba(129, 140, 248, 0.82);
+  background:
+    radial-gradient(95% 62% at 50% 30%, rgba(79, 70, 229, 0.36), transparent 68%),
+    linear-gradient(168deg, rgba(30, 32, 66, 0.97), rgba(9, 11, 30, 0.98) 72%);
+  filter:
+    drop-shadow(0 14px 26px rgba(0, 0, 0, 0.5))
+    drop-shadow(0 0 12px rgba(99, 102, 241, 0.35));
+}
+.view-characters .character-card.rarity-lendaria {
+  border-color: rgba(250, 204, 21, 0.85);
+  background:
+    radial-gradient(95% 62% at 50% 30%, rgba(217, 119, 6, 0.38), transparent 68%),
+    linear-gradient(168deg, rgba(66, 45, 12, 0.97), rgba(26, 17, 4, 0.98) 72%);
+  filter:
+    drop-shadow(0 14px 26px rgba(0, 0, 0, 0.5))
+    drop-shadow(0 0 12px rgba(245, 197, 24, 0.32));
+}
+.view-characters .character-card.on {
+  border-color: rgba(125, 211, 252, 0.98);
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.45),
+    inset 0 0 0 1px rgba(125, 211, 252, 0.4),
+    inset 0 -16px 24px rgba(14, 116, 233, 0.18);
+  filter:
+    drop-shadow(0 14px 26px rgba(0, 0, 0, 0.5))
+    drop-shadow(0 0 13px rgba(56, 189, 248, 0.55));
+}
+.view-characters .character-card.green.on {
+  border-color: rgba(74, 222, 128, 0.9);
+}
+.view-characters .character-card.gold.on {
+  border-color: rgba(250, 204, 21, 0.98);
+}
+.view-characters .character-card.locked {
+  opacity: 1;
+}
+.view-characters .character-card-top {
+  height: 23px;
+}
+.view-characters .character-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid rgba(203, 213, 225, 0.45);
+  border-radius: 3px;
+  clip-path: polygon(
+    5px 0,
+    calc(100% - 5px) 0,
+    100% 5px,
+    100% calc(100% - 5px),
+    calc(100% - 5px) 100%,
+    5px 100%,
+    0 calc(100% - 5px),
+    0 5px
+  );
+  background: rgba(8, 12, 18, 0.82);
+  box-shadow: none;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #dbe4ee;
+}
+.view-characters .character-tag .lobby-icon {
+  width: 11px;
+  height: 11px;
+}
+.view-characters .character-tag.rarity-rara {
+  border-color: rgba(34, 211, 238, 0.8);
+  background: rgba(8, 47, 73, 0.88);
+  color: #a5f3fc;
+}
+.view-characters .character-tag.rarity-epica {
+  border-color: rgba(129, 140, 248, 0.9);
+  background: rgba(30, 27, 75, 0.9);
+  color: #c7d2fe;
+}
+.view-characters .character-tag.rarity-lendaria {
+  border-color: rgba(250, 204, 21, 0.9);
+  background: rgba(69, 26, 3, 0.9);
+  color: #fde68a;
+}
+.view-characters .character-card b {
+  margin: 1px 0 0;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffffff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+.view-characters .character-card-status {
+  gap: 6px;
+  min-height: 39px;
+  padding: 8px 7px;
+  border: 1px solid rgba(203, 213, 225, 0.32);
+  border-radius: 4px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  background: linear-gradient(180deg, #2c3848, #141d29);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #e8eef6;
+}
+.view-characters .character-card-status .lobby-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.view-characters .character-card.on .character-card-status {
+  border-color: rgba(186, 230, 253, 0.9);
+  background: linear-gradient(180deg, #bae6fd, #7dd3fc);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 6px 16px rgba(56, 189, 248, 0.4);
+  color: #082f49;
+}
+.view-characters .character-card.green.on .character-card-status {
+  border-color: rgba(187, 247, 208, 0.85);
+  background: linear-gradient(180deg, #86efac, #4ade80);
+  color: #052e16;
+}
+.view-characters .character-card.gold.on .character-card-status {
+  border-color: rgba(254, 240, 138, 0.9);
+  background: linear-gradient(180deg, #fde68a, #f5c518);
+  color: #451a03;
+}
+.view-characters .character-card.ninja.on .character-card-status {
+  border-color: rgba(186, 230, 253, 0.9);
+  background: linear-gradient(180deg, #bae6fd, #38bdf8);
+  color: #082f49;
+}
+.view-characters .character-card.locked .character-card-status {
+  border-color: rgba(217, 164, 65, 0.5);
+  background: linear-gradient(180deg, rgba(92, 64, 20, 0.72), rgba(43, 30, 10, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 243, 176, 0.22);
+  padding-left: 5px;
+  padding-right: 5px;
+  font-size: 10.8px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: #fde68a;
+}
+.characters-note {
+  text-align: center;
+  color: #aeb9c8;
+  font-size: 12.5px;
+}
+
+/* foco visível no teclado/controle, sem sair do chanfro */
+.ranked-screen button:focus-visible,
+.settings-screen button:focus-visible,
+.profile-screen button:focus-visible,
+.profile-screen select:focus-visible,
+.view-characters .character-card:focus-visible,
+.seg.visual-filter button:focus-visible,
+.menu-screen-head .back-btn:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px rgba(125, 211, 252, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* celulares menores: aperta sem cortar título, pílulas,
+   código da sala, brasão nem cards */
+@media (max-width: 380px) {
+  .menu-screen-head.view-online,
+  .menu-screen-head.view-profile,
+  .menu-screen-head.view-characters {
+    grid-template-columns: 80px 1fr 8px;
+    min-height: 48px;
+  }
+  .menu-screen-head.view-online .back-btn,
+  .menu-screen-head.view-profile .back-btn,
+  .menu-screen-head.view-characters .back-btn {
+    padding: 7px 9px;
+    font-size: 12px;
+  }
+  .menu-screen-head.view-online .game-title.small,
+  .menu-screen-head.view-profile .game-title.small,
+  .menu-screen-head.view-characters .game-title.small {
+    font-size: 23px;
+  }
+  .menu-overlay .card.ranked-screen,
+  .menu-overlay .card.profile-screen,
+  .menu-overlay .card.settings-screen {
+    padding: 12px;
+  }
+  .ranked-pill {
+    font-size: 10.5px;
+  }
+  .seg.weapons-ranked button {
+    min-height: 72px;
+  }
+  .weapon-silhouette {
+    height: 30px;
+  }
+  .private-room-arena img {
+    width: 98px;
+    height: 54px;
+  }
+  button.ghost.private-room-enter {
+    width: 104px;
+  }
+  .seg.settings-seg button {
+    font-size: 13px;
+  }
+  .profile-screen .profile-banner {
+    min-height: 98px;
+    gap: 10px;
+    padding: 12px;
+  }
+  .profile-screen .profile-banner-avatar {
+    width: 68px;
+    height: 68px;
+  }
+  .profile-screen .profile-banner-avatar-img {
+    width: 58px;
+  }
+  .profile-screen .profile-banner-text,
+  .profile-screen .profile-banner.plain .profile-banner-text {
+    padding-right: 62px;
+  }
+  .profile-screen .profile-banner-level {
+    right: 10px;
+    width: 52px;
+    height: 62px;
+  }
+  .profile-screen .profile-banner-level b {
+    font-size: 24px;
+  }
+  .profile-screen .profile-record-stat {
+    min-height: 86px;
+  }
+  .profile-screen .profile-record-stat b {
+    font-size: 33px;
+  }
+  .profile-screen .profile-record-stat small {
+    font-size: 11.5px;
+  }
+  .view-characters .character-card {
+    min-height: 208px;
+    padding: 9px 8px 10px;
+  }
+  .view-characters .character-card b {
+    font-size: 14.5px;
+  }
+  .view-characters .character-card.locked .character-card-status {
+    font-size: 10px;
+  }
+  .seg.visual-filter button {
+    font-size: 12px;
+  }
+}
+@media (max-height: 700px) {
+  .menu-overlay.view-online,
+  .menu-overlay.view-profile,
+  .menu-overlay.view-characters {
+    gap: 8px;
+  }
+  .seg.weapons-ranked button {
+    min-height: 68px;
+  }
+  .weapon-silhouette {
+    height: 28px;
+  }
+  button.big.ranked-play {
+    min-height: 52px;
+  }
+  .settings-group {
+    padding: 9px 11px 8px;
+  }
+  .seg.settings-seg button {
+    min-height: 43px;
+  }
+  .profile-screen .profile-record-stat {
+    min-height: 84px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg.weapons-ranked button,
+  .seg.settings-seg button,
+  .seg.visual-filter button,
+  .view-characters .character-card,
+  button.big.ranked-play,
+  button.big.settings-edit {
+    transition: none;
+  }
+}
