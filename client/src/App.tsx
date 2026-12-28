@@ -5904,10 +5904,12 @@ function BravoGame() {
           }
         }
         setProfileError(
-          res.error ??
-            (authMode === "login"
-              ? "Não consegui entrar agora. Tenta de novo!"
-              : "Não consegui criar tua conta agora. Tenta de novo!"),
+          res.errorCode === "user_not_found"
+            ? `${res.error ?? "Usuário não encontrado."} Já deixei na aba Criar Conta com tua senha digitada: repete ela em Confirmar senha e toca CRIAR CONTA.`
+            : (res.error ??
+              (authMode === "login"
+                ? "Não consegui entrar agora. Tenta de novo!"
+                : "Não consegui criar tua conta agora. Tenta de novo!")),
         );
         return;
       }
@@ -5977,10 +5979,13 @@ function BravoGame() {
         api.refreshProfile({ profileKey: profile.profileKey }),
       );
       if (!res.ok || !res.profileKey) {
-        setAuthMode("login");
+        // perfil salvo aqui que o servidor não conhece (banco
+        // novo/resetado): vai direto pra Criar Conta com o
+        // mesmo nome — é lá que a conta volta, definindo a
+        // senha e confirmando ela, sem perder nada
+        setAuthMode("register");
         setProfileError(
-          res.error ??
-            "Esse perfil salvo neste celular não conferiu no servidor. Entra com teu nome e senha, ou cria tua conta — nada foi apagado.",
+          `Esse perfil salvo neste celular não conferiu no servidor. Já deixei na aba Criar Conta com o nome ${profile.name || "dele"}: digita tua senha, repete ela em Confirmar senha e toca CRIAR CONTA pra tua conta voltar — nada foi apagado.`,
         );
         return;
       }

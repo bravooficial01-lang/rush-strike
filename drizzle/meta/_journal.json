@@ -260,6 +260,13 @@
       "when": 1798480894244,
       "tag": "0037_recupera_conta_do_dono_ouro_i",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1798481484745,
+      "tag": "0038_recupera_entrada_conta_do_dono",
+      "breakpoints": true
     }
   ]
 }

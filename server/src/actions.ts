@@ -2014,6 +2014,11 @@ const OWNER_RESTORE_WINS = 2; // 2 vitórias, 0 derrotas
 // Render/Neon); conta nova com esse nome criada depois não
 // ganha selo nenhum
 const OWNER_RESTORE_CREATED_BEFORE_MS = 1798480860885;
+// janela curta da recuperação pelo perfil salvo no aparelho
+// (enterProfile): 72h a partir desta correção, só pro dono
+// recuperar a conta dele no Render/Neon; vencida a janela, a
+// porta fecha sozinha pra sempre e vale só senha/chave válida
+const OWNER_RECOVERY_UNTIL_MS = 1798740791793;
 function isOwnerProfileName(name: string): boolean {
   return nameKey(name) === OWNER_PROFILE_NAME_KEY;
 }
@@ -2021,11 +2026,21 @@ async function restoreOwnerProfile(
   ctx: Ctx,
   profile: ProfileRow,
   now: number,
+  // recuperação pelo perfil salvo no aparelho do dono (ver
+  // enterProfile): a conta resetada no Render nasceu DEPOIS do
+  // corte abaixo, então essa prova específica ignora o corte —
+  // só pro nome exato dele e só enquanto a conta não estiver
+  // verificada; depois de recuperada, vale a senha normal
+  force = false,
 ): Promise<ProfileRow> {
-  if (!isOwnerProfileName(profile.name) || profile.verified === 1) {
+  if (
+    !isOwnerProfileName(profile.name) ||
+    (profile.verified === 1 && !force)
+  ) {
     return profile;
   }
   if (
+    !force &&
     profile.createdAt >= OWNER_RESTORE_CREATED_BEFORE_MS &&
     ctx.viewer?.isOwner !== true
   ) {
@@ -4556,7 +4571,30 @@ export const Actions = {
           ctx,
           args.profileKey,
         );
+        // Recuperação da conta do dono no link público: no
+        // Render, com o banco Neon novo, a conta dele ou não
+        // existe lá ou nasceu resetada (Bronze I, sem selo) e a
+        // chave salva no celular dele não confere nesse banco —
+        // Entrar diz "usuário não encontrado" e Criar Conta não
+        // ia. Só pro nome EXATO dele, só em Criar Conta, só com
+        // o perfil salvo neste aparelho apresentado (a tela só
+        // manda a chave salva quando o nome bate com um perfil
+        // salvo aqui) e só enquanto nenhuma linha dele estiver
+        // verificada: define a senha digitada e restaura
+        // verificado/Ouro I/Nv. 7/1.785/2-0, subindo pro Neon na
+        // mesma ação durável. Depois de recuperada (verificada),
+        // essa porta fecha e vale só a senha. Nenhuma outra
+        // conta ganha nada com isso.
+        const ownerRecovery =
+          isOwnerProfileName(name) &&
+          args.mode === "register" &&
+          !!args.profileKey &&
+          now < OWNER_RECOVERY_UNTIL_MS &&
+          // fecha assim que a conta recuperada tiver senha:
+          // verificada com senha só abre com a senha dela
+          !(verifiedProfile && sameName.some((a) => a.passwordHash));
         const provenOwner =
+          ownerRecovery ||
           (isOwnerProfileName(name) && ctx.viewer?.isOwner === true) ||
           (proofProfile !== null &&
             sameName.some((a) => a.profileId === proofProfile.profileId));
@@ -4573,7 +4611,7 @@ export const Actions = {
           // só chega aqui quem provou a posse (senha certa ou
           // sessão salva/dono no app): a conta do dono restaura
           // selo, nível e patente na hora, uma vez só
-          profile = await restoreOwnerProfile(ctx, profile, now);
+          profile = await restoreOwnerProfile(ctx, profile, now, ownerRecovery);
           const points = await mergedProfilePoints(ctx, profile);
           const profileKey = await issueSave(ctx, profile);
           ctx.invalidateQueries();
@@ -4715,10 +4753,20 @@ export const Actions = {
         knownPoints,
         clampPointsDelta(knownPoints, args.points),
       );
+      // conta do dono que não existe neste banco (Render/Neon
+        // novo): Criar Conta com o nome exato dele e o perfil
+        // salvo no aparelho dele apresentado recupera a conta
+        // (ver ownerRecovery acima) — o registro dele no ranking
+        // resetado não pode bloquear a própria recuperação
+      const ownerRecovery =
+        isOwnerProfileName(name) &&
+        !!args.profileKey &&
+        now < OWNER_RECOVERY_UNTIL_MS;
       if (
-        truncatedOfSomeone ||
-        extendsProfile ||
-        (relatedPlayers.length > 0 && !ownsRelatedPlayers)
+        !ownerRecovery &&
+        (truncatedOfSomeone ||
+          extendsProfile ||
+          (relatedPlayers.length > 0 && !ownsRelatedPlayers))
       ) {
         const suggestedName = suggestFreeName(name, takenNames);
         return fail(
@@ -4758,12 +4806,15 @@ export const Actions = {
           .limit(1);
         if (existing[0]) continue;
         // conta nova só nasce verificada se for o dono abrindo
-        // dentro do app dele com o nome exato dele — no link
-        // público, criar "danielserra" do zero não prova nada e
-        // não ganha selo (a conta dele que já existe lá restaura
-        // entrando com a senha dela)
+        // dentro do app dele com o nome exato dele, ou a
+        // recuperação dele no link público com o perfil salvo
+        // no aparelho dele (ownerRecovery acima: nome exato +
+        // chave salva apresentada, conta ainda não verificada
+        // neste banco). Só digitar o nome, sem o perfil salvo,
+        // não ganha selo nenhum
         const ownerCreating =
-          isOwnerProfileName(name) && ctx.viewer?.isOwner === true;
+          ownerRecovery ||
+          (isOwnerProfileName(name) && ctx.viewer?.isOwner === true);
         const startPoints = ownerCreating
           ? Math.max(args.points, OWNER_RESTORE_POINTS)
           : args.points;
@@ -4813,6 +4864,24 @@ export const Actions = {
           updatedAt: now,
         };
         await db.insert(schema.profiles).values(profile);
+        if (ownerCreating) {
+          // o registro dele no ranking (resetado no Neon)
+          // acompanha a recuperação na mesma ação, pra subir
+          // pro Neon junto com o perfil
+          for (const pl of relatedPlayers) {
+            if (!isOwnerProfileName(pl.name)) continue;
+            await db
+              .update(schema.players)
+              .set({
+                points: Math.max(startPoints, normalizePoints(pl.points)),
+                xp: Math.max(profile.xp, pl.xp),
+                wins: Math.max(profile.wins, pl.wins),
+                losses: 0,
+                updatedAt: now,
+              })
+              .where(eq(schema.players.token, pl.token));
+          }
+        }
         const profileKey = await issueSave(ctx, profile);
         ctx.invalidateQueries();
         return {
