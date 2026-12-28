@@ -120,7 +120,12 @@ const FIELDS = actionFields<typeof Actions>();
 // sem ter jogado pra isso (conta nova volta pro Nv. 1), sem
 // mexer em pontos/patente de ninguém além do vazamento. Só a
 // conta exata danielserra restaura. Músicas e gemido intactos.
-const GAME_VERSION = "v186";
+// v187: a pedido do dono, os 4 cartões do perfil (Vitórias,
+// Derrotas, Partidas jogadas e Aproveitamento) ficam sem os
+// emojis (troféu, caveira, controle e gráfico) — só o título
+// limpo. Bandeira, estrela e demais ícones ficam. Músicas e
+// gemido intactos.
+const GAME_VERSION = "v187";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -2337,19 +2342,19 @@ function ProfileRecord({
       aria-label={`${whose} no online: ${wins} vitórias, ${losses} derrotas, ${played} partidas jogadas, aproveitamento de ${winRate} por cento`}
     >
       <div className="profile-record-stat wins">
-        <small>🏆 Vitórias</small>
+        <small>Vitórias</small>
         <b>{fmtPoints(wins)}</b>
       </div>
       <div className="profile-record-stat losses">
-        <small>💀 Derrotas</small>
+        <small>Derrotas</small>
         <b>{fmtPoints(losses)}</b>
       </div>
       <div className="profile-record-stat played">
-        <small>🎮 Partidas jogadas</small>
+        <small>Partidas jogadas</small>
         <b>{fmtPoints(played)}</b>
       </div>
       <div className="profile-record-stat rate">
-        <small>📈 Aproveitamento</small>
+        <small>Aproveitamento</small>
         <b>{played > 0 ? `${winRate}%` : "—"}</b>
       </div>
     </div>
