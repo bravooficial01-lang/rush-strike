@@ -2170,6 +2170,12 @@ export type Quality = "leve" | "720p" | "1080p";
 export interface GameOpts {
   mode: "online" | "bot" | "local" | "duo";
   localSlot: 0 | 1;
+  // online: fase já na criação (contagem quando o rival já tá na
+  // sala, espera quando ainda vai entrar). Sem isso o jogo nascia
+  // em "menu" e HUD/botões só apareciam quando o 1º sync voltava —
+  // com servidor longe ou falhando, a partida abria sem HUD e sem
+  // controle nenhum (relato do dono contra o amigo, 2026-12-27)
+  initialPhase?: "waiting" | "countdown";
   weapon: WeaponId;
   fpsCap?: FpsCap;
   quality?: Quality;
@@ -2505,6 +2511,17 @@ export class Game {
     this.particleScale = opts.quality === "leve" ? 0.65 : opts.quality === "720p" ? 1 : 1.25;
     this.buildObstacles();
     this.spawnPositions();
+    if (opts.mode === "online") {
+      // HUD e botões desde o primeiro quadro, sem esperar o sync:
+      // a contagem local é só uma estimativa até o servidor mandar
+      // o relógio dele (setRoomState corrige fase e contagem, e se
+      // a rede cair a contagem termina e os controles respondem)
+      this.round = 1;
+      this.phase = opts.initialPhase ?? "countdown";
+      this.phaseAt = Date.now() + 3400;
+      this.countT = 3.4;
+      this.lastCount = 4;
+    }
     this.bindInput();
     this.applyResize();
   }

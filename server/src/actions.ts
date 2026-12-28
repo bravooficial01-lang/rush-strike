@@ -303,13 +303,23 @@ type Leaderboard = z.infer<typeof leaderboardSchema>;
 // o perfil guarda só a chave (avatar_blob_key). A URL que o
 // celular mostra sai daqui; chave vazia ou blob sumido = sem
 // foto (null) e o jogo volta pro visual equipado/emblema.
+// URL da foto guardada por 60s: o sync da partida pede a foto
+// dos dois a cada resposta (20x/s) e gerar URL nova toda vez era
+// trabalho repetido somando no ping. Trocar de foto gera chave
+// nova, então o cache nunca mostra foto velha.
+const avatarUrlCache = new Map<string, { url: string | null; at: number }>();
 async function avatarUrlOf(
   ctx: Ctx,
   blobKey: string | null | undefined,
 ): Promise<string | null> {
   if (!blobKey) return null;
+  const cached = avatarUrlCache.get(blobKey);
+  if (cached && Date.now() - cached.at < 60_000) return cached.url;
   try {
-    return await ctx.blobs.getUrl(blobKey);
+    const url = await ctx.blobs.getUrl(blobKey);
+    if (avatarUrlCache.size > 2000) avatarUrlCache.clear();
+    avatarUrlCache.set(blobKey, { url, at: Date.now() });
+    return url;
   } catch {
     return null;
   }
@@ -2778,6 +2788,10 @@ async function buildState(
       bulletRows.filter((b) => b.eventId === r.id),
     ),
   );
+  const [opponentAvatarUrl, myAvatarUrl] = await Promise.all([
+    avatarUrlOf(ctx, opp?.avatarBlobKey),
+    avatarUrlOf(ctx, me?.avatarBlobKey),
+  ]);
   return {
     ok: true,
     error: null,
@@ -2798,9 +2812,12 @@ async function buildState(
     opponentName: opp?.name ? opp.name : null,
     opponentVerified: opp?.verified === 1,
     myVerified: me?.verified === 1,
-    opponentAvatarUrl: await avatarUrlOf(ctx, opp?.avatarBlobKey),
-    myAvatarUrl: await avatarUrlOf(ctx, me?.avatarBlobKey),
-    opponentOnline: opp !== null && now - opp.updatedAt < 4000,
+    opponentAvatarUrl,
+    myAvatarUrl,
+    // 8s de silêncio pra contar como desconectado: com ping
+    // alto o sync do rival atrasa em rajada e 4s piscava o
+    // aviso "Rival desconectou" no meio da luta
+    opponentOnline: opp !== null && now - opp.updatedAt < 8000,
     opponentRematch: opp !== null && opp.rematch === 1,
     myRematch: me !== null && me.rematch === 1,
     events,
@@ -4908,7 +4925,7 @@ export const Actions = {
         await ctx.agent.spawnTask(
           [
             "Grave as duas músicas originais do Rush Strike no servidor do jogo, sem alterar nenhum byte dos arquivos.",
-            'Chame a ação saveMusicTrack duas vezes: uma com {"track": "menu", "fileBase64": {"$file": "/home/hatch/workspace/ts-spaces/bravo-arena-online/client/src/assets/menu-music.mp3"}} e outra com {"track": "match", "fileBase64": {"$file": "/home/hatch/workspace/ts-spaces/bravo-arena-online/client/src/assets/match-music.mp3"}}.',
+            'Chame a ação saveMusicTrack duas vezes: uma com {"track": "menu", "fileBase64": {"$file": "/home/hatch/workspace/ts-spaces/rush-strike/client/src/assets/menu-music.mp3"}} e outra com {"track": "match", "fileBase64": {"$file": "/home/hatch/workspace/ts-spaces/rush-strike/client/src/assets/match-music.mp3"}}.',
             "A ação confere tamanho e SHA-256 e recusa qualquer arquivo diferente do original. Não edite, recomprima nem substitua os arquivos.",
           ].join("\n"),
           { expectsAction: "saveMusicTrack" },

@@ -89,7 +89,17 @@ const FIELDS = actionFields<typeof Actions>();
 // entrada. Perfil sem senha cai em Criar Conta mantendo a
 // senha já digitada, só pedindo a confirmação. Pontos,
 // patente, HUD e músicas intactos.
-const GAME_VERSION = "v183";
+// v184: o dono caiu contra o amigo pelo link e o HUD sumiu
+// (ping 289ms + "Sem conexão"): o jogo online nascia em
+// "menu" e HUD/botões só apareciam quando o 1º sync voltava.
+// Agora nasce em contagem/espera com HUD e controles desde o
+// primeiro quadro. Sync sempre a 20x/s com até 4 pedidos em
+// voo (posição do rival renova ~2x mais rápido em servidor
+// longe), aviso de sem conexão só com falha sustentada,
+// rival só conta desconectado após 8s, foto de perfil com
+// cache no servidor e ping medido a cada 3s na luta.
+// Gameplay, músicas e contas intactos.
+const GAME_VERSION = "v184";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -310,6 +320,10 @@ const BOT_LOOKS: CharacterId[] = [
   "raposa",
   "robo",
 ];
+
+function characterName(id: CharacterId): string {
+  return VISUALS.find((v) => v.preview === id)?.name ?? "Soldado Bravo";
+}
 
 function visualName(id: VisualId): string {
   return VISUALS.find((v) => v.id === id)?.name ?? "Soldado Bravo";
@@ -3291,10 +3305,6 @@ function BravoGame() {
       setPingMs(null);
     }
   }, []);
-  // ida e volta do sync da partida online (com o trabalho do
-  // servidor junto): serve pra ajustar o ritmo do sync à rede —
-  // rede lenta manda menos pedidos em voo e não entope o servidor
-  const syncRttRef = useRef<number | null>(null);
   // manda um sync na hora (tiro/escudo/granada/emoji não esperam
   // o próximo tique do relógio de sincronização)
   const syncNowRef = useRef<(() => void) | null>(null);
@@ -4264,6 +4274,9 @@ function BravoGame() {
   const lastSeqRef = useRef(0);
   const syncInFlightRef = useRef(0);
   const failCountRef = useRef(0);
+  // quando a sequência de falhas do sync começou: o aviso "Sem
+  // conexão" só aparece com falha sustentada, não em soluço rápido
+  const failSinceRef = useRef(0);
   const endTimerRef = useRef<number | null>(null);
 
   const pickWeapon = (w: WeaponId) => {
@@ -4451,6 +4464,7 @@ function BravoGame() {
       lastSeqRef.current = 0;
       eventQueueRef.current = [];
       failCountRef.current = 0;
+      failSinceRef.current = 0;
       setPhase(info.matched || info.slot === 1 ? "countdown" : "waiting");
       setScores({ me: 0, opp: 0 });
       setWinnerMe(null);
@@ -4487,6 +4501,9 @@ function BravoGame() {
       const game = new Game(canvas, {
         mode: "online",
         localSlot: info.slot,
+        // rival já na sala: contagem (HUD/botões na hora, sem
+        // esperar o 1º sync); sala criada: espera o amigo entrar
+        initialPhase: info.matched || info.slot === 1 ? "countdown" : "waiting",
         // barrinha mostra o nome do perfil do jogador (não "VOCÊ");
         // o nome do rival real chega pelo sync (setOppName)
         myName: playerNameRef.current,
@@ -4548,7 +4565,7 @@ function BravoGame() {
     let cancelled = false;
     // número de cada sincronização enviada (base no relógio pra
     // partida nova sempre ter número maior que a anterior): com
-    // até 2 pedidos em voo ao mesmo tempo, resposta que chega
+    // até 4 pedidos em voo ao mesmo tempo, resposta que chega
     // atrasada não volta o rival/placar pra trás, e o servidor
     // ignora snapshot velho que chegou depois do novo
     let sendSeq = Date.now();
@@ -4582,13 +4599,17 @@ function BravoGame() {
         return;
       }
       if (!snapshotDue && queued.length === 0) return;
-      // até 2 pedidos em voo no ritmo normal; evento urgente
-      // (tiro/escudo/granada) pode abrir um 3º pra não ficar
+      // até 4 pedidos em voo no ritmo normal (servidor longe, ping
+      // ~300ms: com só 2 em voo a posição do rival só renovava a
+      // cada ~150ms e a partida parecia atrasada; o encanamento
+      // cheio entrega snapshot novo a cada ~75ms, e resposta velha
+      // é descartada pelo número do sync). Evento urgente
+      // (tiro/escudo/granada) pode abrir um 5º pra não ficar
       // preso atrás de syncs de posição, com respiro de 25ms
       // entre urgentes pra rajada não virar enxurrada. O respiro
       // só perfil quando o pedido sai de verdade: pedido barrado
       // por voo cheio tenta de novo no quadro seguinte.
-      if (syncInFlightRef.current >= (urgent ? 3 : 2)) return;
+      if (syncInFlightRef.current >= (urgent ? 5 : 4)) return;
       if (urgent && nowMs - lastUrgentAt < 25) return;
       if (urgent) lastUrgentAt = nowMs;
       syncInFlightRef.current += 1;
@@ -4613,18 +4634,18 @@ function BravoGame() {
         });
         if (cancelled) return;
         if (!res.ok) {
-          failCountRef.current += 1;
-          if (failCountRef.current >= 3) setConnLost(true);
+          // o servidor respondeu: conexão existe (sala acabou ou
+          // saiu dela) — não é "sem conexão", não acende o aviso
+          failCountRef.current = 0;
+          failSinceRef.current = 0;
+          setConnLost(false);
           return;
         }
-        // ritmo do sync acompanha a rede (o ping da tela é
-        // medido à parte, na ação leve)
+        // ida e volta deste sync: estima o relógio do servidor
+        // no setRoomState (o ping da tela é medido à parte)
         const rttMs = performance.now() - sentAt;
-        syncRttRef.current =
-          syncRttRef.current === null
-            ? rttMs
-            : syncRttRef.current * 0.7 + rttMs * 0.3;
         failCountRef.current = 0;
+        failSinceRef.current = 0;
         setConnLost(false);
         // eventos novos entram sempre (cada um uma vez só, pelo
         // seq dele); o resto do estado só vale se esta resposta
@@ -4709,8 +4730,17 @@ function BravoGame() {
         eventQueueRef.current = [...events, ...eventQueueRef.current].slice(0, 80);
         // nome não chegou: manda de novo no próximo sync
         if (sendName) lastNameSent = null;
+        // aviso só com falha sustentada (3+ falhas ao longo de
+        // 2,5s+): soluço rápido da rede não pisca "Sem conexão"
+        // na tela no meio da luta
+        if (failCountRef.current === 0) failSinceRef.current = performance.now();
         failCountRef.current += 1;
-        if (failCountRef.current >= 3) setConnLost(true);
+        if (
+          failCountRef.current >= 3 &&
+          performance.now() - failSinceRef.current >= 2500
+        ) {
+          setConnLost(true);
+        }
       } finally {
         syncInFlightRef.current = Math.max(0, syncInFlightRef.current - 1);
       }
@@ -4718,7 +4748,7 @@ function BravoGame() {
     // relógio de quadros (requestAnimationFrame), igual ao jogo:
     // timer comum (setInterval) pode ficar congelado no WebView do
     // celular e a sincronização pararia no meio da partida.
-    // Posição no máximo 20x/s (a cada 50ms), com até 2 pedidos
+    // Posição no máximo 20x/s (a cada 50ms), com até 4 pedidos
     // em voo pra rede lenta não travar a atualização do rival.
     let raf = 0;
     let lastTickAt = 0;
@@ -4732,21 +4762,14 @@ function BravoGame() {
         return;
       }
       // lutando/contando/fim de rodada: posição a cada 50ms
-      // (20x/s, o teto); ping alto espaça pra 65–85ms, porque
-      // mandar a cada 50ms com 2 em voo só enfileira pedido no
-      // servidor e aumenta o atraso de todos (evento urgente
-      // continua saindo na hora, sem posição junto). Esperando
-      // o rival ou na tela final ninguém se mexe: 250ms basta.
+      // (20x/s, o teto) sempre — espaçar pra 65–85ms com ping
+      // alto só somava atraso na posição do rival; quem segura
+      // o encanamento é o teto de pedidos em voo no tick, e
+      // resposta velha é descartada pelo número do sync.
+      // Esperando o rival ou na tela final ninguém se mexe:
+      // 250ms basta.
       const ph = phaseRef.current;
-      const rtt = syncRttRef.current;
-      const every =
-        ph === "waiting" || ph === "matchEnd"
-          ? 250
-          : rtt === null || rtt <= 170
-            ? 50
-            : rtt <= 280
-              ? 65
-              : 85;
+      const every = ph === "waiting" || ph === "matchEnd" ? 250 : 50;
       if (now - lastTickAt >= every) {
         lastTickAt = now;
         void tick();
@@ -4763,7 +4786,9 @@ function BravoGame() {
     };
   }, [screen, resetPing]);
 
-  // ping na tela: ação leve (sem banco) a cada 1,5s na partida
+  // ping na tela: ação leve (sem banco) a cada 3s na partida
+  // (1,5s na busca) — medir mais seguido só disputava a rede
+  // com o sync da luta
   // online e já durante a busca — a busca aquece a conexão e o
   // chip abre na partida com o valor de verdade. A 1ª chamada
   // de cada vez é só aquecimento (conexão fria demora mais e
@@ -4794,7 +4819,7 @@ function BravoGame() {
       }
     };
     void measure();
-    const id = window.setInterval(() => void measure(), 1500);
+    const id = window.setInterval(() => void measure(), inMatch ? 3000 : 1500);
     return () => {
       cancelled = true;
       window.clearInterval(id);
