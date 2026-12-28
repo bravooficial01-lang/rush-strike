@@ -333,6 +333,11 @@ const FIELDS = actionFields<typeof Actions>();
 // rank do cabeçalho da tela SALA PRIVADA, fica só o
 // título. A versão mostrada continua v1.0, sem mudar.
 // Só texto: lógica de sala, músicas e gemido intactos.
+// v210: pedido do dono — sai do lobby o personagem
+// equipado flutuando do lado direito do herói; o avatar
+// na barra de cima continua. A versão mostrada continua
+// v1.0, sem mudar. Só texto: lógica, músicas e gemido
+// intactos; nenhum binário novo.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
@@ -7788,24 +7793,6 @@ function BravoGame() {
                           <span>Top Regional</span>
                         </button>
                       </div>
-
-                      {/* o personagem equipado em destaque sobre
-                          a arte (sem gatinhos no menu: gato
-                          equipado não aparece aqui, só na
-                          partida) */}
-                      {equippedId !== "soldado" &&
-                        equippedId !== "gato-preto" &&
-                        equippedId !== "gata-branca" && (
-                          <div
-                            className="home-stage-character lobby-character"
-                            aria-hidden="true"
-                          >
-                            <CharacterPreview
-                              id={equippedId}
-                              className={`home-stage-character-img${effectiveSkin !== "padrao" ? ` skin-fx-${effectiveSkin}` : ""}`}
-                            />
-                          </div>
-                        )}
 
                       <div className="lobby-spacer" aria-hidden="true" />
 
