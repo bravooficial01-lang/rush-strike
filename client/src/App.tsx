@@ -37,11 +37,14 @@ import {
 } from "./settings";
 import {
   forgetSavedProfile,
+  loadProgressCache,
   loadSavedPlayerName,
   loadSavedProfiles,
+  progressIsStaleCopy,
   rememberSavedProfile,
   savePlayerName,
   saveProfileKey,
+  saveProgressCache,
   savedGame,
   type SavedProfile,
 } from "./saved-profile";
@@ -372,6 +375,33 @@ const FIELDS = actionFields<typeof Actions>();
 // no Fácil, que é o mesmo perfil. O texto da busca e o da
 // tela de patentes acompanham. A versão mostrada continua
 // v1.0. Só texto: músicas e gemido intactos.
+// v214: pedido do dono ("Deixa a estrela mesmo", com
+// referência) — os pontos ganham estrela amarela cheia e o
+// nome por extenso: sai o losango/gema da pílula do lobby e
+// o "PTS", entra "★ 1.785 Pontos"; o bloco de progresso do
+// Meu Perfil acompanha (estrela + número + Pontos). A versão
+// mostrada continua v1.0. Só texto: lógica, músicas e gemido
+// intactos; nenhum binário novo.
+// v215: dois bugs do dono no Render+Neon — (1) subiu jogando
+// até Ouro IV, saiu e ao entrar de novo voltou pra Ouro I;
+// (2) no Entrar não entrava, tinha que ir em Criar Conta e
+// digitar nome e senha duas vezes. Causa dos dois: o espelho
+// Neon sobrescrevia a linha inteira pela cópia com relógio
+// maior, então snapshot velho (servidor reiniciado com banco
+// velho, instância antiga do deploy, subida que falhou)
+// rebaixava pontos/XP/histórico e apagava a senha guardada.
+// Correção: fusão segura no espelho (progresso atrás em tudo
+// é cópia velha e não rebaixa o mais novo, senha e selo nunca
+// somem na fusão, partida resolvida não reativa), restauração
+// só da conta danielserra pro Ouro IV com prova de posse
+// (histórico provado maior vale, derrotas não são apagadas),
+// Entrar direto com nome+senha certos (hash antigo confere,
+// conta sem senha conferível mas com posse provada neste
+// aparelho define a senha digitada e entra sem repetir) e
+// trava neste aparelho: progresso provado da conta aqui não
+// é rebaixado por snapshot velho ao reentrar. A versão
+// mostrada continua v1.0. Músicas e gemido intactos; nenhum
+// binário novo.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
@@ -2760,7 +2790,10 @@ function ProfileProgress({
   return (
     <div className="profile-progress">
       <div className="profile-progress-row">
-        <b className="profile-progress-points">{fmtPoints(points)} PTS</b>
+        <b className="profile-progress-points">
+          <LobbyIcon name="estrela" />
+          {fmtPoints(points)} Pontos
+        </b>
         <span>
           {rank.nextLabel
             ? `Faltam ${fmtPoints(rank.toNext)} pra ${rank.nextLabel}`
@@ -3601,8 +3634,14 @@ function LobbyIcon({
         <path d="M9 11.8l2.1 2.1 3.9-4" />
       </>
     ),
+    // estrela cheia (referência do dono pros pontos): preenchida
+    // na cor do lugar onde aparece, sem traço vazado
     estrela: (
-      <path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z" />
+      <path
+        d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"
+        fill="currentColor"
+        stroke="none"
+      />
     ),
     play: <path d="M7.5 4.8v14.4L19 12z" fill="currentColor" stroke="none" />,
     ajustes: (
@@ -4020,16 +4059,26 @@ function BravoGame() {
   // XP do nível do perfil (servidor manda; aqui é só o cache pra
   // mostrar nome + patente + nível lá em cima já na abertura)
   const [profileXp, setProfileXp] = useState<number>(() => loadXp());
-  const applyProfileXp = useCallback((xp: number | null | undefined) => {
-    if (xp === null || xp === undefined || !Number.isFinite(xp)) return;
-    const next = Math.max(0, Math.floor(xp));
-    setProfileXp(next);
-    try {
-      savedGame.xp = next;
-    } catch {
-      /* sem salvar, vale só nesta abertura */
-    }
-  }, []);
+  // XP só sobe na mesma conta: sync com cópia velha do
+  // servidor não derruba o nível na tela. `force` é a troca
+  // de conta (adotar o perfil que entrou, mesmo com XP menor
+  // que o da conta anterior neste celular — sem vazar nível).
+  const applyProfileXp = useCallback(
+    (xp: number | null | undefined, force = false) => {
+      if (xp === null || xp === undefined || !Number.isFinite(xp)) return;
+      const incoming = Math.max(0, Math.floor(xp));
+      const next = force
+        ? incoming
+        : Math.max(incoming, savedGame.xp ?? 0);
+      setProfileXp(next);
+      try {
+        savedGame.xp = next;
+      } catch {
+        /* sem salvar, vale só nesta abertura */
+      }
+    },
+    [],
+  );
   // histórico do online + país do perfil (servidor manda; cache
   // local só pra mostrar de cara ao abrir o perfil)
   const [onlineWins, setOnlineWins] = useState<number>(() =>
@@ -4041,14 +4090,19 @@ function BravoGame() {
   const [country, setCountry] = useState<string>(() => loadCountry());
   const countryRef = useRef(country);
   countryRef.current = country;
+  // vitórias/derrotas também só sobem na mesma conta (cópia
+  // velha do servidor não apaga histórico na tela); `force`
+  // é a troca de conta ao adotar o perfil que entrou
   const applyOnlineRecord = useCallback(
     (
       wins: number | null | undefined,
       losses: number | null | undefined,
       nextCountry?: string | null,
+      force = false,
     ) => {
       if (wins !== null && wins !== undefined && Number.isFinite(wins)) {
-        const next = Math.max(0, Math.floor(wins));
+        const incoming = Math.max(0, Math.floor(wins));
+        const next = force ? incoming : Math.max(incoming, savedGame.wins ?? 0);
         setOnlineWins(next);
         try {
           savedGame.wins = next;
@@ -4057,7 +4111,10 @@ function BravoGame() {
         }
       }
       if (losses !== null && losses !== undefined && Number.isFinite(losses)) {
-        const next = Math.max(0, Math.floor(losses));
+        const incoming = Math.max(0, Math.floor(losses));
+        const next = force
+          ? incoming
+          : Math.max(incoming, savedGame.losses ?? 0);
         setOnlineLosses(next);
         try {
           savedGame.losses = next;
@@ -5713,8 +5770,39 @@ function BravoGame() {
         losses?: number;
         country?: string;
       },
+      // conta que já existia (entrou/reabriu), não conta nova:
+      // só nela vale a trava contra snapshot velho abaixo
+      existingAccount = false,
     ) => {
-      const total = normalizePoints(rawTotal);
+      let total = normalizePoints(rawTotal);
+      let adoptedStats = stats;
+      // Trava contra cópia velha ao reentrar (v215): se o
+      // servidor devolver esta conta atrás em TUDO do
+      // progresso que este aparelho já viu ela ter (pontos,
+      // XP, vitórias e derrotas), é snapshot antigo do
+      // espelho — vale o progresso provado daqui, que sobe
+      // de volta pelo sync/save logo abaixo e no relógio do
+      // menu. Derrota de verdade em outro aparelho não cai
+      // aqui: ela derruba os pontos mas sobe derrotas/XP,
+      // então não está atrás em tudo e o servidor manda.
+      if (existingAccount && stats) {
+        const cached = loadProgressCache(name);
+        const fromServer = {
+          points: total,
+          xp: Math.max(0, Math.floor(stats.xp ?? 0)),
+          wins: Math.max(0, Math.floor(stats.wins ?? 0)),
+          losses: Math.max(0, Math.floor(stats.losses ?? 0)),
+        };
+        if (cached && progressIsStaleCopy(fromServer, cached)) {
+          total = normalizePoints(cached.points);
+          adoptedStats = {
+            ...stats,
+            xp: cached.xp,
+            wins: cached.wins,
+            losses: cached.losses,
+          };
+        }
+      }
       profileReadyRef.current = true;
       // total adotado é o vigente: salvamento enfileirado de antes
       // de entrar não pode sobrescrever ele depois
@@ -5731,10 +5819,22 @@ function BravoGame() {
       applyMyVerified(verified);
       // nível/histórico são DESTA conta: adota os números que o
       // servidor devolveu pra ela (sem número, zera — o sync em
-      // seguida confirma). Nunca sobra XP da conta anterior
-      // neste celular mostrando Nv. alto em conta nova.
-      applyProfileXp(stats?.xp ?? 0);
-      applyOnlineRecord(stats?.wins ?? 0, stats?.losses ?? 0, stats?.country);
+      // seguida confirma), com a trava de snapshot velho
+      // acima. Nunca sobra XP da conta anterior neste celular
+      // mostrando Nv. alto em conta nova.
+      applyProfileXp(adoptedStats?.xp ?? 0, true);
+      applyOnlineRecord(
+        adoptedStats?.wins ?? 0,
+        adoptedStats?.losses ?? 0,
+        adoptedStats?.country,
+        true,
+      );
+      saveProgressCache(name, {
+        points: total,
+        xp: Math.max(0, Math.floor(adoptedStats?.xp ?? 0)),
+        wins: Math.max(0, Math.floor(adoptedStats?.wins ?? 0)),
+        losses: Math.max(0, Math.floor(adoptedStats?.losses ?? 0)),
+      });
       setPlayerName(name);
       setNameDraft(name);
       pointsRef.current = total;
@@ -5756,6 +5856,10 @@ function BravoGame() {
         }
       });
       void syncProfile(name, total);
+      // total adotado (com a trava de snapshot velho) sobe pro
+      // perfil também: servidor com cópia antiga volta a ter
+      // o progresso certo, um ganho por vez nas travas dele
+      saveProfilePoints(total);
       // entrou no perfil pela trava da Ranqueada BR: vai direto
       // pra ela — e se o toque foi em COMEÇAR, já começa a
       // busca sem precisar tocar de novo
@@ -5770,12 +5874,28 @@ function BravoGame() {
     },
     [
       syncProfile,
+      saveProfilePoints,
       applyMyVerified,
       applyProfileSettings,
       applyProfileXp,
       applyOnlineRecord,
     ],
   );
+
+  // progresso provado desta conta neste aparelho, atualizado
+  // a cada mudança enquanto ela tá aberta: é a trava que
+  // impede snapshot velho do servidor de rebaixar a patente
+  // ao reentrar (saveProgressCache nunca grava cópia velha
+  // por cima, e um cache por nome não vaza pra outra conta)
+  useEffect(() => {
+    if (!loggedIn || !playerName) return;
+    saveProgressCache(playerName, {
+      points,
+      xp: profileXp,
+      wins: onlineWins,
+      losses: onlineLosses,
+    });
+  }, [loggedIn, playerName, points, profileXp, onlineWins, onlineLosses]);
 
   // perfil salvo neste aparelho: busca nome, pontos e se já
   // tem senha. Com senha definida, abre o menu direto pela
@@ -5817,18 +5937,20 @@ function BravoGame() {
               losses: res.losses,
               country: res.country,
             },
+            true,
           );
         } else if (res?.ok && res.profileKey) {
-          // perfil antigo ainda sem senha: não entra direto —
-          // cai em Criar Conta com o mesmo nome pra definir a
-          // senha. A sessão salva continua aqui provando a
-          // posse, e pontos/patente/HUD ficam intactos.
-          setAuthMode("register");
+          // perfil antigo ainda sem senha: cai no Entrar com o
+          // nome dele — a senha digitada vira a senha da conta
+          // e entra direto, sem Criar Conta nem repetir. A
+          // sessão salva continua aqui provando a posse, e
+          // pontos/patente/HUD ficam intactos.
+          setAuthMode("login");
           setNameDraft(res.name);
           setSavedProfiles(loadSavedProfiles());
           setProfileState("profiles");
           setProfileMsg(
-            `Teu perfil ${res.name} já existe e continua com teus pontos e teu HUD. Define tua senha aqui em Criar Conta, com o mesmo nome, pra continuar jogando!`,
+            `Teu perfil ${res.name} já existe e continua com teus pontos e teu HUD. Digita tua senha aqui no Entrar pra continuar jogando!`,
           );
         } else if (profileKey) {
           // o perfil salvo não conferiu (sessão vencida, ou o
@@ -5941,8 +6063,11 @@ function BravoGame() {
       return;
     }
     // perfil salvo neste celular com esse nome: a sessão salva
-    // dele é a prova de posse pra definir/trocar a senha dele
-    // em Criar Conta, sem perder pontos nem HUD
+    // dele é a prova de posse pra entrar direto (conta sem
+    // senha conferível define a digitada) ou definir/trocar a
+    // senha dele, sem perder pontos nem HUD. Só a chave DESTE
+    // nome vai pro servidor: chave de outra conta aberta aqui
+    // nunca prova posse de conta alheia.
     const savedHere = loadSavedProfiles().find(
       (profile) =>
         profile.name.trim().toLowerCase() === name.toLowerCase(),
@@ -5968,9 +6093,7 @@ function BravoGame() {
             ? (pointsRef.current ?? START_POINTS)
             : START_POINTS,
           token: tokenRef.current,
-          profileKey:
-            savedHere?.profileKey ??
-            (savedProfileKeyRef.current || undefined),
+          profileKey: savedHere?.profileKey,
         }),
       );
       if (!res.ok || !res.profileKey) {
@@ -6015,7 +6138,9 @@ function BravoGame() {
       // inventado) e, sendo o mesmo jogador deste aparelho, o
       // total local maior fica, subindo um ganho por vez nos
       // próximos syncs. Perfil que já existia entrando aqui:
-      // vale o total guardado no servidor, sem resetar nada.
+      // vale o total guardado no servidor, sem resetar nada —
+      // menos se ele for snapshot velho atrás em tudo do
+      // progresso provado neste aparelho (trava do adoptProfile).
       adoptProfile(
         res.name,
         res.created && sameAsCurrent
@@ -6029,6 +6154,7 @@ function BravoGame() {
           losses: res.losses,
           country: res.country,
         },
+        !res.created,
       );
       if (musicOn) startMenuMusicFromTap();
       // aviso curto e dispensável sobre o menu (não empurra o
@@ -6072,12 +6198,12 @@ function BravoGame() {
       );
       if (!res.ok || !res.profileKey) {
         // perfil salvo aqui que o servidor não conhece (banco
-        // novo/resetado): vai direto pra Criar Conta com o
-        // mesmo nome — é lá que a conta volta, definindo a
-        // senha e confirmando ela, sem perder nada
-        setAuthMode("register");
+        // novo/resetado): vai direto pro Entrar com o mesmo
+        // nome — a conta volta com a senha digitada, sem
+        // repetir ela em Criar Conta, sem perder nada
+        setAuthMode("login");
         setProfileError(
-          `Esse perfil salvo neste celular não conferiu no servidor. Já deixei na aba Criar Conta com o nome ${profile.name || "dele"}: digita tua senha, repete ela em Confirmar senha e toca CRIAR CONTA pra tua conta voltar — nada foi apagado.`,
+          `Esse perfil salvo neste celular não conferiu no servidor. Já deixei na aba Entrar com o nome ${profile.name || "dele"}: digita tua senha e toca ENTRAR pra tua conta voltar — nada foi apagado.`,
         );
         return;
       }
@@ -6086,9 +6212,9 @@ function BravoGame() {
         setAuthMode("login");
         setProfileMsg(`Digita tua senha pra entrar como ${res.name}.`);
       } else {
-        setAuthMode("register");
+        setAuthMode("login");
         setProfileMsg(
-          `Teu perfil ${res.name} ainda não tem senha. Define tua senha aqui em Criar Conta, com o mesmo nome — teus pontos e teu HUD ficam.`,
+          `Teu perfil ${res.name} ainda não tem senha. Digita tua senha aqui no Entrar — ela vira a senha da conta e tu entra direto, com teus pontos e teu HUD.`,
         );
       }
     } catch (err) {
@@ -7327,7 +7453,7 @@ function BravoGame() {
           >
             {confirmExit
               ? rankedLive && rankedLossNow > 0
-                ? `⚠️ CONFIRMAR SAÍDA · −${fmtPoints(rankedLossNow)} PTS`
+                ? `⚠️ CONFIRMAR SAÍDA · −${fmtPoints(rankedLossNow)} Pontos`
                 : "⚠️ CONFIRMAR SAÍDA"
               : "SAIR DA PARTIDA"}
           </button>
@@ -7811,9 +7937,9 @@ function BravoGame() {
                           className="lobby-points"
                           aria-label={`${fmtPoints(points)} pontos`}
                         >
-                          <LobbyIcon name="gema" />
+                          <LobbyIcon name="estrela" />
                           {fmtPoints(points)}
-                          <small>PTS</small>
+                          <small>Pontos</small>
                         </span>
                         <button
                           type="button"
@@ -8362,7 +8488,7 @@ function BravoGame() {
                           />
                           <div className="ranked-banner-text">
                             <b>{rankOf(points).label}</b>
-                            <span>{fmtPoints(points)} PTS · valendo rank</span>
+                            <span>{fmtPoints(points)} Pontos · valendo rank</span>
                           </div>
                           <div className="ranked-pills">
                             <span className="ranked-pill win">

@@ -1840,7 +1840,15 @@ function fromHex(hex: string): Uint8Array | null {
 // o teto aceito; se mesmo assim o servidor recusar, o hash
 // cai pra menos voltas sozinho em vez de derrubar a entrada.
 const PASSWORD_ITERATIONS = 100_000;
-async function derivePasswordHash(
+// PBKDF2-HMAC-SHA256 na mão (um bloco de 32 bytes basta):
+// só entra quando o deriveBits do servidor recusa as voltas
+// gravadas no hash (ex.: 120.000 da v182, acima do teto de
+// 100.000 deste servidor). Sem isto, hash antigo nunca
+// conferia aqui e o Entrar com a senha certa não entrava —
+// o jogador tinha que redefinir a senha em Criar Conta toda
+// vez. Com o cálculo manual a senha certa confere no Entrar
+// direto, e o login regrava o hash nas voltas atuais.
+async function derivePasswordHashManual(
   password: string,
   salt: Uint8Array,
   iterations: number,
@@ -1848,16 +1856,43 @@ async function derivePasswordHash(
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(password),
-    "PBKDF2",
+    { name: "HMAC", hash: "SHA-256" },
     false,
-    ["deriveBits"],
+    ["sign"],
   );
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
-    key,
-    256,
-  );
-  return new Uint8Array(bits);
+  const first = new Uint8Array(salt.length + 4);
+  first.set(salt);
+  first[salt.length + 3] = 1; // INT32BE(1): primeiro (e único) bloco
+  let u = new Uint8Array(await crypto.subtle.sign("HMAC", key, first));
+  const out = new Uint8Array(u);
+  for (let i = 1; i < iterations; i++) {
+    u = new Uint8Array(await crypto.subtle.sign("HMAC", key, u));
+    for (let j = 0; j < out.length; j++) out[j] = (out[j] ?? 0) ^ (u[j] ?? 0);
+  }
+  return out;
+}
+async function derivePasswordHash(
+  password: string,
+  salt: Uint8Array,
+  iterations: number,
+): Promise<Uint8Array> {
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(password),
+      "PBKDF2",
+      false,
+      ["deriveBits"],
+    );
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+      key,
+      256,
+    );
+    return new Uint8Array(bits);
+  } catch {
+    return derivePasswordHashManual(password, salt, iterations);
+  }
 }
 async function hashPassword(password: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -1878,10 +1913,13 @@ async function hashPassword(password: string): Promise<string> {
     ? lastError
     : new Error("hash da senha recusado pelo servidor");
 }
-// "unsupported" = hash gravado com voltas que este servidor
-// recusa conferir (ex.: 120.000 da v182): não é senha errada
-// nem erro de servidor — quem prova a posse pela sessão
-// salva redefine a senha em Criar Conta e entra.
+// "unsupported" = hash que não dá pra conferir aqui (voltas
+// absurdas gravadas, ou o cálculo falhou): não é senha
+// errada nem erro de servidor — quem prova a posse pela
+// sessão salva define a senha de novo e entra direto, sem
+// passar por Criar Conta. Hash antigo de 120.000 voltas
+// (v182) NÃO cai mais aqui: derivePasswordHash confere ele
+// no cálculo manual quando o deriveBits recusa.
 async function verifyPassword(
   password: string,
   stored: string | null,
@@ -1895,6 +1933,7 @@ async function verifyPassword(
   if (!salt || !expected || !Number.isInteger(iterations) || iterations < 1) {
     return "wrong";
   }
+  if (iterations > 1_000_000) return "unsupported";
   let actual: Uint8Array;
   try {
     actual = await derivePasswordHash(password, salt, iterations);
@@ -1995,30 +2034,47 @@ async function hashProfileKeyLegacy(raw: string): Promise<string> {
 // NÃO é a conta dele e nunca ganha selo). Quando o jogo foi
 // publicado fora (Render, com o banco externo Neon ligado), a
 // conta dele nasceu de novo lá sem o selo, sem o nível e sem a
-// patente que ele já tinha (Ouro I, Nv. 7, 1.785 pontos, 2
-// vitórias e 0 derrotas) — apareceu Bronze I, Nv. 1, 1.000
-// pontos, sem verificado. A restauração acontece uma vez só, na
-// virada pra verificado, e só com prova de posse da conta:
-// senha certa no Entrar, chave do perfil salva no aparelho dele,
-// ou ele abrindo como dono dentro do app. Só digitar o nome não
-// restaura nada pra ninguém, e amigo com nome parecido não
-// ganha selo. Depois de restaurar, a conta sobe pro Neon na
-// mesma ação durável (neonPush), então não reseta de novo nas
-// próximas publicações.
+// patente que ele já tinha — apareceu Bronze I, Nv. 1, 1.000
+// pontos, sem verificado. Depois ele jogou e subiu até Ouro
+// IV, saiu e ao entrar de novo voltou pra Ouro I: cópia velha
+// do espelho Neon sobrescrevendo o progresso novo (a causa
+// raiz tá corrigida na fusão de server/src/neon.ts, v215).
+// A restauração só acontece com prova de posse da conta:
+// senha certa no Entrar, chave do perfil salva no aparelho
+// dele, ou ele abrindo como dono dentro do app. Só digitar o
+// nome não restaura nada pra ninguém, e amigo com nome
+// parecido não ganha selo nem ponto. Depois de restaurar, a
+// conta sobe pro Neon na mesma ação durável (neonPush), e a
+// fusão nova não deixa cópia velha rebaixar ela de novo.
 const OWNER_PROFILE_NAME_KEY = "danielserra";
-const OWNER_RESTORE_POINTS = 1785; // Ouro I
+// Ouro IV (começo da divisão): é até onde ele já tinha subido
+// jogando quando a cópia velha derrubou ele pra Ouro I. Se o
+// histórico de partidas guardado provar valor maior que esse,
+// vale o maior provado — nunca inventa além do provado.
+const OWNER_RESTORE_POINTS = 2100; // Ouro IV
+// piso antigo (Ouro I, 1.785), que volta a valer depois da
+// janela abaixo: passado o prazo da correção, derrota de
+// verdade pode derrubar ele do Ouro IV normalmente, sem a
+// restauração ficar segurando a patente pra sempre
+const OWNER_RESTORE_POINTS_AFTER_WINDOW = 1785; // Ouro I
 const OWNER_RESTORE_XP = 900; // começo do nível 7
-const OWNER_RESTORE_WINS = 2; // 2 vitórias, 0 derrotas
+const OWNER_RESTORE_WINS = 2; // pelo menos as 2 vitórias que ele já tinha
+// janela da restauração pro Ouro IV: 7 dias a partir do
+// relato (2026-12-28 19:16 -03), tempo de publicar no
+// Render/Fly e ele entrar de novo; vencida, o piso volta pro
+// Ouro I de antes
+const OWNER_OURO_IV_UNTIL_MS = 1799100972000; // 2027-01-04 19:16 -03
 // só a conta dele que JÁ existia antes desta correção restaura
 // (a que ele usa no link público, criada antes do reset no
 // Render/Neon); conta nova com esse nome criada depois não
 // ganha selo nenhum
 const OWNER_RESTORE_CREATED_BEFORE_MS = 1798480860885;
 // janela curta da recuperação pelo perfil salvo no aparelho
-// (enterProfile): 72h a partir desta correção, só pro dono
-// recuperar a conta dele no Render/Neon; vencida a janela, a
-// porta fecha sozinha pra sempre e vale só senha/chave válida
-const OWNER_RECOVERY_UNTIL_MS = 1798740791793;
+// (enterProfile): só pro dono recuperar a conta dele no
+// Render/Neon, agora até o fim da janela do Ouro IV acima
+// (2027-01-04 19:16 -03); vencida a janela, a porta fecha
+// sozinha pra sempre e vale só senha/chave válida
+const OWNER_RECOVERY_UNTIL_MS = OWNER_OURO_IV_UNTIL_MS;
 function isOwnerProfileName(name: string): boolean {
   return nameKey(name) === OWNER_PROFILE_NAME_KEY;
 }
@@ -2033,51 +2089,89 @@ async function restoreOwnerProfile(
   // verificada; depois de recuperada, vale a senha normal
   force = false,
 ): Promise<ProfileRow> {
-  if (
-    !isOwnerProfileName(profile.name) ||
-    (profile.verified === 1 && !force)
-  ) {
-    return profile;
-  }
+  if (!isOwnerProfileName(profile.name)) return profile;
+  const pointsFloor =
+    now < OWNER_OURO_IV_UNTIL_MS
+      ? OWNER_RESTORE_POINTS
+      : OWNER_RESTORE_POINTS_AFTER_WINDOW;
+  // já tá como devia (verificado, patente/nível/vitórias no
+  // piso ou acima): nada a restaurar, e derrota de verdade
+  // acima do piso nunca é desfeita aqui
+  const needsRestore =
+    profile.verified !== 1 ||
+    normalizePoints(profile.points) < pointsFloor ||
+    profile.xp < OWNER_RESTORE_XP ||
+    profile.wins < OWNER_RESTORE_WINS;
+  if (!needsRestore && !force) return profile;
   if (
     !force &&
+    profile.verified !== 1 &&
     profile.createdAt >= OWNER_RESTORE_CREATED_BEFORE_MS &&
     ctx.viewer?.isOwner !== true
   ) {
+    // conta sem selo criada depois do corte não ganha nada:
+    // só a conta dele de verdade (já verificada, ou a antiga
+    // de antes do reset, ou a recuperação provada) restaura
     return profile;
   }
   const db = ctx.db<typeof schema>();
   const sameName = await sameNameProfiles(ctx, profile.name);
-  const points = Math.max(
-    OWNER_RESTORE_POINTS,
-    ...sameName.map((a) => normalizePoints(a.points)),
+  const playerRows = (await db.select().from(schema.players)).filter((p) =>
+    isOwnerProfileName(p.name),
   );
-  const xp = Math.max(OWNER_RESTORE_XP, ...sameName.map((a) => a.xp));
+  // maior valor PROVADO dele no histórico guardado: pontos de
+  // antes/depois das partidas ranqueadas registradas no nome
+  // ou no perfil dele. Se ele tinha passado do começo do
+  // Ouro IV, volta pra onde o histórico prova — sem inventar
+  // ponto além disso.
+  const sameNameIds = new Set(sameName.map((a) => a.profileId));
+  const matchRows = await db.select().from(schema.rankedMatches);
+  const provenPoints =
+    now < OWNER_OURO_IV_UNTIL_MS
+      ? matchRows
+          .filter(
+            (r) =>
+              (r.profileId !== null && sameNameIds.has(r.profileId)) ||
+              (r.name !== null && isOwnerProfileName(r.name)),
+          )
+          .flatMap((r) => [r.pointsBefore, r.pointsAfter ?? 0])
+          .map((v) => normalizePoints(v))
+      : [];
+  const points = Math.max(
+    pointsFloor,
+    ...sameName.map((a) => normalizePoints(a.points)),
+    ...playerRows.map((p) => normalizePoints(p.points)),
+    ...provenPoints,
+  );
+  const xp = Math.max(
+    OWNER_RESTORE_XP,
+    ...sameName.map((a) => a.xp),
+    ...playerRows.map((p) => p.xp),
+  );
   const wins = Math.max(
     OWNER_RESTORE_WINS,
     ...sameName.map((a) => a.wins),
+    ...playerRows.map((p) => p.wins),
+  );
+  // derrotas NÃO são apagadas: histórico que ele jogou fica
+  // como está (vale o maior total conhecido dele)
+  const losses = Math.max(
+    0,
+    ...sameName.map((a) => a.losses),
+    ...playerRows.map((p) => p.losses),
   );
   for (const other of sameName) {
     await db
       .update(schema.profiles)
-      .set({ verified: 1, points, xp, wins, losses: 0, updatedAt: now })
+      .set({ verified: 1, points, xp, wins, losses, updatedAt: now })
       .where(eq(schema.profiles.profileId, other.profileId));
   }
-  // o registro do ranking do mesmo nome acompanha: senão a
-  // maior-derrota guardada lá ressuscitaria as derrotas que ele
-  // não perdeu no próximo fechamento de partida
-  const playerRows = await db.select().from(schema.players);
+  // o registro do ranking do mesmo nome acompanha, pra tabela
+  // e perfil mostrarem a mesma patente restaurada
   for (const p of playerRows) {
-    if (!isOwnerProfileName(p.name)) continue;
     await db
       .update(schema.players)
-      .set({
-        points: Math.max(points, normalizePoints(p.points)),
-        xp: Math.max(xp, p.xp),
-        wins: Math.max(wins, p.wins),
-        losses: 0,
-        updatedAt: now,
-      })
+      .set({ points, xp, wins, losses, updatedAt: now })
       .where(eq(schema.players.token, p.token));
   }
   // partida ranqueada antiga ainda aberta no nome dele não vira
@@ -2104,7 +2198,7 @@ async function restoreOwnerProfile(
     points,
     xp,
     wins,
-    losses: 0,
+    losses,
     updatedAt: now,
   };
 }
@@ -4478,7 +4572,7 @@ export const Actions = {
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre o perfil com a senha certa em qualquer celular; Criar Conta cria perfil novo já com senha, ou define a senha de um perfil antigo ainda sem senha com o mesmo nome — só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta verificada do dono (danielserra) entra com a senha certa dela dentro ou fora do app. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta verificada do dono (danielserra) entra com a senha certa dela dentro ou fora do app e recupera o Ouro IV que a cópia velha do espelho derrubou. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -4571,25 +4665,25 @@ export const Actions = {
           ctx,
           args.profileKey,
         );
-        // Recuperação da conta do dono no link público: no
-        // Render, com o banco Neon novo, a conta dele ou não
-        // existe lá ou nasceu resetada (Bronze I, sem selo) e a
-        // chave salva no celular dele não confere nesse banco —
-        // Entrar diz "usuário não encontrado" e Criar Conta não
-        // ia. Só pro nome EXATO dele, só em Criar Conta, só com
-        // o perfil salvo neste aparelho apresentado (a tela só
-        // manda a chave salva quando o nome bate com um perfil
-        // salvo aqui) e só enquanto nenhuma linha dele estiver
-        // verificada: define a senha digitada e restaura
-        // verificado/Ouro I/Nv. 7/1.785/2-0, subindo pro Neon na
-        // mesma ação durável. Depois de recuperada (verificada),
-        // essa porta fecha e vale só a senha. Nenhuma outra
-        // conta ganha nada com isso.
+        // Recuperação da conta do dono: só pro nome EXATO dele,
+        // só enquanto a conta não tiver senha conferível, e só
+        // com prova de posse DE VERDADE — chave salva validada
+        // no servidor como sendo desta conta, ou ele abrindo
+        // como dono dentro do app. Só apresentar uma chave
+        // qualquer NÃO prova nada (v215: presença de chave
+        // inventada não recupera conta de ninguém, nem a dele).
+        // Com a prova, a senha digitada no Entrar vira a senha
+        // da conta e restaura verificado/Ouro IV/Nv. 7, subindo
+        // pro Neon na mesma ação durável — sem Criar Conta nem
+        // repetir a senha. Conta verificada com senha só abre
+        // com a senha certa dela. Nenhuma outra conta ganha
+        // nada com isso.
         const ownerRecovery =
           isOwnerProfileName(name) &&
-          args.mode === "register" &&
-          !!args.profileKey &&
           now < OWNER_RECOVERY_UNTIL_MS &&
+          (ctx.viewer?.isOwner === true ||
+            (proofProfile !== null &&
+              sameName.some((a) => a.profileId === proofProfile.profileId))) &&
           // fecha assim que a conta recuperada tiver senha:
           // verificada com senha só abre com a senha dela
           !(verifiedProfile && sameName.some((a) => a.passwordHash));
@@ -4635,11 +4729,33 @@ export const Actions = {
           };
         };
         if (args.mode === "login") {
+          // Entrar direto (v215): conta existente com a senha
+          // certa entra aqui, sem Criar Conta e sem repetir a
+          // senha. Se a conta ainda não tem senha conferível
+          // neste banco (perfil antigo sem senha, senha apagada
+          // por cópia velha do espelho, hash que não confere)
+          // mas a posse tá provada neste aparelho (chave salva
+          // dele, dono no app, recuperação do dono), a senha
+          // digitada no Entrar vira a senha da conta e ele
+          // entra na hora — mesma prova que Criar Conta
+          // pedia, sem a volta extra. Sem prova, nada muda:
+          // ninguém define senha de conta alheia só sabendo o
+          // nome, e senha errada continua sendo senha errada
+          // (nunca redefine por cima de hash que confere).
+          const definePasswordAndEnter = async (): Promise<Profile> => {
+            const passwordHash = await hashPassword(args.password);
+            for (const other of sameName) {
+              await db
+                .update(schema.profiles)
+                .set({ passwordHash, updatedAt: now })
+                .where(eq(schema.profiles.profileId, other.profileId));
+            }
+            return openExisting(true);
+          };
           if (passwordRows.length === 0) {
+            if (provenOwner) return definePasswordAndEnter();
             return fail(
-              provenOwner
-                ? `Teu perfil ${profile.name} ainda não tem senha. Toca em Criar Conta e define tua senha com o mesmo nome pra continuar — teus pontos, patente e HUD ficam do jeitinho que estão.`
-                : `O nome ${profile.name} já tem perfil, mas ainda não tem senha definida. A senha só pode ser definida no celular onde esse perfil tá salvo, em Criar Conta com o mesmo nome. Se esse perfil não é teu, cria tua conta com outro nome.`,
+              `O nome ${profile.name} já tem perfil, mas ainda não tem senha definida. A senha só pode ser definida no celular onde esse perfil tá salvo. Se esse perfil não é teu, cria tua conta com outro nome.`,
               "password_not_set",
             );
           }
@@ -4657,14 +4773,10 @@ export const Actions = {
             if (verdict === "unsupported") unsupportedHash = true;
           }
           if (!matchedHash && unsupportedHash && provenOwner) {
-            // hash antigo com voltas que este servidor recusa
-            // conferir: não trava o dono do perfil — ele
-            // redefine a senha em Criar Conta, provando a
-            // posse pela sessão salva, sem perder nada
-            return fail(
-              `Teu perfil ${profile.name} precisa definir a senha de novo aqui neste aparelho. Toca em Criar Conta e define tua senha com o mesmo nome pra continuar — teus pontos, patente e HUD ficam do jeitinho que estão.`,
-              "password_not_set",
-            );
+            // hash que não dá pra conferir aqui, mas a posse
+            // tá provada neste aparelho: define a senha
+            // digitada e entra direto, sem perder nada
+            return definePasswordAndEnter();
           }
           if (!matchedHash) {
             return fail(
@@ -4672,11 +4784,20 @@ export const Actions = {
               "wrong_password",
             );
           }
+          // senha certa: iguala o hash em todas as linhas do
+          // nome e, se ele era de voltas antigas (ex.: 120.000
+          // da v182), regrava nas voltas atuais pra próxima
+          // entrada conferir direto em qualquer servidor
+          const matchedIterations = Number(matchedHash.split("$")[1] ?? 0);
+          const hashToSave =
+            matchedIterations === PASSWORD_ITERATIONS
+              ? matchedHash
+              : await hashPassword(args.password);
           for (const other of sameName) {
-            if (other.passwordHash !== matchedHash) {
+            if (other.passwordHash !== hashToSave) {
               await db
                 .update(schema.profiles)
-                .set({ passwordHash: matchedHash, updatedAt: now })
+                .set({ passwordHash: hashToSave, updatedAt: now })
                 .where(eq(schema.profiles.profileId, other.profileId));
             }
           }
@@ -4709,9 +4830,21 @@ export const Actions = {
         }
         return openExisting(true);
       }
+      // conta do dono que não existe neste banco (Render/Neon
+      // novo): só ele mesmo, abrindo como dono dentro do app,
+      // recria a conta verificada dele — no Entrar também
+      // (v215), sem precisar ir em Criar Conta repetir a
+      // senha. No link público, só digitar o nome dele (com
+      // ou sem uma chave qualquer apresentada) NÃO cria nem
+      // recupera conta verificada pra ninguém: presença de
+      // chave não é prova de posse.
+      const ownerRecovery =
+        isOwnerProfileName(name) &&
+        ctx.viewer?.isOwner === true &&
+        now < OWNER_RECOVERY_UNTIL_MS;
       // Entrar com nome que não tem perfil: usuário não
       // encontrado, sem rodeio — a tela manda pra Criar Conta
-      if (args.mode === "login") {
+      if (args.mode === "login" && !ownerRecovery) {
         return fail(
           `Usuário não encontrado: não tem conta com o nome ${name}. Confere o nome ou toca em Criar Conta pra criar a tua!`,
           "user_not_found",
@@ -4753,15 +4886,6 @@ export const Actions = {
         knownPoints,
         clampPointsDelta(knownPoints, args.points),
       );
-      // conta do dono que não existe neste banco (Render/Neon
-        // novo): Criar Conta com o nome exato dele e o perfil
-        // salvo no aparelho dele apresentado recupera a conta
-        // (ver ownerRecovery acima) — o registro dele no ranking
-        // resetado não pode bloquear a própria recuperação
-      const ownerRecovery =
-        isOwnerProfileName(name) &&
-        !!args.profileKey &&
-        now < OWNER_RECOVERY_UNTIL_MS;
       if (
         !ownerRecovery &&
         (truncatedOfSomeone ||
@@ -4806,12 +4930,10 @@ export const Actions = {
           .limit(1);
         if (existing[0]) continue;
         // conta nova só nasce verificada se for o dono abrindo
-        // dentro do app dele com o nome exato dele, ou a
-        // recuperação dele no link público com o perfil salvo
-        // no aparelho dele (ownerRecovery acima: nome exato +
-        // chave salva apresentada, conta ainda não verificada
-        // neste banco). Só digitar o nome, sem o perfil salvo,
-        // não ganha selo nenhum
+        // dentro do app dele com o nome exato dele
+        // (ownerRecovery acima já exige isso). No link
+        // público, só digitar o nome dele — com ou sem uma
+        // chave qualquer apresentada — não ganha selo nenhum
         const ownerCreating =
           ownerRecovery ||
           (isOwnerProfileName(name) && ctx.viewer?.isOwner === true);

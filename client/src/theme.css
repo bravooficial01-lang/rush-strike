@@ -5572,14 +5572,14 @@ button.ghost.settings-btn {
   font-size: 13px;
 }
 .home-menu .lobby-points .lobby-icon {
-  width: 14px;
-  height: 14px;
-  color: #f59e0b;
+  width: 15px;
+  height: 15px;
+  color: #facc15;
 }
 .home-menu .lobby-points small {
-  font-size: 9px;
-  letter-spacing: 0.1em;
-  color: rgba(251, 191, 36, 0.8);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: rgba(251, 191, 36, 0.85);
 }
 .lobby-setup-top {
   appearance: none;
@@ -7720,12 +7720,23 @@ button.ghost.settings-switch .lobby-icon {
 }
 .profile-progress-points {
   margin: 0;
+  flex: none;
+  white-space: nowrap;
   font-family: "Chakra Petch", system-ui, sans-serif;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: #facc15;
   text-shadow: 0 2px 9px rgba(0, 0, 0, 0.65);
+}
+.profile-progress-points .lobby-icon {
+  width: 19px;
+  height: 19px;
+  display: inline-block;
+  vertical-align: -3px;
+  margin-right: 6px;
+  color: #facc15;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
 }
 .profile-progress-bar {
   display: block;

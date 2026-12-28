@@ -16,12 +16,27 @@
 //   primeira vez (CREATE TABLE IF NOT EXISTS).
 // - Antes de cada ação durável (entrar, perfil, ranking,
 //   salvar ajustes, fim de ranqueada...), o servidor baixa do
-//   Neon o que estiver mais novo e grava no banco local — é
-//   isso que restaura as contas num servidor novo/resetado.
-//   Depois da ação, sobe pro Neon só o que mudou. Na primeira
+//   Neon e FUNDE com o banco local — é isso que restaura as
+//   contas num servidor novo/resetado. Depois da ação, sobe
+//   pro Neon só o que mudou, também fundindo. Na primeira
 //   vez, com o Neon vazio e contas já no servidor, as contas
 //   locais sobem sozinhas (migração automática, sem apagar
 //   nada).
+// - v215 (bug do Ouro IV que voltou pra Ouro I ao reentrar, e
+//   do Entrar que não entrava): a fusão NUNCA é sobrescrita
+//   cega pela cópia com relógio maior. Progresso (pontos, XP,
+//   vitórias, derrotas) de uma cópia que está atrás em tudo é
+//   cópia velha (snapshot antigo do Neon, servidor reiniciado
+//   com banco velho, instância antiga do deploy) e não
+//   rebaixa o progresso mais novo — nem na baixa, nem na
+//   subida (o UPDATE no Postgres tem a mesma trava). Derrota
+//   de verdade não é cópia velha: ela derruba os pontos mas
+//   sobe derrotas/XP, então vale a versão mais recente.
+//   Senha guardada também nunca é apagada por cópia sem
+//   senha, selo de verificado nunca some na fusão, e partida
+//   ranqueada já resolvida nunca volta a ficar ativa. A
+//   fusão é sempre da MESMA linha (mesma chave primária):
+//   progresso, XP e selo de uma conta nunca vazam pra outra.
 // - Salas, fila de busca e eventos da partida NÃO vão pro
 //   Neon: são estado passageiro da partida, e o sync da
 //   partida (10x/s) nunca espera o banco externo — ping da
@@ -373,16 +388,154 @@ let pullSucceeded = false;
 // fotos já conferidas neste processo (não pergunta toda hora)
 const avatarCheckedAt = new Map<string, number>();
 
+// impressão digital da linha inteira (não só o updated_at):
+// mudança que não mexe no updated_at — migração que restaura
+// pontos, por exemplo — também conta como mudança e sobe pro
+// Neon; antes ela era dada como sincronizada e a baixa
+// seguinte sobrescrevia a restauração com a cópia velha.
+// Número que volta do Neon como texto (BIGINT) normaliza pra
+// número, pra mesma linha ter a mesma impressão dos dois lados.
 function versionOf(
   table: DurableTable,
   row: Record<string, unknown>,
 ): string {
-  if (table.versioned) {
-    return String(row.updated_at ?? row.updatedAt ?? "");
-  }
   return JSON.stringify(
-    table.columns.map((c) => row[c.name] ?? row[camelOf(c.name)] ?? null),
+    table.columns.map((c) => {
+      const raw = row[c.name] ?? row[camelOf(c.name)] ?? null;
+      if (raw === null) return null;
+      return c.kind === "text" ? String(raw) : Number(raw);
+    }),
   );
+}
+
+// linha local (camelCase do Drizzle) na forma do Neon
+// (snake_case, números como número), pra fundir/comparar
+function snakeRowOf(
+  table: DurableTable,
+  row: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const column of table.columns) {
+    const raw = row[column.name] ?? row[camelOf(column.name)] ?? null;
+    out[column.name] =
+      raw === null
+        ? null
+        : column.kind === "text"
+          ? String(raw)
+          : Number(raw);
+  }
+  return out;
+}
+
+// ---------- fusão segura local x Neon (v215) ----------
+// Progresso do jogador nas tabelas profiles/players. Cópia
+// que está atrás (ou igual) em TODOS eles e atrás em pelo
+// menos um é snapshot velho: ela não rebaixa a outra, mesmo
+// se o relógio dela estiver na frente (instância antiga do
+// deploy escrevendo depois, servidor que reiniciou com banco
+// velho). Estado legítimo mais novo nunca está atrás em
+// tudo: vitória sobe pontos/vitórias/XP, derrota derruba os
+// pontos mas sobe derrotas e XP, abandono sobe derrotas, e
+// ajuste/país/foto/senha não mexem no progresso (empate em
+// tudo = vale a versão mais recente).
+const PROGRESS_COLUMNS = ["points", "xp", "wins", "losses"] as const;
+
+function isProgressTable(table: DurableTable): boolean {
+  return table.name === "profiles" || table.name === "players";
+}
+
+function progressNum(row: Record<string, unknown>, col: string): number {
+  const v = Number(row[col] ?? 0);
+  return Number.isFinite(v) ? v : 0;
+}
+
+// `a` está na frente de `b` no progresso (nada atrás, algo na
+// frente): `b` é cópia velha de `a`
+function progressDominates(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+): boolean {
+  let ahead = false;
+  for (const col of PROGRESS_COLUMNS) {
+    const av = progressNum(a, col);
+    const bv = progressNum(b, col);
+    if (av < bv) return false;
+    if (av > bv) ahead = true;
+  }
+  return ahead;
+}
+
+// Funde a linha local com a do Neon (as duas em snake_case,
+// mesma chave primária = mesma conta/registro, nada vaza pra
+// outra conta) e devolve a linha que vale. Regras:
+// - progresso: o da cópia que domina; sem dominância (ex.:
+//   derrota nova de um lado, vitória nova do outro), o da
+//   versão mais recente — empate de relógio fica com o local,
+//   nunca com a cópia que acabou de baixar;
+// - resto dos campos: os da versão mais recente, menos se ela
+//   for a cópia velha do progresso (aí vale a cópia com o
+//   progresso mais novo inteira, pra snapshot antigo não
+//   reverter senha, foto, país nem ajustes);
+// - senha guardada nunca é apagada por cópia sem senha;
+// - selo de verificado nunca some na fusão;
+// - partida ranqueada resolvida nunca volta a ficar ativa;
+// - created_at é o mais antigo, updated_at o mais recente.
+export function mergeMirrorRow(
+  tableName: string,
+  local: Record<string, unknown>,
+  remote: Record<string, unknown>,
+): Record<string, unknown> {
+  const localAt = progressNum(local, "updated_at");
+  const remoteAt = progressNum(remote, "updated_at");
+  if (tableName === "ranked_matches") {
+    const localDone = local.status !== "active";
+    const remoteDone = remote.status !== "active";
+    if (localDone && !remoteDone) return { ...local };
+    if (remoteDone && !localDone) return { ...remote };
+    const base = remoteAt > localAt ? { ...remote } : { ...local };
+    if (!localDone && !remoteDone) {
+      base.heartbeat_count = Math.max(
+        progressNum(local, "heartbeat_count"),
+        progressNum(remote, "heartbeat_count"),
+      );
+    }
+    return base;
+  }
+  if (tableName !== "profiles" && tableName !== "players") {
+    // profile_saves: versão mais recente; empate fica com o
+    // local (baixar a mesma linha não apaga sessão daqui)
+    return remoteAt > localAt ? { ...remote } : { ...local };
+  }
+  const localDominates = progressDominates(local, remote);
+  const remoteDominates = progressDominates(remote, local);
+  const progressSource = localDominates
+    ? local
+    : remoteDominates
+      ? remote
+      : remoteAt > localAt
+        ? remote
+        : local;
+  const base =
+    remoteAt > localAt && !localDominates ? { ...remote } : { ...local };
+  for (const col of PROGRESS_COLUMNS) base[col] = progressSource[col] ?? 0;
+  if (tableName === "profiles") {
+    base.verified = Math.max(
+      progressNum(local, "verified"),
+      progressNum(remote, "verified"),
+    );
+    // cópia sem senha nunca apaga a senha guardada (era isso
+    // que fazia o Entrar dizer que a conta não tinha senha e
+    // obrigava a redefinir em Criar Conta)
+    if (!base.password_hash) {
+      base.password_hash = local.password_hash ?? remote.password_hash ?? null;
+    }
+  }
+  const created = [local.created_at, remote.created_at]
+    .map((v) => Number(v ?? 0))
+    .filter((v) => v > 0);
+  if (created.length > 0) base.created_at = Math.min(...created);
+  base.updated_at = Math.max(localAt, remoteAt);
+  return base;
 }
 
 // ---------- baixar do Neon pro banco local ----------
@@ -421,19 +574,31 @@ export async function neonPull(ctx: Ctx): Promise<void> {
       for (const row of rows) {
         const key = pkKeyOf(table, row);
         seen.add(key);
-        // o que está no Neon já está sincronizado: se o local
-        // estiver igual, não sobe de novo; se o local estiver
-        // mais novo, a subida manda a versão local
+        // o que está no Neon é a base sincronizada: se a fusão
+        // guardar algo diferente dele (progresso local mais
+        // novo que a cópia do Neon), a impressão difere e a
+        // subida manda a versão fundida de volta
         synced.set(key, versionOf(table, row));
         const local = localByKey.get(key);
-        if (local && table.versioned) {
-          const localAt = Number(local.updatedAt ?? 0);
-          const neonAt = Number(row.updated_at ?? 0);
-          if (localAt > neonAt) continue;
+        const remote = snakeRowOf(table, row);
+        // FUNDE em vez de sobrescrever (v215): cópia velha do
+        // Neon não rebaixa progresso, não apaga senha nem selo
+        // e não reativa partida resolvida — ver mergeMirrorRow.
+        // Tabela sem updated_at (layout dos botões) continua
+        // valendo a cópia do Neon, como antes.
+        const merged =
+          local && table.versioned
+            ? mergeMirrorRow(table.name, snakeRowOf(table, local), remote)
+            : remote;
+        if (
+          local &&
+          versionOf(table, merged) === versionOf(table, snakeRowOf(table, local))
+        ) {
+          continue;
         }
         const values: Record<string, unknown> = {};
         for (const column of table.columns) {
-          const raw = row[column.name];
+          const raw = merged[column.name];
           values[camelOf(column.name)] =
             raw === null || raw === undefined
               ? null
@@ -456,6 +621,9 @@ export async function neonPull(ctx: Ctx): Promise<void> {
   } catch (error) {
     if (error instanceof NeonDisabled) return;
     pullSucceeded = false;
+    // tenta baixar de novo em 1s na próxima ação durável, sem
+    // esperar o intervalo inteiro com a cópia velha valendo
+    lastPullAt = Date.now() - PULL_INTERVAL_MS + 1_000;
     console.warn(
       "Neon: não consegui baixar as contas agora, seguindo no banco local.",
       error instanceof Error ? error.message : error,
@@ -532,12 +700,57 @@ export async function neonPush(ctx: Ctx): Promise<void> {
           pushedVersions.push({ table: table.name, key, version });
         }
       }
-      // sobe em lotes (INSERT com várias linhas de uma vez)
+      // sobe em lotes (INSERT com várias linhas de uma vez),
+      // fundindo com o que já está no Neon em vez de
+      // sobrescrever cego (v215, mesma regra da baixa em
+      // mergeMirrorRow): instância com cópia velha — deploy
+      // antigo ainda servindo, servidor que reiniciou com
+      // banco velho — não rebaixa no Neon o progresso que
+      // outra instância já subiu, não apaga senha nem selo e
+      // não reativa partida resolvida.
       const colNames = table.columns.map((c) => `"${c.name}"`).join(", ");
+      const existing = (col: string) => `"${table.name}"."${col}"`;
+      const incoming = (col: string) => `EXCLUDED."${col}"`;
+      const dominatesSql = (ahead: (c: string) => string, behind: (c: string) => string) =>
+        `(${PROGRESS_COLUMNS.map((c) => `COALESCE(${ahead(c)}, 0) >= COALESCE(${behind(c)}, 0)`).join(" AND ")} AND (${PROGRESS_COLUMNS.map((c) => `COALESCE(${ahead(c)}, 0) > COALESCE(${behind(c)}, 0)`).join(" OR ")}))`;
+      const existingDominates = dominatesSql(existing, incoming);
+      const incomingDominates = dominatesSql(incoming, existing);
+      const incomingNewer = `${incoming("updated_at")} >= ${existing("updated_at")}`;
       const updates = table.columns
         .filter((c) => !table.primaryKey.includes(c.name))
-        .map((c) => `"${c.name}" = EXCLUDED."${c.name}"`)
+        .map((c) => {
+          const col = c.name;
+          if (!table.versioned) return `"${col}" = ${incoming(col)}`;
+          if (col === "created_at") {
+            return `"${col}" = LEAST(${existing(col)}, ${incoming(col)})`;
+          }
+          if (col === "updated_at") {
+            return `"${col}" = GREATEST(${existing(col)}, ${incoming(col)})`;
+          }
+          if (isProgressTable(table)) {
+            if ((PROGRESS_COLUMNS as readonly string[]).includes(col)) {
+              return `"${col}" = CASE WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
+            }
+            if (col === "verified") {
+              return `"${col}" = GREATEST(COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0))`;
+            }
+            if (col === "password_hash") {
+              return `"${col}" = CASE WHEN ${existingDominates} THEN COALESCE(${existing(col)}, ${incoming(col)}) WHEN ${incomingNewer} THEN COALESCE(${incoming(col)}, ${existing(col)}) ELSE COALESCE(${existing(col)}, ${incoming(col)}) END`;
+            }
+            return `"${col}" = CASE WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
+          }
+          return `"${col}" = ${incoming(col)}`;
+        })
         .join(", ");
+      // partida resolvida é terminal e sessão velha não
+      // sobrescreve a mais nova: nesses casos o UPDATE nem
+      // acontece (a baixa seguinte funde o resto)
+      const updateGuard =
+        table.name === "ranked_matches"
+          ? ` WHERE ${existing("status")} = 'active' AND ${incomingNewer}`
+          : table.name === "profile_saves"
+            ? ` WHERE ${incomingNewer}`
+            : "";
       const conflict = table.primaryKey.map((c) => `"${c}"`).join(", ");
       for (let i = 0; i < changed.length; i += 50) {
         const batch = changed.slice(i, i + 50);
@@ -552,7 +765,7 @@ export async function neonPush(ctx: Ctx): Promise<void> {
           return `(${placeholders.join(", ")})`;
         });
         queries.push({
-          query: `INSERT INTO "${table.name}" (${colNames}) VALUES ${tuples.join(", ")} ON CONFLICT (${conflict}) DO UPDATE SET ${updates}`,
+          query: `INSERT INTO "${table.name}" (${colNames}) VALUES ${tuples.join(", ")} ON CONFLICT (${conflict}) DO UPDATE SET ${updates}${updateGuard}`,
           params,
         });
       }
@@ -576,7 +789,17 @@ export async function neonPush(ctx: Ctx): Promise<void> {
       }
     }
     if (queries.length === 0) return;
-    await neonSql(ctx, queries);
+    try {
+      await neonSql(ctx, queries);
+    } catch (error) {
+      if (error instanceof NeonDisabled) throw error;
+      // segunda tentativa na hora: progresso que só fica no
+      // banco local some se o servidor reiniciar/redeployar
+      // antes da próxima ação durável (foi assim que vitória
+      // já mostrada na tela voltava atrás ao reentrar)
+      await new Promise((r) => setTimeout(r, 400));
+      await neonSql(ctx, queries);
+    }
     for (const pushed of pushedVersions) {
       const synced = syncedVersion.get(pushed.table);
       if (!synced) continue;

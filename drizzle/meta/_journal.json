@@ -267,6 +267,13 @@
       "when": 1798481484745,
       "tag": "0038_recupera_entrada_conta_do_dono",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798496523821,
+      "tag": "0039_restaura_dono_ouro_iv_copia_velha_neon",
+      "breakpoints": true
     }
   ]
 }

@@ -185,6 +185,73 @@ export function savePlayerName(name: string) {
   storageSet(NAME_STORAGE_KEY, name || null);
 }
 
+// Progresso provado de cada perfil NESTE aparelho (pontos,
+// XP, vitórias, derrotas da última vez que ele jogou aqui).
+// Serve de trava contra cópia velha do servidor ao reentrar
+// (v215: Ouro IV que voltou pra Ouro I): se o servidor
+// devolver progresso atrás em tudo do que este aparelho já
+// viu essa conta ter, é snapshot antigo e vale o daqui, que
+// sobe de volta pro servidor. Derrota de verdade não é
+// cópia velha (derruba pontos mas sobe derrotas/XP), então
+// ela atualiza o cache normalmente. Um cache por nome: o
+// progresso de uma conta nunca vaza pra outra neste celular.
+// Senha continua nunca sendo salva aqui.
+export interface ProgressCache {
+  points: number;
+  xp: number;
+  wins: number;
+  losses: number;
+}
+
+const PROGRESS_CACHE_PREFIX = "rush-strike-progress-";
+
+function progressCacheKey(name: string): string {
+  return `${PROGRESS_CACHE_PREFIX}${name.trim().toLowerCase().slice(0, 32)}`;
+}
+
+export function loadProgressCache(name: string): ProgressCache | null {
+  if (!name.trim()) return null;
+  try {
+    const raw = storageGet(progressCacheKey(name));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ProgressCache>;
+    const num = (v: unknown) =>
+      typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : null;
+    const points = num(parsed.points);
+    const xp = num(parsed.xp);
+    const wins = num(parsed.wins);
+    const losses = num(parsed.losses);
+    if (points === null || xp === null || wins === null || losses === null) {
+      return null;
+    }
+    return { points, xp, wins, losses };
+  } catch {
+    return null;
+  }
+}
+
+// `next` está atrás de `prev` em tudo (e atrás em algo)?
+// Então é cópia velha, não progresso novo.
+export function progressIsStaleCopy(
+  next: ProgressCache,
+  prev: ProgressCache,
+): boolean {
+  const cols = ["points", "xp", "wins", "losses"] as const;
+  return (
+    cols.every((c) => next[c] <= prev[c]) &&
+    cols.some((c) => next[c] < prev[c])
+  );
+}
+
+export function saveProgressCache(name: string, progress: ProgressCache) {
+  if (!name.trim()) return;
+  const prev = loadProgressCache(name);
+  // nunca rebaixa o cache com cópia velha: só grava progresso
+  // que não esteja atrás em tudo do que já foi provado aqui
+  if (prev && progressIsStaleCopy(progress, prev)) return;
+  storageSet(progressCacheKey(name), JSON.stringify(progress));
+}
+
 export const savedGame: {
   token: string | null;
   playerName: string | null;

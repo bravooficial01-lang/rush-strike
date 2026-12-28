@@ -3,9 +3,218 @@
 Jogo de tiro x1 pra celular (React + TypeScript no cliente, ações de
 servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
+Versão do jogo neste pacote: **v215** (rodapé do jogo: v1.0).
+
+Novidade da v215: correção dos dois bugs relatados no
+Render+Neon — (1) o dono subiu jogando até Ouro IV, saiu e
+ao entrar de novo voltou pra Ouro I; (2) no Entrar não
+entrava, tinha que ir em Criar Conta e digitar nome e senha
+duas vezes. Causa dos dois: o espelho Neon sobrescrevia a
+linha inteira pela cópia com relógio maior, então snapshot
+velho (servidor reiniciado com banco velho, instância antiga
+do deploy, subida que falhou) rebaixava pontos/XP/histórico
+e apagava a senha guardada. Correção, só texto: fusão segura
+no espelho (`server/src/neon.ts` — progresso atrás em tudo é
+cópia velha e não rebaixa o mais novo nem na baixa nem na
+subida, senha e selo nunca somem na fusão, partida resolvida
+não reativa, subida com segunda tentativa), restauração só
+da conta exata danielserra pro Ouro IV com prova de posse
+(`server/src/actions.ts` + migração
+`drizzle/0039_restaura_dono_ouro_iv_copia_velha_neon.sql`;
+histórico provado maior vale, derrotas não são apagadas,
+nenhuma outra conta ganha nada), Entrar direto com
+nome+senha certos (hash antigo de 120 mil voltas confere no
+cálculo manual e é regravado; conta sem senha conferível mas
+com posse provada de verdade — chave salva validada no
+servidor como sendo da conta, ou o dono dentro do app —
+define a senha digitada e entra sem repetir; só apresentar
+uma chave qualquer não prova posse de conta nenhuma, nem a
+do dono) e trava no aparelho
+(`client/src/saved-profile.ts` + `client/src/App.tsx`:
+progresso provado da conta aqui não é rebaixado por snapshot
+velho ao reentrar). Versão mostrada continua v1.0; músicas e
+gemido intactos, nenhum binário novo. Arquivos alterados
+nesta versão: `client/src/App.tsx`,
+`client/src/saved-profile.ts`, `client/src/theme.css`
+(estrela dos pontos da v214, que ainda não estava no pacote),
+`server/src/actions.ts`, `server/src/neon.ts`,
+`drizzle/0039_restaura_dono_ouro_iv_copia_velha_neon.sql`,
+`drizzle/meta/_journal.json` e este `README.md`.
+
+Novidade da v212: correção do deploy que falhou no Render
+(`bun install && bun run build` exit code 1). A causa: o
+contrato da ponte Neon importava `definePrivilegedContracts`
+do SDK, mas o SDK mínimo do servidor standalone
+(`sdk/index.ts` do repositório) não tinha esse helper, e o
+servidor de lá (`server/src/index.ts`) não fornecia o
+`ctx.executePrivileged` — ou seja, além de o build cair, a
+ponte Neon nunca ligaria fora da Muse. Correção, só texto:
+o contrato virou objeto montado à mão em
+`server/src/neon.ts` (`neonSqlContract`, mesmo nome/marca/
+esquemas, sem importar `@space/privileged` nem helper do
+SDK), a chamada HTTP ao Neon foi pra
+`server/src/neon-http.ts` (compartilhada pela ponte de
+dentro da Muse, `server/src/privileged.ts`, e pelo servidor
+standalone), e os dois arquivos do repositório standalone
+foram corrigidos junto: `sdk/index.ts` ganhou a ponte
+privileged (contrato/handlers/tipos) e `server/src/index.ts`
+passou a fornecer o `ctx.executePrivileged` lendo
+`NEON_DATABASE_URL` do ambiente do servidor (Render/Fly.io)
+e chamando a mesma API HTTP. Sem a variável, tudo segue só
+no banco local como sempre; dentro da Muse nada muda
+(ponte responde desligado). Versão mostrada continua v1.0;
+cliente, músicas e gemido intactos.
+
+Novidade da v211: banco externo Neon pras contas não
+resetarem no servidor fora da Muse (Render/Fly.io). Se a
+variável de ambiente `NEON_DATABASE_URL` existir no servidor,
+contas (nome + senha), pontos, rank, XP, perfil, ajustes/HUD
+(incluindo layout dos botões), foto de perfil, sessão salva e
+histórico de ranqueadas espelham no Postgres do Neon
+(`server/src/neon.ts` + ponte em `server/src/privileged.ts`,
+único arquivo que lê a variável): as tabelas são criadas
+sozinhas na primeira vez, contas que já estão no servidor
+sobem sozinhas, e um servidor novo/resetado baixa tudo de
+volta antes de responder — atualização/redeploy não zera mais
+ninguém. Sem a variável (dentro da Muse ou local), nada muda:
+o jogo roda só no banco local como sempre. Salas/partida não
+vão pro Neon e o sync da partida não espera banco externo
+(ping intacto). A chave do Neon nunca vai no código nem no
+chat: só no painel do servidor (passos abaixo). Versão
+mostrada continua v1.0; cliente, músicas e gemido intactos —
+só texto no servidor.
+
+## Ligar o Neon no servidor externo (uma vez só)
+
+1. No Neon (neon.tech), abra o projeto do jogo e copie a
+   string de conexão (Connection string, formato
+   `postgresql://...`). Se a senha já foi colada em algum
+   chat, troque a senha no Neon antes (Reset password) e
+   copie a string nova.
+2. **Render:** abra o serviço do jogo → Environment →
+   Add Environment Variable → nome `NEON_DATABASE_URL`,
+   valor = a string copiada → Save Changes (ele faz o
+   redeploy sozinho; se não fizer, Manual Deploy → Deploy
+   latest commit) e espere ficar Live.
+3. **Fly.io:** no app do jogo, defina o segredo com o mesmo
+   nome e valor (`fly secrets set NEON_DATABASE_URL=...` no
+   terminal, ou Secrets no painel) — isso reinicia o app já
+   com a variável.
+4. Abra o jogo, entre na conta e jogue uma ranqueada: na
+   primeira ação as tabelas são criadas no Neon e as contas
+   atuais sobem sozinhas. Depois disso, pode atualizar/
+   redeployar à vontade que conta, pontos e perfil voltam
+   do Neon. Não apague o projeto no Neon.
+
+Quem roda este código fora da Muse com um servidor próprio
+precisa ligar a ponte: as ações duráveis chamam
+`ctx.executePrivileged(neonSqlContract, ...)` (contrato em
+`server/src/neon.ts`) e o servidor standalone precisa
+fornecer esse `executePrivileged` lendo `NEON_DATABASE_URL`
+do ambiente e chamando `runNeonHttpSql` de
+`server/src/neon-http.ts` — é o que o `server/src/index.ts`
+do repositório faz desde a v212 (com o SDK mínimo de
+`sdk/index.ts` conhecendo a ponte). Dentro da Muse quem
+executa é `server/src/privileged.ts`. Sem essa ligação (ou
+sem a variável), o jogo segue só no banco local.
+
+Novidade da v210: saiu do lobby o personagem equipado
+flutuando do lado direito do herói; o avatar na barra de
+cima continua. A versão mostrada continua v1.0, sem
+mudar. Só texto em `client/src/App.tsx`: lógica, músicas
+e gemido intactos.
+
+Novidade da v209: saiu o texto de amistoso/sem rank do
+cabeçalho da tela SALA PRIVADA, fica só o título. A
+versão mostrada continua v1.0, sem mudar. Só texto em
+`client/src/App.tsx` e `client/src/theme.css`: lógica de
+sala, músicas e gemido intactos.
+
+Novidade da v208: a arena FAROESTE saiu e entrou a PORTO
+PIRATA no lugar dela em tudo — cartão/miniatura do lobby
+(SVG em texto em `client/src/arena-art.ts`, sem binário
+novo), nome nas telas de modo e na Sala Privada, rotação
+das 4 arenas e partida: cais de madeira sobre a água azul,
+navio pirata atravessado no centro, plataformas de madeira
+destrutíveis, canhões nas pistas laterais, barris e
+caixotes como cover sólido (bloqueia tiro e visão), bot
+navegando pelo mesmo A*, tema azul/dourado. Id novo
+`porto-pirata`; sala/ajuste salvo com o id antigo
+`faroeste` cai nela (migração 0036 + apelido aceito no
+servidor/cliente). Na v207 saíram os emojis dos nomes das
+arenas e o rodapé virou "Jogo criado por Daniel Serra ·
+v1.0". Rank, contas, músicas e gemido intactos.
+
 Este pacote tem só o código: **não** inclui banco de dados, contas,
 senhas/hashes, fotos de perfil nem qualquer dado de jogador. Ao rodar
 num servidor novo, todo mundo começa do zero (contas e rank novos).
+
+Novidade da v198: apertar JOGAR no lobby com o modo BOT
+selecionado abre a tela CONTRA BOT (antes entrava direto na
+partida), redesenhada no design novo metálico chanfrado
+igual à Ranqueada BR: miniatura limpa da arena da 1ª
+rodada, SUA ARMA e ARMA DO BOT em grade com silhueta e
+check, DIFICULDADE em seletor chanfrado e JOGAR
+cobre/âmbar que começa a partida. Sem o texto longo da 1ª
+rodada. Só visual/fluxo de abertura em `client/src/App.tsx`
+e `client/src/theme.css`: lógica de armas, dificuldade e
+partida, músicas e gemido intactos; nenhum binário novo.
+
+Novidade da v197: as duas telas que ainda estavam no
+visual antigo — SALA CRIADA! (código, copiar, tela cheia,
+cancelar) e Editar botões (Pronto, sliders de tamanho e
+transparência, Todos −/+, voltar ao padrão e prévia dos
+botões) — redesenhadas na mesma identidade do lobby v193,
+da entrada v195 e das 4 telas v196: obsidiana/grafite
+escovado, chanfros de 45°, bordas finas de aço, destaque
+azul-gelo, ação principal cobre/âmbar e ícones em vetor
+no lugar dos emojis. Da sala criada saíram os textos que
+o dono achou sem nada a ver (instrução do mesmo link,
+dica de copiar e linha da 1ª rodada/arena): fica limpa,
+só título, código, copiar, esperando, tela cheia e
+cancelar, sem texto explicativo longo. Só visual/layout
+em `client/src/App.tsx` e `client/src/theme.css`: lógica
+de sala, código, copiar, cancelar, editor de botões, HUD
+salvo, músicas e gemido intactos; nenhum arquivo binário
+novo.
+
+Novidade da v196: Ranqueada BR, Configurações, Meu Perfil
+e Personagens redesenhados seguindo as referências do
+dono, na mesma identidade do lobby v193 e da entrada v195:
+obsidiana/grafite escovado, chanfros de 45°, bordas finas
+de aço, ativo em azul-gelo e ação principal cobre/âmbar.
+Banner dourado da patente com pílulas curtas, armas com
+silhueta e check, sala privada com miniatura da 1ª rodada,
+dicas de 1 linha nas Configurações, cartão de jogador com
+brasão de nível e barras de pontos/XP, estatísticas 2×2
+só com nomes (sem emojis) e cards de personagem com tag de
+raridade. Só layout/CSS/ícones em vetor em
+`client/src/App.tsx` e `client/src/theme.css`: lógica,
+servidor, ranking, armas, contas, histórico, filtros,
+equipamentos, músicas e gemido intactos; nenhum arquivo
+binário novo.
+
+Novidade da v195: tela de entrada (Entrar/Criar Conta)
+redesenhada seguindo a referência do dono, na mesma
+identidade do lobby v193: herói inteiro visível na metade
+de cima (rosto, capacete e arma livres), logo RUSH (prata)
+/ STRIKE (vermelho) empilhado logo acima do painel, e
+painel obsidiana/grafite encaixado na base com topo
+chanfrado em 45° e borda fina de aço, abas metálicas com
+brilho azul-gelo na ativa, campos escuros com ícone,
+MOSTRAR dentro do campo de senha e botão principal
+cobre/âmbar em largura total. Só visual/layout: login,
+cadastro, validação, mensagens de erro, servidor, perfil
+salvo, músicas e gemido intactos.
+
+Novidade da v194: as 4 miniaturas dos cartões de arena do
+lobby (Neon, Ferro-Velho, Apocalipse e Faroeste) saíram dos
+arquivos .webp binários e entraram no código como texto
+(data URI base64 em `client/src/arena-art.ts`), porque a
+ferramenta de push pro GitHub só aceita arquivo de texto
+UTF-8. Mesmas imagens da v193 (lobby redesenhado), só
+reduzidas pro tamanho do cartão: visual igual, lógica,
+músicas e gemido intactos.
 
 ## Estrutura
 
@@ -14,6 +223,8 @@ num servidor novo, todo mundo começa do zero (contas e rank novos).
 - `client/src/game.ts` — motor da partida (canvas, armas, bot, arenas,
   personagens, sons gerados).
 - `client/src/theme.css` — visual de todas as telas.
+- `client/src/arena-art.ts` — miniaturas dos cartões de arena
+  embutidas como texto (base64/SVG), pra publicar só com texto.
 - `client/src/assets/` — músicas do menu e da partida, sons, imagens
   do menu e fontes.
 - `client/src/api.ts`, `settings.ts`, `saved-profile.ts`, `layout.ts`
@@ -21,9 +232,16 @@ num servidor novo, todo mundo começa do zero (contas e rank novos).
 - `server/src/actions.ts` — todas as ações do servidor: contas
   (nome + senha), salas online, busca ranqueada, rank/pontos, perfil,
   foto de perfil e proteção anti-abuso.
+- `server/src/neon.ts` + `server/src/neon-http.ts` +
+  `server/src/privileged.ts` — banco externo Neon (opcional,
+  via `NEON_DATABASE_URL`) pras contas não resetarem no
+  servidor fora da Muse; sem a variável, o jogo usa só o
+  banco local. No repositório standalone, `sdk/index.ts`
+  (SDK mínimo) e `server/src/index.ts` (servidor próprio)
+  completam a ponte fora da Muse.
 - `server/src/schema.ts` — tabelas do banco (salas, jogadores,
   perfis, fila de busca, partidas ranqueadas etc.).
-- `drizzle/` — migrações SQL do banco, na ordem (0001 a 0033).
+- `drizzle/` — migrações SQL do banco, na ordem (0001 a 0036).
 - `package.json`, `bun.lock`, `bunfig.toml`, `tsconfig*.json`,
   `space.json`, `icon.webp` — configuração do projeto.
 
