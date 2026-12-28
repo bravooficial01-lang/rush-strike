@@ -7014,12 +7014,6 @@ button.ghost.ranked-cancel {
   letter-spacing: 0.12em;
   color: #eef4fb;
 }
-.private-room-head span {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #8b98a9;
-  text-align: right;
-}
 .private-room-arena {
   display: flex;
   align-items: center;

@@ -329,6 +329,10 @@ const FIELDS = actionFields<typeof Actions>();
 // A*) e tema azul/dourado do lobby. Id novo "porto-pirata";
 // sala/ajuste salvo com o id antigo "faroeste" cai nela.
 // Rank, contas, músicas e gemido intactos.
+// v209: pedido do dono — sai o texto de amistoso/sem
+// rank do cabeçalho da tela SALA PRIVADA, fica só o
+// título. A versão mostrada continua v1.0, sem mudar.
+// Só texto: lógica de sala, músicas e gemido intactos.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
@@ -7366,7 +7370,6 @@ function BravoGame() {
     <div className="private-room">
       <div className="private-room-head">
         <b>SALA PRIVADA</b>
-        <span>Amistoso com um amigo · sem rank</span>
       </div>
       <div className="private-room-arena">
         <img
