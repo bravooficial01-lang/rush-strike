@@ -2318,6 +2318,25 @@ button.ghost.settings-btn {
   background: linear-gradient(160deg, #0a4a52, #03272b 72%);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
+/* caixinha do verificado: fundo verde-petróleo com
+   pontinhos de brilho, igual à referência da asa com selo V
+   que o dono mandou (2026-12-28) — a asa branca grande mora
+   aqui, no lugar do personagem, e o selo V dourado fica no
+   topo dela, sobrepondo o canto superior direito */
+.profile-banner.verified .profile-banner-avatar {
+  background:
+    radial-gradient(circle at 16% 14%, rgba(255, 255, 255, 0.8) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 30% 8%, rgba(255, 255, 255, 0.6) 0 0.9px, transparent 2px),
+    radial-gradient(circle at 8% 30%, rgba(165, 243, 252, 0.65) 0 0.9px, transparent 2px),
+    radial-gradient(circle at 24% 26%, rgba(255, 255, 255, 0.5) 0 0.8px, transparent 1.8px),
+    linear-gradient(150deg, #0b7a6b 0%, #065a5e 42%, #04303a 100%);
+}
+.profile-wing-emblem {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45));
+}
 .profile-banner-avatar-clip {
   position: absolute;
   inset: 0;
@@ -2457,20 +2476,35 @@ button.ghost.settings-btn {
   border-radius: inherit;
   background: linear-gradient(90deg, #f59e0b, #fde68a);
 }
-/* Nv. no canto inferior direito, sobre a asa */
+/* Nv. no canto inferior direito, sobre a asa — "Nv.7" numa
+   linha só, com o "Nv." e o número do mesmo tamanho, igual
+   ao "Nv.77" da referência (pedido do dono 2026-12-28: "O
+   nome Nv.7 assim, não o nivel embaixo e o número em cima").
+   Linha forçada em flex row pra nunca empilhar um em cima
+   do outro; só o brasão dourado do perfil não verificado
+   (regra .profile-screen mais abaixo) empilha de propósito */
 .profile-banner-level {
   position: absolute;
   right: 12px;
   bottom: 8px;
   z-index: 3;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
   font-size: 14px;
   font-weight: 900;
   font-style: italic;
+  line-height: 1.1;
   color: #ffffff;
   white-space: nowrap;
   text-shadow:
     0 1px 3px rgba(0, 0, 0, 0.9),
     0 0 8px rgba(0, 40, 50, 0.65);
+}
+.profile-banner-level small,
+.profile-banner-level b {
+  font-size: inherit;
+  font-weight: inherit;
 }
 /* banner simples de quem NÃO é verificado: grafite escuro
    limpo, sem o degradê azul-petróleo, sem pontinhos de
@@ -7505,18 +7539,18 @@ button.ghost.settings-switch .lobby-icon {
   line-height: 1.05;
   color: #2b1d02;
 }
-/* banner do perfil VERIFICADO no Meu Perfil (v212, referência
+/* banner do perfil VERIFICADO no Meu Perfil (referências
    que o dono mandou — só pra conta verificada dele): barra
    retangular azul-petróleo escura de borda branca fina, sem
    as faixas diagonais douradas e sem o brasão de nível no
-   meio. Avatar quadrado de borda branca à esquerda com o
-   selo V laranja INTEIRO sobrepondo o canto superior direito
-   (antes a moldura chanfrada cortava o selo e só aparecia
-   uma pontinha laranja — "o verificado tá no lugar errado"),
-   asinha branca saindo do avatar, nome ao lado do selo, asa
-   branca grande saindo da borda direita e o Nv. embaixo na
-   direita, sobre a asa, igual à referência. Quem não é
-   verificado continua com o cartão dourado acima. */
+   meio. Caixinha quadrada de borda branca à esquerda com a
+   asa branca grande NO LUGAR do personagem e o selo V
+   dourado INTEIRO no topo dela, sobrepondo o canto superior
+   direito (pedidos dele 2026-12-28), nome ao lado do selo,
+   asa branca grande saindo da borda direita e o "Nv.7" numa
+   linha só embaixo na direita, sobre a asa, igual à
+   referência. Quem não é verificado continua com o cartão
+   dourado acima. */
 .profile-screen .profile-banner.verified {
   min-height: 96px;
   gap: 12px;
@@ -7556,15 +7590,23 @@ button.ghost.settings-switch .lobby-icon {
   display: block;
   width: clamp(150px, 48%, 210px);
 }
-/* avatar quadrado de borda branca, sem chanfro — o chanfro
-   (clip-path) era o que cortava o selo */
+/* caixinha quadrada de borda branca, sem chanfro — o
+   chanfro (clip-path) era o que cortava o selo. Dentro vai
+   a asa branca grande no lugar do personagem (pedido do
+   dono 2026-12-28), sobre o fundo verde-petróleo da
+   referência, com o selo V dourado no topo dela */
 .profile-screen .profile-banner.verified .profile-banner-avatar {
   width: 70px;
   height: 70px;
   border: 1.5px solid #ffffff;
   border-radius: 3px;
   clip-path: none;
-  background: linear-gradient(160deg, #0a4a52, #03272b 72%);
+  background:
+    radial-gradient(circle at 16% 14%, rgba(255, 255, 255, 0.8) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 30% 8%, rgba(255, 255, 255, 0.6) 0 0.9px, transparent 2px),
+    radial-gradient(circle at 8% 30%, rgba(165, 243, 252, 0.65) 0 0.9px, transparent 2px),
+    radial-gradient(circle at 24% 26%, rgba(255, 255, 255, 0.5) 0 0.8px, transparent 1.8px),
+    linear-gradient(150deg, #0b7a6b 0%, #065a5e 42%, #04303a 100%);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   filter: none;
 }
@@ -7580,27 +7622,13 @@ button.ghost.settings-switch .lobby-icon {
   width: 48px;
   height: 48px;
 }
-/* selo V laranja inteiro no canto superior direito do
-   avatar, sobrepondo a moldura como na referência */
+/* selo V dourado inteiro no topo da asa, sobrepondo o canto
+   superior direito da caixinha como na referência */
 .profile-screen .profile-banner.verified .profile-seal {
   width: 27px;
   height: 27px;
   top: -11px;
   right: -12px;
-}
-/* asinha branca saindo do canto inferior do avatar, penas
-   apontando pra esquerda/baixo, por cima da moldura */
-.profile-avatar-wing {
-  position: absolute;
-  left: -13px;
-  bottom: -7px;
-  z-index: 3;
-  width: 48px;
-  height: 26px;
-  transform: rotate(-14deg);
-  transform-origin: 85% 30%;
-  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.55));
-  pointer-events: none;
 }
 /* nome ao lado do selo, inteiro (sem cortar): o respiro da
    direita só guarda o canto do Nv., a asa desvanece atrás */
@@ -7615,17 +7643,23 @@ button.ghost.settings-switch .lobby-icon {
 .profile-screen .profile-banner.verified .profile-banner-rank {
   color: #a5f3fc;
 }
-/* Nv. embaixo na direita, sobre a asa — texto branco
-   inclinado com degradê escuro atrás pra ler sobre as
-   penas, sem o brasão dourado do meio */
+/* Nv. embaixo na direita, sobre a asa — "Nv.7" numa linha
+   só (pedido do dono 2026-12-28, igual ao "Nv.77" da
+   referência; antes o "Nv." ficava em cima e o número
+   embaixo), texto branco inclinado com degradê escuro
+   atrás pra ler sobre as penas, sem o brasão dourado */
 .profile-screen .profile-banner.verified .profile-banner-level {
   top: auto;
   right: 10px;
   bottom: 8px;
-  display: block;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
   width: auto;
   height: auto;
-  padding: 2px 9px 2px 14px;
+  padding: 3px 10px 3px 14px;
+  line-height: 1.1;
+  white-space: nowrap;
   transform: none;
   clip-path: none;
   border-radius: 999px;
@@ -7642,14 +7676,15 @@ button.ghost.settings-switch .lobby-icon {
     0 1px 3px rgba(0, 0, 0, 0.95),
     0 0 8px rgba(0, 0, 0, 0.7);
 }
+/* "Nv." e número do mesmo tamanho, colados na mesma linha */
 .profile-screen .profile-banner.verified .profile-banner-level small {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 900;
   letter-spacing: 0.02em;
 }
 .profile-screen .profile-banner.verified .profile-banner-level b {
   font-family: inherit;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 900;
   color: #ffffff;
 }
