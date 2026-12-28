@@ -283,7 +283,26 @@ const FIELDS = actionFields<typeof Actions>();
 // explicativos fora, só uma frase curta. Só visual:
 // lógica do X1 Local, armas, personagens, músicas e
 // gemido intactos; nenhum binário novo.
-const GAME_VERSION = "v202";
+// v203: no X1 LOCAL, PERSONAGEM DO AZUL deixa de ser só
+// texto "(muda em Personagens)" e vira grade de cards
+// igual à do vermelho e à das armas: os dois escolhem o
+// personagem na mesma tela, check azul-gelo no azul e
+// vermelho metálico no vermelho, cadeado nos bloqueados
+// pelos desbloqueios da conta. O azul escolhe da lista
+// inteira de Personagens (Ninja/Rei Dourado inclusos,
+// pelo cadeado da patente) e a escolha equipa nele e
+// vale na partida; o vermelho segue sem Ninja/Rei
+// Dourado, que são prêmio do jogador. Só a tela de
+// abertura: lógica da partida, músicas e gemido
+// intactos; nenhum binário novo.
+// v204: CRIAR SALA no lobby vira modo selecionável igual
+// aos outros (BOT, X1 LOCAL, RANQUEADA): apertar nele só
+// seleciona e destaca, o botão grande vira JOGAR /
+// CRIAR SALA e apertar JOGAR abre a tela SALA PRIVADA —
+// antes apertar CRIAR SALA ia direto pra tela. Só fluxo
+// de seleção: lógica de sala, músicas e gemido intactos;
+// nenhum binário novo.
+const GAME_VERSION = "v204";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -3662,9 +3681,9 @@ function BravoGame() {
   // modo escolhido na fileira do lobby: o botão JOGAR grande
   // abre a tela do modo (arma/dificuldade/sala, v200); o
   // botão Ajustes abre só as Configurações
-  const [homeMode, setHomeMode] = useState<"bot" | "local" | "online">(
-    "online",
-  );
+  const [homeMode, setHomeMode] = useState<
+    "bot" | "local" | "online" | "sala"
+  >("online");
   // desenho do visual equipado (soldado, animal ou Ninja),
   // salvo no perfil; o do vermelho é o visual do segundo
   // jogador do X1 Local, escolhido na mesma lista unificada
@@ -7506,6 +7525,13 @@ function BravoGame() {
                       icon: "globo" as LobbyIconName,
                       aria: "Ranqueada BR, online valendo rank",
                     },
+                    {
+                      id: "sala" as const,
+                      label: "Criar Sala",
+                      sub: "Com código",
+                      icon: "chave" as LobbyIconName,
+                      aria: "Sala privada: criar sala com código ou entrar com o código de um amigo",
+                    },
                   ];
                   const selectedMode =
                     modes.find((m) => m.id === homeMode) ?? modes[2]!;
@@ -7550,8 +7576,10 @@ function BravoGame() {
                   // (armas/personagem do vermelho), pra nada
                   // sumir: o botão Ajustes abre só as
                   // Configurações, sem tela de modo nenhuma.
-                  // CRIAR SALA não é modo selecionável: é
-                  // botão de ação na fileira que abre a
+                  // CRIAR SALA é modo selecionável igual
+                  // aos outros (v204): apertar nele só
+                  // seleciona/destaca e o botão grande vira
+                  // JOGAR CRIAR SALA; apertar JOGAR abre a
                   // tela SALA PRIVADA (v201: criar com
                   // código ou entrar com o código do
                   // amigo, sem criar direto; lógica do Duo
@@ -7565,7 +7593,10 @@ function BravoGame() {
                     unlockAudio();
                     if (homeMode === "bot") setMenuView("bot");
                     else if (homeMode === "local") setMenuView("local");
-                    else if (requireProfileForRanked("view")) {
+                    else if (homeMode === "sala") {
+                      setError("");
+                      setMenuView("sala");
+                    } else if (requireProfileForRanked("view")) {
                       setMenuView("online");
                     }
                   };
@@ -7832,25 +7863,9 @@ function BravoGame() {
                               <small>{m.sub}</small>
                             </button>
                           ))}
-                          {/* CRIAR SALA no lugar do DUO (v200);
-                              v201: apertou, abre a tela SALA
-                              PRIVADA (criar com código ou
-                              entrar com o código do amigo),
-                              sem criar direto */}
-                          <button
-                            type="button"
-                            className="lobby-mode mode-criar-sala"
-                            aria-label="Sala privada: criar sala com código ou entrar com o código de um amigo"
-                            onClick={() => {
-                              unlockAudio();
-                              setError("");
-                              setMenuView("sala");
-                            }}
-                          >
-                            <LobbyIcon name="chave" />
-                            <b>Criar Sala</b>
-                            <small>Com código</small>
-                          </button>
+                          {/* CRIAR SALA é o 4º modo da lista
+                              acima (v204): apertar só seleciona,
+                              JOGAR abre a SALA PRIVADA */}
                         </div>
 
                         {homeMode === "bot" && (
@@ -7895,7 +7910,9 @@ function BravoGame() {
                                 ? "Jogar contra o Bot: escolher arma e dificuldade"
                                 : homeMode === "online"
                                   ? "Jogar Ranqueada BR: escolher a arma antes de entrar na busca"
-                                  : `Jogar ${selectedMode.aria}`
+                                  : homeMode === "sala"
+                                    ? "Jogar Criar Sala: abrir a Sala Privada pra criar com código ou entrar com o código de um amigo"
+                                    : `Jogar ${selectedMode.aria}`
                             }
                             onClick={playSelected}
                           >
@@ -8315,16 +8332,73 @@ function BravoGame() {
                         true,
                       )}
                     </div>
-                    <span className="field-label local-label-blue local-label-flow">
-                      PERSONAGEM DO AZUL:{" "}
-                      <b>{visualName(equippedVisualId)}</b>{" "}
-                      <small>(muda em Personagens)</small>
+                    <span className="field-label local-label-blue">
+                      PERSONAGEM DO AZUL · EMBAIXO
                     </span>
+                    <div
+                      className="character-mini-row local-characters-blue"
+                      role="group"
+                      aria-label="Personagem do azul"
+                    >
+                      {/* lista inteira de Personagens pro
+                          azul (dono da conta): Ninja e Rei
+                          Dourado entram pelo cadeado da
+                          patente, igual à tela Personagens;
+                          tocar equipa nele e vale na partida */}
+                      {VISUALS.map((v) => {
+                        const blueLocked = !visualUnlocked(
+                          v,
+                          points,
+                          onlineWins,
+                        );
+                        const blueEquipped = equippedVisualId === v.id;
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            className={`character-mini${blueEquipped ? " on" : ""}${blueLocked ? " locked" : ""}`}
+                            aria-pressed={blueEquipped}
+                            aria-label={
+                              blueLocked
+                                ? `${v.name} do azul, bloqueado. Libera chegando na patente ${v.unlockRank}, com ${fmtPoints(v.unlockPoints)} pontos${v.unlockWins !== null ? `, ou vencendo ${v.unlockWins} partidas no online` : ""}.`
+                                : `Azul equipa ${v.name}`
+                            }
+                            onClick={() => {
+                              unlockAudio();
+                              if (!blueLocked) pickVisual(v);
+                            }}
+                          >
+                            {blueEquipped && (
+                              <span
+                                className="weapon-check character-check"
+                                aria-hidden="true"
+                              >
+                                <LobbyIcon name="check" />
+                              </span>
+                            )}
+                            <CharacterPreview
+                              id={v.preview}
+                              className="character-mini-img"
+                            />
+                            <small>
+                              {blueLocked ? (
+                                <>
+                                  <LobbyIcon name="cadeado" />
+                                  {v.unlockRank}
+                                </>
+                              ) : (
+                                v.short
+                              )}
+                            </small>
+                          </button>
+                        );
+                      })}
+                    </div>
                     <span className="field-label local-label-red">
                       PERSONAGEM DO VERMELHO · EM CIMA
                     </span>
                     <div
-                      className="character-mini-row"
+                      className="character-mini-row local-characters-red"
                       role="group"
                       aria-label="Personagem do vermelho"
                     >
