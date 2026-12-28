@@ -175,10 +175,36 @@ const FIELDS = actionFields<typeof Actions>();
 // Vale pro Contra Bot Difícil e pro bot da ranqueada em
 // Diamante/Mestre. Fácil e Normal intactos; dano, vida,
 // músicas e gemido intactos.
-const GAME_VERSION = "v192";
+// v193: lobby redesenhado seguindo a referência do dono —
+// barra superior metálica compacta (avatar chanfrado na cor
+// da patente, nome, patente, XP + Nv.; pontos e Ajustes com
+// engrenagem à direita), herói grande no centro com rosto e
+// arma livres, logo RUSH STRIKE metálico abaixo do
+// personagem, Personagens e Top Regional na lateral
+// esquerda, painel metálico com cartões de arena com imagem,
+// modos chanfrados e JOGAR laranja/vermelho em largura
+// total. Só visual do menu: lógica, servidor, contas,
+// ranking, salas, modos, músicas e gemido intactos.
+// v194: as 4 miniaturas dos cartões de arena saíram dos
+// .webp binários e entraram no código como texto (data URI
+// base64 em client/src/arena-art.ts), porque a ferramenta
+// de push pro GitHub só aceita arquivo de texto UTF-8.
+// Mesmas imagens da v193 reduzidas pro tamanho do cartão:
+// visual do lobby igual, lógica/músicas/gemido intactos.
+const GAME_VERSION = "v194";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
+// miniaturas dos cartões de arena embutidas como texto
+// (data URI base64 em arena-art.ts): a ferramenta de push
+// pro GitHub só aceita arquivo de texto UTF-8, .webp
+// binário não sobe — mesmas imagens da v193, visual igual
+import {
+  arenaApocalipseImg,
+  arenaFaroesteImg,
+  arenaFerroVelhoImg,
+  arenaNeonImg,
+} from "./arena-art";
 import {
   Game,
   MATCH_EMOJIS,
@@ -3153,6 +3179,8 @@ type LobbyIconName =
   | "alerta"
   | "cacto"
   | "check"
+  | "engrenagem"
+  | "gema"
   | "sair";
 
 function LobbyIcon({
@@ -3247,6 +3275,18 @@ function LobbyIcon({
       </>
     ),
     check: <path d="M4.5 12.5 9.8 17.8 19.5 6.5" />,
+    engrenagem: (
+      <>
+        <circle cx="12" cy="12" r="3.4" />
+        <path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" />
+      </>
+    ),
+    gema: (
+      <>
+        <path d="M12 3.2 19 10l-7 10.8L5 10z" />
+        <path d="M5 10h14M12 3.2 8.8 10l3.2 10.8L15.2 10z" />
+      </>
+    ),
     sair: (
       <>
         <path d="M14 4h4.5a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18.5 20H14" />
@@ -7001,7 +7041,7 @@ function BravoGame() {
                     {
                       id: "bot" as const,
                       label: "Bot",
-                      sub: "treino",
+                      sub: "Treino",
                       icon: "robo" as LobbyIconName,
                       aria: "Contra Bot, treino sozinho",
                     },
@@ -7015,7 +7055,7 @@ function BravoGame() {
                     {
                       id: "online" as const,
                       label: "Ranqueada",
-                      sub: "vale rank",
+                      sub: "Vale rank",
                       icon: "globo" as LobbyIconName,
                       aria: "Ranqueada BR, online valendo rank",
                     },
@@ -7033,24 +7073,28 @@ function BravoGame() {
                     {
                       id: "classica" as const,
                       label: "Neon",
+                      img: arenaNeonImg,
                       icon: "raio" as LobbyIconName,
                       color: "#22d3ee",
                     },
                     {
                       id: "ferro-velho" as const,
                       label: "Ferro-Velho",
+                      img: arenaFerroVelhoImg,
                       icon: "chave" as LobbyIconName,
                       color: "#fb923c",
                     },
                     {
                       id: "pos-apocalipse" as const,
                       label: "Apocalipse",
+                      img: arenaApocalipseImg,
                       icon: "alerta" as LobbyIconName,
                       color: "#a3e635",
                     },
                     {
                       id: "faroeste" as const,
                       label: "Faroeste",
+                      img: arenaFaroesteImg,
                       icon: "cacto" as LobbyIconName,
                       color: "#fbbf24",
                     },
@@ -7081,66 +7125,88 @@ function BravoGame() {
                   };
                   return (
                     <>
-                      {/* banner de perfil no topo: o angelical/
-                          verificado (selo V + asa branca) só
-                          pro perfil verificado, o simples pros
-                          outros (avatar, nome, patente, XP, Nv.);
-                          pontos e o ícone do Top Regional ficam
-                          fora do banner, numa faixa limpa logo
-                          abaixo dele, sem cortar nada na borda da
-                          tela. Configuração é um lugar só: o botão
-                          Ajustes ao lado do JOGAR (sem engrenagem
-                          duplicada aqui em cima). Tocar no banner
-                          abre o perfil completo */}
+                      {/* barra superior metálica compacta
+                          (referência do dono, v193): esquerda
+                          avatar chanfrado na cor da patente,
+                          nome, patente com ícone e barra fina
+                          de XP + Nv. (tocar abre o perfil; o
+                          selo de verificado continua só do
+                          perfil verificado); direita pílula de
+                          pontos e Ajustes com engrenagem (o
+                          mesmo botão que morava ao lado do
+                          JOGAR, abre a tela do modo) */}
                       <header className="lobby-topbar">
-                        {/* tocar no banner abre o perfil */}
                         <button
                           type="button"
                           className="lobby-profile"
+                          style={
+                            { "--rank-color": rank.color } as CSSProperties
+                          }
                           aria-label={`Perfil de ${playerName || "Bravo"}${myVerified ? ", verificado de influenciador" : ""}. Patente ${rank.label}${rank.nextLabel ? `, faltam ${fmtPoints(rank.toNext)} pontos pra ${rank.nextLabel}` : ", patente máxima"}. Nível ${lvl.level}, ${lvl.into} de ${lvl.need} XP. Toca pra abrir teu perfil.`}
                           onClick={() => {
                             unlockAudio();
                             setMenuView("profile");
                           }}
                         >
-                          <ProfileBanner
-                            name={playerName || "Bravo"}
-                            points={points}
-                            verified={myVerified}
-                            level={lvl.level}
-                            xpInto={lvl.into}
-                            xpNeed={lvl.need}
-                            avatarId={equippedId}
-                          />
-                        </button>
-                        <div className="lobby-topbar-strip">
-                          <span
-                            className="lobby-points"
-                            aria-label={`${fmtPoints(points)} pontos`}
-                          >
-                            {fmtPoints(points)}
-                            <small>pontos</small>
+                          <span className="lobby-avatar-wrap" aria-hidden="true">
+                            <span className="lobby-avatar">
+                              <CharacterPreview
+                                id={equippedId}
+                                className="lobby-avatar-img"
+                              />
+                            </span>
+                            {myVerified && <VerifiedHexSeal />}
                           </span>
-                          <span
-                            className="lobby-topbar-strip-spacer"
-                            aria-hidden="true"
-                          />
-                          {/* troféu com o nome do lado: só o
-                              ícone o dono não reconheceu como
-                              Top Regional */}
-                          <button
-                            type="button"
-                            className="lobby-icon-btn lobby-top-btn"
-                            aria-label="Top Regional, classificação dos melhores jogadores"
-                            onClick={() => {
-                              unlockAudio();
-                              setMenuView("ranking");
-                            }}
-                          >
-                            <LobbyIcon name="trofeu" />
-                            <span>Top Regional</span>
-                          </button>
-                        </div>
+                          <span className="lobby-profile-text">
+                            <b className="lobby-profile-name">
+                              {playerName || "Bravo"}
+                            </b>
+                            <span className="lobby-profile-rank">
+                              <RankEmblem
+                                name={rank.name}
+                                pips={rank.divIdx + 1}
+                              />
+                              <span>{rank.label}</span>
+                            </span>
+                            <span className="lobby-profile-xp" aria-hidden="true">
+                              <span className="lobby-profile-xp-bar">
+                                <span
+                                  style={{
+                                    width: `${lvl.need > 0 ? Math.min(100, Math.max(3, (lvl.into / lvl.need) * 100)) : 3}%`,
+                                  }}
+                                />
+                              </span>
+                              <span className="lobby-profile-level">
+                                Nv. {lvl.level}
+                              </span>
+                            </span>
+                          </span>
+                        </button>
+                        <span
+                          className="lobby-points"
+                          aria-label={`${fmtPoints(points)} pontos`}
+                        >
+                          <LobbyIcon name="gema" />
+                          {fmtPoints(points)}
+                          <small>PTS</small>
+                        </span>
+                        <button
+                          type="button"
+                          className="lobby-setup-top"
+                          aria-label={
+                            homeMode === "online"
+                              ? "Ajustes da Ranqueada: arma, sala com amigo por código e configurações do jogo"
+                              : homeMode === "local"
+                                ? "Ajustes do X1 Local: armas, personagem do vermelho e configurações do jogo"
+                                : homeMode === "duo"
+                                  ? "Ajustes do Duo: arma, dificuldade dos bots e configurações do jogo"
+                                  : "Ajustes do Contra Bot: arma, dificuldade e configurações do jogo"
+                          }
+                          onClick={openModeSetup}
+                        >
+                          <LobbyIcon name="engrenagem" />
+                          <small>Ajustes</small>
+                        </button>
                       </header>
 
                       {/* toast flutuante (some sozinho em 3s,
@@ -7167,25 +7233,17 @@ function BravoGame() {
                         </button>
                       )}
 
-                      {/* logo tático no centro-alto sobre a
-                          arte: vinheta escura atrás e gradiente
-                          metálico azul/vermelho, sem subtítulo
-                          (o dono mandou tirar a pill "X1 ·
-                          primeiro a 4 rodadas" em 2026-12-27).
-                          O crédito e a versão moram no rodapé,
-                          fora daqui */}
-                      <div className="lobby-title">
-                        <h1 className="game-title hero-title">
-                          <span className="a">RUSH</span>{" "}
-                          <span className="b">STRIKE</span>
-                        </h1>
-                      </div>
+                      <div
+                        className="lobby-spacer lobby-spacer-top"
+                        aria-hidden="true"
+                      />
 
-                      {/* atalho lateral em vidro escuro, só
-                          Personagens (soldados e skins na mesma
-                          tela), encostado na esquerda pra não
-                          poluir o centro da arte; o Sair saiu
-                          daqui e mora dentro dos Ajustes */}
+                      {/* atalhos verticais na esquerda
+                          (referência v193): Personagens e Top
+                          Regional em botões metálicos
+                          chanfrados, ícone em cima do nome,
+                          sem tapar o rosto nem a arma do
+                          herói no centro */}
                       <div className="lobby-side">
                         <button
                           type="button"
@@ -7196,8 +7254,20 @@ function BravoGame() {
                             setMenuView("characters");
                           }}
                         >
-                          <LobbyIcon name="jogador" />
+                          <LobbyIcon name="dois" />
                           <span>Personagens</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="lobby-side-btn"
+                          aria-label="Top Regional, classificação dos melhores jogadores"
+                          onClick={() => {
+                            unlockAudio();
+                            setMenuView("ranking");
+                          }}
+                        >
+                          <LobbyIcon name="trofeu" />
+                          <span>Top Regional</span>
                         </button>
                       </div>
 
@@ -7221,13 +7291,24 @@ function BravoGame() {
 
                       <div className="lobby-spacer" aria-hidden="true" />
 
+                      {/* logo metálico abaixo do personagem,
+                          sem cobrir o rosto nem a arma: RUSH
+                          branco/prata e STRIKE vermelho,
+                          empilhados como na referência */}
+                      <div className="lobby-title">
+                        <h1 className="game-title hero-title">
+                          <span className="a">RUSH</span>
+                          <span className="b">STRIKE</span>
+                        </h1>
+                      </div>
+
                       {/* painel de baixo: mapa, modo e JOGAR */}
                       <div
                         className={`lobby-dock${homeMode === "bot" ? " has-difficulty" : ""}`}
                       >
                         <div className="lobby-dock-head">
                           <span>Arena da 1ª rodada</span>
-                          <small>muda a cada rodada</small>
+                          <small>Muda a cada rodada</small>
                         </div>
                         <div
                           className="lobby-arenas"
@@ -7249,8 +7330,15 @@ function BravoGame() {
                                 pickArena(a.id);
                               }}
                             >
-                              <LobbyIcon name={a.icon} />
-                              <span>{a.label}</span>
+                              <img
+                                src={a.img}
+                                alt=""
+                                aria-hidden="true"
+                                className="lobby-arena-img"
+                              />
+                              <span className="lobby-arena-name">
+                                {a.label}
+                              </span>
                               {arena === a.id && (
                                 <span
                                   className="lobby-arena-check"
@@ -7336,30 +7424,13 @@ function BravoGame() {
                               <small>{selectedMode.label}</small>
                             </span>
                           </button>
-                          <button
-                            type="button"
-                            className="lobby-setup"
-                            aria-label={
-                              homeMode === "online"
-                                ? "Ajustes da Ranqueada: arma, sala com amigo por código e configurações do jogo"
-                                : homeMode === "local"
-                                  ? "Ajustes do X1 Local: armas, personagem do vermelho e configurações do jogo"
-                                  : homeMode === "duo"
-                                    ? "Ajustes do Duo: arma, dificuldade dos bots e configurações do jogo"
-                                    : "Ajustes do Contra Bot: arma, dificuldade e configurações do jogo"
-                            }
-                            onClick={openModeSetup}
-                          >
-                            <LobbyIcon name="ajustes" />
-                            <small>Ajustes</small>
-                          </button>
                         </div>
                       </div>
 
                       {/* crédito e versão discretos no rodapé
                           da tela inicial, longe do logo */}
                       <p className="lobby-footer-credit">
-                        Rush Strike · {GAME_VERSION}
+                        {GAME_VERSION}
                       </p>
                     </>
                   );

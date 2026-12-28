@@ -5298,3 +5298,749 @@ button.ghost.settings-btn {
 .ctl-kit .ctl-label {
   top: calc(100% - 16px);
 }
+
+/* ---------- v193: lobby metálico tático (referência do dono) ----------
+   Barra superior obsidiana/grafite chanfrada, herói grande no
+   centro com rosto e arma livres, logo RUSH (prata) / STRIKE
+   (vermelho) empilhado abaixo do personagem, Personagens e
+   Top Regional na lateral esquerda, painel metálico com
+   cartões de arena com imagem, modos chanfrados e JOGAR
+   laranja/vermelho em largura total. Só visual do menu:
+   botões, modos, contas, ranking e lógica intactos. Os
+   tamanhos acompanham a altura da tela (dvh) pra caber sem
+   cortar em celular baixo, com o JOGAR sempre visível acima
+   da barra do app (respiro inferior do .home-menu). */
+.home-menu {
+  gap: clamp(6px, 1dvh, 10px);
+  padding-left: 12px;
+  padding-right: 12px;
+}
+/* herói deslocado pra baixo e um pouco menor no retrato: o
+   rosto sai de trás da barra superior e a arma inteira fica
+   acima do logo; as pernas somem atrás do painel */
+@media (max-aspect-ratio: 3/4) {
+  .lobby-bg-home {
+    top: 3dvh;
+    bottom: auto;
+    height: 86dvh;
+    object-position: 70% 50%;
+    -webkit-mask-image: linear-gradient(
+      180deg,
+      transparent 0,
+      #000 5dvh,
+      #000 calc(100% - 7dvh),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      180deg,
+      transparent 0,
+      #000 5dvh,
+      #000 calc(100% - 7dvh),
+      transparent 100%
+    );
+  }
+}
+.lobby-shade {
+  background:
+    linear-gradient(180deg, rgba(3, 6, 12, 0.78) 0%, rgba(3, 6, 12, 0) 22%),
+    linear-gradient(0deg, rgba(3, 6, 12, 0.9) 0%, rgba(3, 6, 12, 0) 42%),
+    radial-gradient(125% 92% at 50% 40%, rgba(3, 6, 12, 0) 58%, rgba(3, 6, 12, 0.5) 100%);
+}
+.lobby-tint {
+  opacity: 0.55;
+}
+
+/* barra superior metálica compacta */
+.home-menu .lobby-topbar {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  border: 1px solid rgba(203, 213, 225, 0.3);
+  border-radius: 4px;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 12px),
+    calc(100% - 20px) 100%,
+    20px 100%,
+    0 calc(100% - 12px)
+  );
+  background: linear-gradient(
+    180deg,
+    #262f3b 0%,
+    #161d27 52%,
+    #0c1119 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -10px 18px rgba(0, 0, 0, 0.45);
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.55));
+}
+.home-menu .lobby-profile {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.lobby-avatar-wrap {
+  position: relative;
+  flex: none;
+}
+.lobby-avatar {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: clamp(42px, 6.2dvh, 52px);
+  height: clamp(42px, 6.2dvh, 52px);
+  overflow: hidden;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--rank-color, #e8a06a) 85%, #ffffff),
+    var(--rank-color, #e8a06a) 55%,
+    color-mix(in srgb, var(--rank-color, #e8a06a) 55%, #000000)
+  );
+}
+/* miolo escuro da moldura chanfrada na cor da patente */
+.lobby-avatar::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  background: linear-gradient(165deg, #2a3442, #10161f 75%);
+}
+.lobby-avatar-img {
+  position: relative;
+  z-index: 1;
+  width: 86%;
+  height: auto;
+  margin-top: 3px;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.6));
+}
+.lobby-avatar-wrap .profile-seal {
+  width: 16px;
+  height: 16px;
+  top: -5px;
+  right: -6px;
+}
+.lobby-profile-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lobby-profile-name {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+.lobby-profile-rank {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  line-height: 1.15;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--rank-color, #e8a06a);
+}
+.lobby-profile-rank .rank-emblem {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.lobby-profile-xp {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+}
+.lobby-profile-xp-bar {
+  display: block;
+  width: min(96px, 34vw);
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.18);
+}
+.lobby-profile-xp-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #d97706, #fde68a);
+}
+.lobby-profile-level {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid rgba(203, 213, 225, 0.35);
+  border-radius: 4px;
+  background: rgba(8, 12, 18, 0.65);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+/* pílula de pontos e Ajustes à direita da barra */
+.home-menu .lobby-points {
+  align-self: center;
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: 5px;
+  clip-path: polygon(
+    7px 0,
+    calc(100% - 7px) 0,
+    100% 7px,
+    100% calc(100% - 7px),
+    calc(100% - 7px) 100%,
+    7px 100%,
+    0 calc(100% - 7px),
+    0 7px
+  );
+  border-color: rgba(251, 191, 36, 0.45);
+  background: linear-gradient(180deg, #1d2531, #0d1219);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: #fbbf24;
+  font-size: 13px;
+}
+.home-menu .lobby-points .lobby-icon {
+  width: 14px;
+  height: 14px;
+  color: #f59e0b;
+}
+.home-menu .lobby-points small {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: rgba(251, 191, 36, 0.8);
+}
+.lobby-setup-top {
+  appearance: none;
+  flex: none;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 5px;
+  border: none;
+  background: none;
+  color: #dbe4ee;
+  font-family: inherit;
+  cursor: pointer;
+}
+.lobby-setup-top .lobby-icon {
+  width: 21px;
+  height: 21px;
+}
+.lobby-setup-top small {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #aeb9c8;
+}
+.lobby-setup-top:active {
+  transform: scale(0.93);
+}
+
+/* atalhos verticais metálicos na esquerda */
+.home-menu .lobby-side {
+  gap: 8px;
+}
+.home-menu .lobby-side-btn {
+  width: 78px;
+  min-height: clamp(58px, 8.6dvh, 74px);
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 5px;
+  border-radius: 4px;
+  clip-path: polygon(
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 calc(100% - 10px),
+    0 10px
+  );
+  border-color: rgba(203, 213, 225, 0.3);
+  background: linear-gradient(180deg, rgba(38, 47, 59, 0.92), rgba(13, 18, 26, 0.94));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.5));
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.12;
+  text-align: center;
+}
+.home-menu .lobby-side-btn .lobby-icon {
+  width: 23px;
+  height: 23px;
+  color: #e8eef6;
+}
+.home-menu .lobby-character {
+  top: 30%;
+  right: 3%;
+}
+.home-menu .home-stage-character-img {
+  width: clamp(62px, 17vw, 82px);
+}
+
+/* logo empilhado abaixo do personagem, encostando no painel */
+.home-menu .lobby-title {
+  margin: 0 0 -12px;
+  padding: 0;
+  z-index: 2;
+}
+.home-menu .lobby-title::before {
+  inset: -10px -40px -6px;
+  background:
+    radial-gradient(42% 72% at 50% 50%, rgba(2, 7, 18, 0.55), rgba(2, 7, 18, 0) 72%);
+}
+.home-menu .lobby-title .game-title.hero-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  font-size: clamp(30px, 5.4dvh, 46px);
+  line-height: 0.94;
+  letter-spacing: 0.03em;
+}
+.home-menu .lobby-title .game-title.hero-title .a {
+  background-image: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #e8eef6 34%,
+    #aeb9c8 58%,
+    #6b7a8d 82%,
+    #dbe4ee 100%
+  );
+  filter:
+    drop-shadow(0 2px 0 rgba(2, 10, 20, 0.9))
+    drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6));
+}
+.home-menu .lobby-title .game-title.hero-title .b {
+  background-image: linear-gradient(
+    180deg,
+    #ffe4e0 0%,
+    #fca5a5 26%,
+    #ef4444 54%,
+    #b91c1c 80%,
+    #7f1d1d 100%
+  );
+  filter:
+    drop-shadow(0 2px 0 rgba(30, 4, 8, 0.9))
+    drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6))
+    drop-shadow(0 0 12px rgba(239, 68, 68, 0.35));
+}
+
+/* painel metálico de baixo */
+.home-menu .lobby-dock {
+  gap: 7px;
+  padding: 17px 12px 11px;
+  border-radius: 4px;
+  clip-path: polygon(
+    16px 0,
+    calc(100% - 16px) 0,
+    100% 16px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 calc(100% - 10px),
+    0 16px
+  );
+  border-color: rgba(203, 213, 225, 0.32);
+  background: linear-gradient(
+    180deg,
+    rgba(34, 43, 55, 0.97) 0%,
+    rgba(19, 26, 36, 0.97) 46%,
+    rgba(10, 14, 21, 0.98) 100%
+  );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  filter: drop-shadow(0 18px 36px rgba(0, 0, 0, 0.6));
+}
+.home-menu .lobby-dock-head {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: #dbe4ee;
+}
+.home-menu .lobby-dock-head small {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: #8b98a9;
+}
+.home-menu .lobby-modes-head {
+  margin-top: 2px;
+}
+
+/* cartões de arena com imagem */
+.home-menu .lobby-arenas {
+  gap: 7px;
+}
+.home-menu .lobby-arena {
+  min-height: clamp(48px, 6.6dvh, 60px);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  border-color: rgba(226, 232, 240, 0.22);
+  background: #0d1219;
+}
+.home-menu .lobby-arena::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    180deg,
+    rgba(4, 8, 14, 0) 42%,
+    rgba(4, 8, 14, 0.82) 100%
+  );
+  pointer-events: none;
+}
+.lobby-arena-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.82) saturate(0.92);
+  pointer-events: none;
+}
+.home-menu .lobby-arena-name {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  z-index: 2;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  text-align: left;
+  color: #f1f5f9;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+.home-menu .lobby-arena.on {
+  border-color: var(--map-color);
+  background: #0d1219;
+  box-shadow: inset 0 0 0 1px var(--map-color);
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--map-color) 75%, transparent));
+}
+.home-menu .lobby-arena.on .lobby-arena-img {
+  filter: brightness(1.08) saturate(1.18);
+}
+.home-menu .lobby-arena-check {
+  top: 5px;
+  right: 5px;
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+  border: 1px solid var(--map-color);
+  background: rgba(8, 12, 18, 0.88);
+  color: #ffffff;
+  box-shadow: none;
+}
+.home-menu .lobby-arena-check .lobby-icon {
+  width: 10px;
+  height: 10px;
+  color: #ffffff;
+}
+
+/* modos chanfrados: ícone + nome, subtítulo embaixo */
+.home-menu .lobby-modes {
+  gap: 7px;
+}
+.home-menu .lobby-mode {
+  min-height: clamp(46px, 6.2dvh, 56px);
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 1px 5px;
+  padding: 6px 3px;
+  border-radius: 3px;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+  border-color: rgba(203, 213, 225, 0.24);
+  background: linear-gradient(180deg, #232d3a, #121922);
+  color: #c3cedd;
+}
+.home-menu .lobby-mode .lobby-icon {
+  width: 16px;
+  height: 16px;
+}
+.home-menu .lobby-mode b {
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #e8eef6;
+}
+.home-menu .lobby-mode small {
+  flex-basis: 100%;
+  font-size: 9.5px;
+  text-transform: none;
+  color: #8b98a9;
+}
+.home-menu .lobby-mode.on {
+  border-color: color-mix(in srgb, var(--lobby-accent) 85%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--lobby-accent) 34%, #1a2431),
+    color-mix(in srgb, var(--lobby-accent) 16%, #0d141f)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lobby-accent) 55%, transparent);
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--lobby-accent) 55%, transparent));
+  color: var(--lobby-accent);
+}
+.home-menu .lobby-mode.on b {
+  color: #ffffff;
+}
+.home-menu .lobby-mode.on small {
+  color: color-mix(in srgb, var(--lobby-accent) 45%, #ffffff);
+}
+
+/* nível do Bot: pílulas chanfradas no mesmo painel */
+.home-menu .lobby-difficulty-btn {
+  border-radius: 3px;
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px),
+    0 8px
+  );
+  border-color: rgba(203, 213, 225, 0.24);
+  background: linear-gradient(180deg, #232d3a, #121922);
+}
+.home-menu .lobby-dock.has-difficulty .lobby-arena {
+  min-height: clamp(44px, 5.9dvh, 54px);
+}
+.home-menu .lobby-dock.has-difficulty .lobby-mode {
+  min-height: clamp(43px, 5.6dvh, 51px);
+}
+.home-menu .lobby-dock.has-difficulty .lobby-play {
+  min-height: clamp(50px, 6.7dvh, 60px);
+}
+
+/* JOGAR laranja/vermelho metálico em largura total */
+.home-menu .lobby-play-row {
+  gap: 0;
+}
+.home-menu .lobby-play {
+  width: 100%;
+  min-height: clamp(54px, 7.4dvh, 66px);
+  gap: 10px;
+  border-radius: 4px;
+  clip-path: polygon(
+    14px 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    14px 100%,
+    0 calc(100% - 14px),
+    0 14px
+  );
+  background:
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.09) 0 10px,
+      rgba(255, 255, 255, 0) 10px 26px
+    ),
+    linear-gradient(
+      100deg,
+      #7f1d1d 0%,
+      #b91c1c 22%,
+      #dc2626 42%,
+      #ea580c 68%,
+      #f59e0b 92%,
+      #d97706 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -4px 0 rgba(0, 0, 0, 0.28);
+  filter: drop-shadow(0 12px 24px rgba(220, 38, 38, 0.4));
+}
+.home-menu .lobby-play-icon {
+  width: 22px;
+  height: 22px;
+}
+.home-menu .lobby-play-text {
+  align-items: center;
+}
+.home-menu .lobby-play-text b {
+  font-size: clamp(21px, 3.2dvh, 27px);
+  letter-spacing: 0.09em;
+}
+.home-menu .lobby-play-text small {
+  font-size: 10px;
+  letter-spacing: 0.24em;
+}
+.home-menu .lobby-footer-credit {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: rgba(203, 213, 225, 0.7);
+}
+
+/* telas estreitas: barra superior sem apertar nome/pontos */
+@media (max-width: 380px) {
+  .lobby-profile-name {
+    font-size: 13.5px;
+  }
+  .lobby-profile-xp-bar {
+    width: 58px;
+  }
+  .home-menu .lobby-points {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .home-menu .lobby-side-btn {
+    width: 70px;
+    font-size: 10px;
+  }
+  .home-menu .lobby-mode b {
+    font-size: 10.5px;
+  }
+  .home-menu .lobby-arena-name {
+    font-size: 8.5px;
+  }
+}
+
+/* telas baixas: aperta o lobby sem esconder nada e sem
+   cobrir o rosto/arma — JOGAR continua inteiro visível */
+@media (max-height: 700px) {
+  .home-menu .lobby-topbar {
+    padding: 6px 9px 8px;
+  }
+  .lobby-avatar {
+    width: 40px;
+    height: 40px;
+  }
+  .lobby-profile-name {
+    font-size: 13.5px;
+  }
+  .home-menu .lobby-side-btn {
+    width: 70px;
+    min-height: 54px;
+  }
+  .home-menu .lobby-side-btn .lobby-icon {
+    width: 19px;
+    height: 19px;
+  }
+  .home-menu .lobby-title .game-title.hero-title {
+    font-size: clamp(26px, 4.6dvh, 36px);
+  }
+  .home-menu .lobby-dock {
+    gap: 6px;
+    padding: 14px 10px 9px;
+  }
+  .home-menu .lobby-arena,
+  .home-menu .lobby-dock.has-difficulty .lobby-arena {
+    min-height: 44px;
+  }
+  .home-menu .lobby-mode,
+  .home-menu .lobby-dock.has-difficulty .lobby-mode {
+    min-height: 42px;
+  }
+  .home-menu .lobby-play,
+  .home-menu .lobby-dock.has-difficulty .lobby-play {
+    min-height: 50px;
+  }
+  .home-menu .lobby-play-text b {
+    font-size: 20px;
+  }
+  .home-menu .lobby-difficulty-btn {
+    min-height: 32px;
+  }
+}
+@media (max-height: 600px) {
+  .home-menu .lobby-side-btn {
+    min-height: 48px;
+    font-size: 9.5px;
+  }
+  .home-menu .lobby-title .game-title.hero-title {
+    font-size: 25px;
+  }
+  .home-menu .lobby-arena,
+  .home-menu .lobby-dock.has-difficulty .lobby-arena {
+    min-height: 40px;
+  }
+  .home-menu .lobby-mode,
+  .home-menu .lobby-dock.has-difficulty .lobby-mode {
+    min-height: 38px;
+  }
+  .home-menu .lobby-play,
+  .home-menu .lobby-dock.has-difficulty .lobby-play {
+    min-height: 46px;
+  }
+  .home-menu .lobby-dock-head {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-menu .lobby-arena,
+  .home-menu .lobby-mode,
+  .home-menu .lobby-play {
+    transition: none;
+  }
+}
