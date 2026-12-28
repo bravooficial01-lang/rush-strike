@@ -37,6 +37,13 @@
 //   ranqueada já resolvida nunca volta a ficar ativa. A
 //   fusão é sempre da MESMA linha (mesma chave primária):
 //   progresso, XP e selo de uma conta nunca vazam pra outra.
+// - v216: a marca de reparo único da conta do dono
+//   (owner_repairs) espelha junto, e o reparo em si roda
+//   DEPOIS da baixa (repairOwnerMirrorRows em actions.ts,
+//   chamado entre neonPull e neonPush de cada ação durável):
+//   migração local roda antes da baixa e pegava zero linhas
+//   no servidor externo, era por isso que a conta pública
+//   continuava Bronze I/1.000 mesmo depois do deploy.
 // - Salas, fila de busca e eventos da partida NÃO vão pro
 //   Neon: são estado passageiro da partida, e o sync da
 //   partida (10x/s) nunca espera o banco externo — ping da
@@ -268,6 +275,18 @@ const TABLES: DurableTable[] = [
       bigint("created_at"),
       bigint("updated_at"),
     ],
+  },
+  {
+    // marca de reparo único da conta do dono (v216): sobe e
+    // desce junto com as contas pra redeploy/servidor novo
+    // não reaplicar o piso do Ouro IV nem desfazer derrota
+    // jogada depois do reparo
+    name: "owner_repairs",
+    primaryKey: ["subject"],
+    local: schema.ownerRepairs,
+    localPk: schema.ownerRepairs.subject,
+    versioned: true,
+    columns: [text("subject"), bigint("repaired_at"), bigint("updated_at")],
   },
   {
     name: "profile_control_spots",

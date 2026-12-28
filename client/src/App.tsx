@@ -402,6 +402,21 @@ const FIELDS = actionFields<typeof Actions>();
 // é rebaixado por snapshot velho ao reentrar. A versão
 // mostrada continua v1.0. Músicas e gemido intactos; nenhum
 // binário novo.
+// v216: ele fez o deploy da v215 e a conta pública continuou
+// Bronze I, Nv. 1, 1.000 pontos, sem verificado. Causa: a
+// migração roda no banco local antes da baixa do Neon (no
+// Render pegou zero linhas) e a trava de data bloqueava a
+// conta resetada mesmo com senha certa/chave salva. Correção
+// só no servidor: reparo único pós-pull do Neon (só a linha
+// exata danielserra que já existia, janela até 2027-01-04
+// 19:16 -03) devolvendo Ouro IV 2.100/verificado/Nv. 7 sem
+// apagar derrotas nem trocar a senha, marca de reparo
+// espelhada no Neon pra piso aplicar uma vez só, e prova de
+// posse de verdade (senha certa ou chave salva validada)
+// restaurando sem trava de data — Entrar entra direto, sem
+// Criar Conta duas vezes. Abrir o jogo logo depois do deploy
+// já aplica o reparo. Cliente, músicas e gemido intactos;
+// versão mostrada continua v1.0.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";

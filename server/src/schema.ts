@@ -411,6 +411,23 @@ export const roomEventBullets = sqliteTable(
   (t) => [primaryKey({ columns: [t.eventId, t.idx] })],
 );
 
+// Marca de reparo único da conta do dono (v216): uma linha
+// por registro já reparado ("profile:<id>" ou
+// "player:<token>") da conta exata danielserra, pra
+// restauração do Ouro IV que a cópia velha do espelho Neon
+// derrubou aplicar UMA vez só — depois da marca, derrota de
+// verdade derruba os pontos normalmente, sem o piso ficar
+// levantando a patente de volta. A marca espelha no Neon
+// junto com as contas (server/src/neon.ts), então redeploy/
+// servidor novo não reaplica o reparo nem desfaz derrota
+// jogada depois dele. Nenhuma outra conta tem marca nem
+// ganha nada com esta tabela.
+export const ownerRepairs = sqliteTable("owner_repairs", {
+  subject: text("subject").primaryKey(),
+  repairedAt: integer("repaired_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 // Layout dos botões do perfil: uma linha por botão (joystick,
 // atirar, escudo, kit, granada) com o centro dele em fração da
 // tela e o multiplicador do tamanho. Sem linha = botão no

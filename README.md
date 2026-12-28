@@ -3,7 +3,45 @@
 Jogo de tiro x1 pra celular (React + TypeScript no cliente, ações de
 servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
-Versão do jogo neste pacote: **v215** (rodapé do jogo: v1.0).
+Versão do jogo neste pacote: **v216** (rodapé do jogo: v1.0).
+
+Novidade da v216: o dono fez o deploy da v215 no Render e a
+conta pública continuou Bronze I, Nv. 1, 1.000 pontos, sem
+verificado. Causa confirmada no código: (1) a migração 0039
+roda no banco local ANTES da baixa do Neon — no servidor
+externo a linha dele ainda não estava no banco local, o
+UPDATE pegou zero linhas e a baixa trouxe a cópia resetada
+do Neon; (2) a conta resetada nasceu depois do corte de
+data e sem selo, e a guarda da restauração bloqueava
+justamente ela, mesmo com a senha certa no Entrar ou a
+chave salva no aparelho dele. Correção, só texto no
+servidor: reparo único pós-pull (`repairOwnerMirrorRows` em
+`server/src/actions.ts`, entre `neonPull` e `neonPush` de
+toda ação durável) — só a linha exata danielserra que já
+existia antes desta correção (criada até 2026-12-28 19:40
+-03) e só dentro da janela até 2027-01-04 19:16 -03 volta
+pra Ouro IV (2.100 pontos, ou maior provado no histórico),
+verificado, Nv. 7 (900 XP), pelo menos 2 vitórias, derrotas
+preservadas e senha guardada intocada, subindo reparada pro
+Neon na mesma ação; marca de reparo único
+(`owner_repairs`, migração
+`drizzle/0040_reparo_dono_pos_pull_neon.sql`, espelhada no
+Neon em `server/src/neon.ts`) pra piso aplicar uma vez só —
+derrota de verdade depois do reparo derruba normalmente;
+prova de posse de verdade (senha certa no Entrar, chave
+salva validada como sendo da conta, dono no app) restaura
+sem trava de data, então Entrar entra direto, sem Criar
+Conta duas vezes. Nome parecido e qualquer outra conta não
+ganham nada. Depois do deploy, abrir o jogo/entrar logo em
+seguida já aplica o reparo (primeira ação durável) — ele
+deve entrar imediatamente após o deploy pra confirmar.
+Versão mostrada continua v1.0; músicas e gemido intactos,
+nenhum binário novo. Arquivos alterados nesta versão:
+`client/src/App.tsx` (só o comentário da versão),
+`server/src/actions.ts`, `server/src/neon.ts`,
+`server/src/schema.ts`,
+`drizzle/0040_reparo_dono_pos_pull_neon.sql`,
+`drizzle/meta/_journal.json` e este `README.md`.
 
 Novidade da v215: correção dos dois bugs relatados no
 Render+Neon — (1) o dono subiu jogando até Ouro IV, saiu e

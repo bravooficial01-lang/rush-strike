@@ -60,6 +60,14 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
     privileged: [neonSqlContract],
     async handler(ctx, args) {
       await neonPull(ctx);
+      // reparo único da conta do dono DEPOIS da baixa do Neon
+      // e antes da ação (v216): migração local roda antes da
+      // baixa e pegava zero linhas no servidor externo, então
+      // a conta pública continuava resetada mesmo com deploy
+      // novo. Aqui a linha que veio do Neon é reparada uma
+      // vez só e sobe reparada (com a marca) no neonPush
+      // abaixo, na mesma ação — ver repairOwnerMirrorRows.
+      await repairOwnerMirrorRows(ctx);
       const result = await spec.handler(ctx, args);
       await neonPush(ctx);
       return result;
@@ -2046,6 +2054,26 @@ async function hashProfileKeyLegacy(raw: string): Promise<string> {
 // parecido não ganha selo nem ponto. Depois de restaurar, a
 // conta sobe pro Neon na mesma ação durável (neonPush), e a
 // fusão nova não deixa cópia velha rebaixar ela de novo.
+// v216 (ele fez o deploy e continuou Bronze I, Nv. 1, 1.000
+// pontos, sem verificado): duas travas impediam a v215 de
+// pegar na conta pública — (1) a migração 0039 roda no banco
+// local ANTES da baixa do Neon, então no Render ela pegou
+// zero linhas e a baixa trouxe a cópia resetada; (2) a conta
+// resetada nasceu depois do corte de data e sem selo, e a
+// guarda de restoreOwnerProfile bloqueava justamente ela,
+// mesmo com a senha certa no Entrar ou a chave salva no
+// aparelho dele (prova de posse de verdade não forçava a
+// restauração). Correção: reparo único pós-pull
+// (repairOwnerMirrorRows, entre neonPull e neonPush de toda
+// ação durável, só pra linha exata dele que já existia antes
+// desta correção e só dentro da janela), marca de reparo
+// espelhada no Neon (owner_repairs) pra piso de pontos
+// aplicar uma vez só — derrota de verdade depois do reparo
+// derruba normalmente — e prova de posse (senha certa, chave
+// salva validada, dono no app) restaurando sem a trava de
+// data. Senha guardada nunca é apagada nem trocada pelo
+// reparo, derrotas nunca são apagadas, e nenhuma outra
+// conta ganha selo, ponto ou nível com isso.
 const OWNER_PROFILE_NAME_KEY = "danielserra";
 // Ouro IV (começo da divisão): é até onde ele já tinha subido
 // jogando quando a cópia velha derrubou ele pra Ouro I. Se o
@@ -2075,18 +2103,56 @@ const OWNER_RESTORE_CREATED_BEFORE_MS = 1798480860885;
 // (2027-01-04 19:16 -03); vencida a janela, a porta fecha
 // sozinha pra sempre e vale só senha/chave válida
 const OWNER_RECOVERY_UNTIL_MS = OWNER_OURO_IV_UNTIL_MS;
+// reparo pós-pull (v216): só linha exata dele que JÁ existia
+// quando o print do reset chegou (2026-12-28 19:35 -03,
+// Bronze I/1.000 no Render) — conta com esse nome criada
+// depois desta correção não é reparada pelo espelho, só
+// entra/restaura com prova de posse dentro da janela, igual
+// a qualquer conta. O reparo aplica no deploy: na primeira
+// ação durável depois de publicar (ele abrindo o jogo já
+// basta), a linha que baixou do Neon volta pra Ouro IV/
+// verificado/Nv. 7 e sobe reparada pro Neon na mesma ação.
+const OWNER_REPAIR_CREATED_BEFORE_MS = 1798497600000; // 2026-12-28 19:40 -03
 function isOwnerProfileName(name: string): boolean {
   return nameKey(name) === OWNER_PROFILE_NAME_KEY;
+}
+
+// marcas de reparo único já aplicadas (owner_repairs,
+// espelhada no Neon): piso de pontos da restauração só
+// levanta registro sem marca; com marca, derrota de verdade
+// vale e ninguém fica segurando a patente dele pra sempre
+async function ownerRepairMarks(ctx: Ctx): Promise<Set<string>> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db.select().from(schema.ownerRepairs);
+  return new Set(rows.map((r) => r.subject));
+}
+async function markOwnerRepaired(
+  ctx: Ctx,
+  subjects: string[],
+  now: number,
+): Promise<void> {
+  if (subjects.length === 0) return;
+  const db = ctx.db<typeof schema>();
+  for (const subject of subjects) {
+    await db
+      .insert(schema.ownerRepairs)
+      .values({ subject, repairedAt: now, updatedAt: now })
+      .onConflictDoNothing();
+  }
 }
 async function restoreOwnerProfile(
   ctx: Ctx,
   profile: ProfileRow,
   now: number,
-  // recuperação pelo perfil salvo no aparelho do dono (ver
-  // enterProfile): a conta resetada no Render nasceu DEPOIS do
-  // corte abaixo, então essa prova específica ignora o corte —
-  // só pro nome exato dele e só enquanto a conta não estiver
-  // verificada; depois de recuperada, vale a senha normal
+  // prova de posse DE VERDADE desta conta (v216): senha certa
+  // no Entrar, chave salva validada no servidor como sendo
+  // dela, ou ele abrindo como dono dentro do app. A conta
+  // resetada no Render nasceu DEPOIS do corte abaixo e sem
+  // selo; com prova, a trava de data não bloqueia a
+  // restauração dela — era essa trava que mantinha ele em
+  // Bronze I/1.000 mesmo entrando certo. Só digitar o nome,
+  // ou apresentar uma chave qualquer, continua não provando
+  // nada pra ninguém.
   force = false,
 ): Promise<ProfileRow> {
   if (!isOwnerProfileName(profile.name)) return profile;
@@ -2094,15 +2160,37 @@ async function restoreOwnerProfile(
     now < OWNER_OURO_IV_UNTIL_MS
       ? OWNER_RESTORE_POINTS
       : OWNER_RESTORE_POINTS_AFTER_WINDOW;
-  // já tá como devia (verificado, patente/nível/vitórias no
-  // piso ou acima): nada a restaurar, e derrota de verdade
-  // acima do piso nunca é desfeita aqui
+  const marks = await ownerRepairMarks(ctx);
+  const alreadyRepaired = marks.has(`profile:${profile.profileId}`);
+  // já tá como devia (verificado, nível/vitórias no piso ou
+  // acima, e pontos no piso ou reparo já aplicado): nada a
+  // restaurar. Com a marca, ponto abaixo do piso é derrota
+  // de verdade jogada depois do reparo e nunca é desfeita.
   const needsRestore =
     profile.verified !== 1 ||
-    normalizePoints(profile.points) < pointsFloor ||
+    (!alreadyRepaired && normalizePoints(profile.points) < pointsFloor) ||
     profile.xp < OWNER_RESTORE_XP ||
     profile.wins < OWNER_RESTORE_WINS;
-  if (!needsRestore && !force) return profile;
+  if (!needsRestore) {
+    // conta dele já certa: grava a marca (se faltar) pra
+    // derrota futura valer sem o piso levantar de volta
+    if (!alreadyRepaired && (force || profile.verified === 1)) {
+      const db0 = ctx.db<typeof schema>();
+      const same0 = await sameNameProfiles(ctx, profile.name);
+      const players0 = (await db0.select().from(schema.players)).filter(
+        (p) => isOwnerProfileName(p.name),
+      );
+      await markOwnerRepaired(
+        ctx,
+        [
+          ...same0.map((a) => `profile:${a.profileId}`),
+          ...players0.map((p) => `player:${p.token}`),
+        ],
+        now,
+      );
+    }
+    return profile;
+  }
   if (
     !force &&
     profile.verified !== 1 &&
@@ -2137,12 +2225,20 @@ async function restoreOwnerProfile(
           .flatMap((r) => [r.pointsBefore, r.pointsAfter ?? 0])
           .map((v) => normalizePoints(v))
       : [];
-  const points = Math.max(
-    pointsFloor,
-    ...sameName.map((a) => normalizePoints(a.points)),
-    ...playerRows.map((p) => normalizePoints(p.points)),
-    ...provenPoints,
-  );
+  // piso + histórico provado só levantam os pontos no reparo
+  // único (sem marca); depois da marca, vale o maior total
+  // atual conhecido dele, sem desfazer derrota jogada
+  const points = alreadyRepaired
+    ? Math.max(
+        ...sameName.map((a) => normalizePoints(a.points)),
+        ...playerRows.map((p) => normalizePoints(p.points)),
+      )
+    : Math.max(
+        pointsFloor,
+        ...sameName.map((a) => normalizePoints(a.points)),
+        ...playerRows.map((p) => normalizePoints(p.points)),
+        ...provenPoints,
+      );
   const xp = Math.max(
     OWNER_RESTORE_XP,
     ...sameName.map((a) => a.xp),
@@ -2175,22 +2271,34 @@ async function restoreOwnerProfile(
       .where(eq(schema.players.token, p.token));
   }
   // partida ranqueada antiga ainda aberta no nome dele não vira
-  // derrota depois da restauração: fecha como cancelada
-  const active = await db
-    .select()
-    .from(schema.rankedMatches)
-    .where(eq(schema.rankedMatches.status, "active"));
-  for (const row of active) {
-    if (
-      row.profileId === profile.profileId ||
-      (row.name !== null && isOwnerProfileName(row.name))
-    ) {
-      await db
-        .update(schema.rankedMatches)
-        .set({ status: "cancelled", hiddenAt: null, resolvedAt: now, updatedAt: now })
-        .where(eq(schema.rankedMatches.id, row.id));
+  // derrota depois da restauração: fecha como cancelada (só
+  // no reparo único; partida em andamento depois dele nunca
+  // é cancelada por aqui)
+  if (!alreadyRepaired) {
+    const active = await db
+      .select()
+      .from(schema.rankedMatches)
+      .where(eq(schema.rankedMatches.status, "active"));
+    for (const row of active) {
+      if (
+        row.profileId === profile.profileId ||
+        (row.name !== null && isOwnerProfileName(row.name))
+      ) {
+        await db
+          .update(schema.rankedMatches)
+          .set({ status: "cancelled", hiddenAt: null, resolvedAt: now, updatedAt: now })
+          .where(eq(schema.rankedMatches.id, row.id));
+      }
     }
   }
+  await markOwnerRepaired(
+    ctx,
+    [
+      ...sameName.map((a) => `profile:${a.profileId}`),
+      ...playerRows.map((p) => `player:${p.token}`),
+    ],
+    now,
+  );
   ctx.invalidateQueries();
   return {
     ...profile,
@@ -2201,6 +2309,163 @@ async function restoreOwnerProfile(
     losses,
     updatedAt: now,
   };
+}
+
+// Reparo único da conta do dono no espelho (v216), chamado
+// entre neonPull e neonPush de toda ação durável: a linha
+// exata dele que já existia antes desta correção e baixou do
+// Neon resetada (Bronze I, Nv. 1, 1.000 pontos, sem selo)
+// volta pra Ouro IV (2.100, ou maior provado no histórico),
+// verificado, Nv. 7 (900 XP), pelo menos 2 vitórias e
+// derrotas preservadas — e sobe reparada pro Neon na mesma
+// ação, junto com a marca de reparo (owner_repairs, também
+// espelhada), então redeploy não reaplica nem desfaz derrota
+// jogada depois. Senha guardada não é tocada: Entrar com a
+// senha certa continua entrando direto, sem Criar Conta.
+// Janela curta: só até OWNER_OURO_IV_UNTIL_MS (2027-01-04
+// 19:16 -03) e só linha criada até
+// OWNER_REPAIR_CREATED_BEFORE_MS; conta com esse nome criada
+// depois, nome parecido e qualquer outra conta não ganham
+// nada aqui. Ele deve abrir o jogo/entrar logo depois do
+// deploy pra confirmar — a primeira ação durável (abrir o
+// jogo já chama refreshProfile) aplica o reparo.
+let ownerMirrorRepairDone = false;
+let ownerMirrorRepairRetryAt = 0;
+async function repairOwnerMirrorRows(ctx: Ctx): Promise<void> {
+  if (ownerMirrorRepairDone) return;
+  const now = Date.now();
+  if (now >= OWNER_OURO_IV_UNTIL_MS) {
+    ownerMirrorRepairDone = true;
+    return;
+  }
+  if (now < ownerMirrorRepairRetryAt) return;
+  try {
+    const db = ctx.db<typeof schema>();
+    const allProfiles = await db.select().from(schema.profiles);
+    const allPlayers = await db.select().from(schema.players);
+    const eligibleProfiles = allProfiles.filter(
+      (a) =>
+        isOwnerProfileName(a.name) &&
+        a.createdAt <= OWNER_REPAIR_CREATED_BEFORE_MS,
+    );
+    const eligiblePlayers = allPlayers.filter(
+      (p) =>
+        isOwnerProfileName(p.name) &&
+        p.createdAt <= OWNER_REPAIR_CREATED_BEFORE_MS,
+    );
+    if (eligibleProfiles.length === 0 && eligiblePlayers.length === 0) {
+      // linha dele ainda não chegou neste servidor (baixa do
+      // Neon pendente/fora do ar): tenta de novo em 30s, sem
+      // travar ação nenhuma por causa disso
+      ownerMirrorRepairRetryAt = now + 30_000;
+      return;
+    }
+    const marks = await ownerRepairMarks(ctx);
+    const pendingProfiles = eligibleProfiles.filter(
+      (a) => !marks.has(`profile:${a.profileId}`),
+    );
+    const pendingPlayers = eligiblePlayers.filter(
+      (p) => !marks.has(`player:${p.token}`),
+    );
+    if (pendingProfiles.length === 0 && pendingPlayers.length === 0) {
+      if (eligibleProfiles.length > 0) ownerMirrorRepairDone = true;
+      else ownerMirrorRepairRetryAt = now + 30_000;
+      return;
+    }
+    // maior total conhecido/provado dele (todas as linhas do
+    // nome exato + histórico de ranqueadas), sem inventar
+    // ponto além do provado e sem apagar derrota nenhuma
+    const sameName = allProfiles.filter((a) => isOwnerProfileName(a.name));
+    const playerRows = allPlayers.filter((p) => isOwnerProfileName(p.name));
+    const sameNameIds = new Set(sameName.map((a) => a.profileId));
+    const matchRows = await db.select().from(schema.rankedMatches);
+    const provenPoints = matchRows
+      .filter(
+        (r) =>
+          (r.profileId !== null && sameNameIds.has(r.profileId)) ||
+          (r.name !== null && isOwnerProfileName(r.name)),
+      )
+      .flatMap((r) => [r.pointsBefore, r.pointsAfter ?? 0])
+      .map((v) => normalizePoints(v));
+    const points = Math.max(
+      OWNER_RESTORE_POINTS,
+      ...sameName.map((a) => normalizePoints(a.points)),
+      ...playerRows.map((p) => normalizePoints(p.points)),
+      ...provenPoints,
+    );
+    const xp = Math.max(
+      OWNER_RESTORE_XP,
+      ...sameName.map((a) => a.xp),
+      ...playerRows.map((p) => p.xp),
+    );
+    const wins = Math.max(
+      OWNER_RESTORE_WINS,
+      ...sameName.map((a) => a.wins),
+      ...playerRows.map((p) => p.wins),
+    );
+    const losses = Math.max(
+      0,
+      ...sameName.map((a) => a.losses),
+      ...playerRows.map((p) => p.losses),
+    );
+    for (const profile of pendingProfiles) {
+      await db
+        .update(schema.profiles)
+        .set({ verified: 1, points, xp, wins, losses, updatedAt: now })
+        .where(eq(schema.profiles.profileId, profile.profileId));
+    }
+    for (const player of pendingPlayers) {
+      await db
+        .update(schema.players)
+        .set({ points, xp, wins, losses, updatedAt: now })
+        .where(eq(schema.players.token, player.token));
+    }
+    // partida antiga aberta no nome dele (interrompida pelo
+    // deploy/reset) não vira derrota depois do reparo
+    const active = await db
+      .select()
+      .from(schema.rankedMatches)
+      .where(eq(schema.rankedMatches.status, "active"));
+    for (const row of active) {
+      if (
+        (row.profileId !== null && sameNameIds.has(row.profileId)) ||
+        (row.name !== null && isOwnerProfileName(row.name))
+      ) {
+        await db
+          .update(schema.rankedMatches)
+          .set({
+            status: "cancelled",
+            hiddenAt: null,
+            resolvedAt: now,
+            updatedAt: now,
+          })
+          .where(eq(schema.rankedMatches.id, row.id));
+      }
+    }
+    await markOwnerRepaired(
+      ctx,
+      [
+        ...pendingProfiles.map((a) => `profile:${a.profileId}`),
+        ...pendingPlayers.map((p) => `player:${p.token}`),
+      ],
+      now,
+    );
+    // só encerra neste processo quando a linha do perfil dele
+    // foi reparada/marcada; se só o registro do ranking tinha
+    // chegado, continua conferindo pra reparar o perfil
+    // quando ele baixar do Neon
+    if (eligibleProfiles.length > 0) ownerMirrorRepairDone = true;
+    else ownerMirrorRepairRetryAt = now + 30_000;
+    ctx.invalidateQueries();
+  } catch (error) {
+    // reparo nunca derruba a ação do jogador: tenta de novo
+    // na próxima ação durável
+    ownerMirrorRepairRetryAt = now + 30_000;
+    console.warn(
+      "Reparo da conta do dono não aplicou agora, tento de novo na próxima ação.",
+      error instanceof Error ? error.message : error,
+    );
+  }
 }
 
 async function profileByKeyRaw(
@@ -2254,10 +2519,14 @@ async function profileByKeyRaw(
     .limit(1);
   const profile = rows[0] ?? null;
   if (!profile) return null;
-  // chave do perfil salva neste aparelho é prova de posse:
-  // a conta do dono restaura o selo/nível/patente aqui também
-  // (vale fora da Muse, no link público, no aparelho dele)
-  return restoreOwnerProfile(ctx, profile, Date.now());
+  // chave do perfil salva neste aparelho, validada no
+  // servidor como sendo desta conta, é prova de posse de
+  // verdade (v216): a conta do dono restaura selo/nível/
+  // patente aqui também, sem a trava de data que bloqueava a
+  // conta resetada no Render (vale fora da Muse, no link
+  // público, no aparelho dele; marca de reparo impede o piso
+  // de desfazer derrota jogada depois)
+  return restoreOwnerProfile(ctx, profile, Date.now(), true);
 }
 
 // A chave do perfil salva neste aparelho é a prova de posse do
@@ -4572,7 +4841,7 @@ export const Actions = {
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta verificada do dono (danielserra) entra com a senha certa dela dentro ou fora do app e recupera o Ouro IV que a cópia velha do espelho derrubou. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto, e o reparo único pós-pull do Neon devolve o Ouro IV/verificado/Nv. 7 que o reset derrubou, sem apagar derrotas nem trocar a senha. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -4702,10 +4971,15 @@ export const Actions = {
         const openExisting = async (
           passwordDefined = false,
         ): Promise<Profile> => {
-          // só chega aqui quem provou a posse (senha certa ou
-          // sessão salva/dono no app): a conta do dono restaura
-          // selo, nível e patente na hora, uma vez só
-          profile = await restoreOwnerProfile(ctx, profile, now, ownerRecovery);
+          // só chega aqui quem provou a posse DE VERDADE
+          // (v216): senha certa no Entrar, sessão salva
+          // validada como sendo desta conta, ou dono no app.
+          // A conta do dono restaura selo, nível e patente na
+          // hora, uma vez só (marca de reparo), sem a trava de
+          // data que bloqueava a conta resetada no Render
+          // mesmo com a senha certa — Entrar entra direto, sem
+          // Criar Conta nem repetir a senha
+          profile = await restoreOwnerProfile(ctx, profile, now, true);
           const points = await mergedProfilePoints(ctx, profile);
           const profileKey = await issueSave(ctx, profile);
           ctx.invalidateQueries();
@@ -4960,9 +5234,10 @@ export const Actions = {
               ? relatedPlayers.map((pl) => pl.wins)
               : []),
           ),
-          losses: ownerCreating
-            ? 0
-            : ownsRelatedPlayers
+          // derrotas nunca são apagadas (v216): nem na
+          // recuperação da conta do dono
+          losses:
+            ownsRelatedPlayers || ownerCreating
               ? Math.max(0, ...relatedPlayers.map((pl) => pl.losses))
               : 0,
           country:
@@ -4987,6 +5262,18 @@ export const Actions = {
         };
         await db.insert(schema.profiles).values(profile);
         if (ownerCreating) {
+          // conta recuperada já nasce reparada e marcada
+          // (v216): piso não levanta de novo depois de derrota
+          await markOwnerRepaired(
+            ctx,
+            [
+              `profile:${profile.profileId}`,
+              ...relatedPlayers
+                .filter((pl) => isOwnerProfileName(pl.name))
+                .map((pl) => `player:${pl.token}`),
+            ],
+            now,
+          );
           // o registro dele no ranking (resetado no Neon)
           // acompanha a recuperação na mesma ação, pra subir
           // pro Neon junto com o perfil
@@ -4998,7 +5285,8 @@ export const Actions = {
                 points: Math.max(startPoints, normalizePoints(pl.points)),
                 xp: Math.max(profile.xp, pl.xp),
                 wins: Math.max(profile.wins, pl.wins),
-                losses: 0,
+                // derrotas preservadas, nunca apagadas (v216)
+                losses: Math.max(profile.losses, pl.losses),
                 updatedAt: now,
               })
               .where(eq(schema.players.token, pl.token));
