@@ -26,6 +26,41 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
 import { and, asc, eq, gt, inArray, lt, ne } from "drizzle-orm";
 import * as schema from "./schema";
+import { privileged } from "@space/privileged";
+import {
+  neonDeleteAvatar,
+  neonPull,
+  neonPush,
+  neonSaveAvatar,
+} from "./neon";
+
+// Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
+// ou histórico. Com NEON_DATABASE_URL no servidor externo,
+// baixa as contas do Neon antes de rodar (servidor novo/
+// resetado recupera todo mundo) e sobe o que mudou depois —
+// ver server/src/neon.ts. Sem a variável (Muse/local), a
+// baixa/subida não fazem nada e a ação roda como sempre. O
+// sync da partida e o ping NÃO usam isto: partida nunca
+// espera banco externo, ping intacto.
+function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec: {
+  request: Req;
+  response: Res;
+  description?: string;
+  handler: (ctx: Ctx, args: z.infer<Req>) => Promise<z.infer<Res>>;
+}) {
+  return defineAction({
+    request: spec.request,
+    response: spec.response,
+    description: spec.description,
+    privileged: [privileged.neonSql],
+    async handler(ctx, args) {
+      await neonPull(ctx);
+      const result = await spec.handler(ctx, args);
+      await neonPush(ctx);
+      return result;
+    },
+  });
+}
 
 const WIN_SCORE = 4; // partida é primeiro a 4 rodadas
 const COUNTDOWN_MS = 3400;
@@ -3189,7 +3224,7 @@ export const Actions = {
       return { serverNow: Date.now() };
     },
   }),
-  createRoom: defineAction({
+  createRoom: defineDurableAction({
     description: "Cria uma sala x1 online começando na arena escolhida (depois a arena muda a cada rodada, rodando pelas 4) e devolve o código de 4 letras pra mandar pro amigo.",
     request: z.object({
       token: tokenSchema,
@@ -3257,7 +3292,7 @@ export const Actions = {
     },
   }),
 
-  joinRoom: defineAction({
+  joinRoom: defineDurableAction({
     description: "Entra numa sala x1 pelo código de 4 letras (ou reconecta na sua vaga) e devolve a arena da 1ª rodada da sala (depois muda a cada rodada, rodando pelas 4).",
     request: z.object({
       code: codeSchema,
@@ -3641,7 +3676,7 @@ export const Actions = {
     },
   }),
 
-  findMatch: defineAction({
+  findMatch: defineDurableAction({
     description:
       "Procura partida da Ranqueada BR agora (só com o perfil aberto; sem perfil devolve needsProfile): se tiver outro jogador procurando, cria a sala e pareia os dois; senão entra na fila de espera.",
     request: z.object({
@@ -3897,7 +3932,7 @@ export const Actions = {
     },
   }),
 
-  startRankedMatch: defineAction({
+  startRankedMatch: defineDurableAction({
     description:
       "Registra no servidor a partida ranqueada que começou (busca online, contra jogador real ou contra o Bot), pra abandono no meio descontar a derrota mesmo fechando o jogo.",
     request: z.object(rankedMatchRequest),
@@ -3973,7 +4008,7 @@ export const Actions = {
     },
   }),
 
-  forfeitRankedMatch: defineAction({
+  forfeitRankedMatch: defineDurableAction({
     description:
       "Abandona a partida ranqueada em andamento: desconta na hora, no servidor, os pontos de derrota da patente (uma vez só) e devolve a pontuação nova já descontada.",
     request: z.object(rankedMatchRequest),
@@ -4015,7 +4050,7 @@ export const Actions = {
     },
   }),
 
-  resolveRankedMatch: defineAction({
+  resolveRankedMatch: defineDurableAction({
     description:
       "Termina a partida ranqueada no servidor (vitória, derrota ou rival que saiu primeiro) e aplica o ganho/perda da patente uma vez só.",
     request: z.object({
@@ -4164,7 +4199,7 @@ export const Actions = {
     },
   }),
 
-  syncProfile: defineAction({
+  syncProfile: defineDurableAction({
     description:
       "Guarda no servidor o nome e os pontos do jogador e devolve o top global na ordem dos melhores ranks, com a posição dele.",
     request: z.object({
@@ -4386,7 +4421,7 @@ export const Actions = {
     },
   }),
 
-  getLeaderboard: defineAction({
+  getLeaderboard: defineDurableAction({
     description:
       "Devolve o top global na ordem dos melhores ranks (jogadores reais de qualquer patente, nome, patente e pontos), a posição de quem pediu e quantos estão online agora.",
     request: z.object({ token: tokenSchema }),
@@ -4398,7 +4433,7 @@ export const Actions = {
     },
   }),
 
-  enterProfile: defineAction({
+  enterProfile: defineDurableAction({
     description:
       "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre o perfil com a senha certa em qualquer celular; Criar Conta cria perfil novo já com senha, ou define a senha de um perfil antigo ainda sem senha com o mesmo nome — só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta verificada do dono (danielserra) entra com a senha certa dela dentro ou fora do app. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
@@ -4770,7 +4805,7 @@ export const Actions = {
     },
   }),
 
-  refreshProfile: defineAction({
+  refreshProfile: defineDurableAction({
     description:
       "Busca o perfil provado pela chave do perfil salva neste aparelho e devolve nome, pontos, rank e se ele já tem senha (perfil antigo sem senha vai pra Criar Conta definir a dele); a conta verificada do dono abre com a chave salva dele dentro ou fora do app.",
     request: z.object({
@@ -4822,7 +4857,7 @@ export const Actions = {
     },
   }),
 
-  forgetProfile: defineAction({
+  forgetProfile: defineDurableAction({
     description:
       "Remove um perfil deste aparelho: apaga a chave do perfil dele no servidor e a cópia salva aqui sai da lista (os outros perfis deste celular e os HUDs deles não são tocados).",
     request: z.object({
@@ -4846,7 +4881,7 @@ export const Actions = {
     },
   }),
 
-  saveProfile: defineAction({
+  saveProfile: defineDurableAction({
     description:
       "Salva os pontos atuais no perfil aberto do jogador, pra patente ficar guardada no servidor.",
     request: z.object({
@@ -4905,7 +4940,7 @@ export const Actions = {
     },
   }),
 
-  setCountry: defineAction({
+  setCountry: defineDurableAction({
     description:
       "Salva o país do perfil do jogador (escolhido na tela do perfil) no perfil e no registro dele no ranking.",
     request: z.object({
@@ -4960,7 +4995,7 @@ export const Actions = {
     },
   }),
 
-  getProfileSettings: defineAction({
+  getProfileSettings: defineDurableAction({
     description:
       "Devolve os ajustes salvos no perfil do jogador (arma, arena, FPS, gráficos Baixo/Alto, música, personagem, skin, layout e transparência dos botões), provado pela chave do perfil dele; sem chave do perfil válida ou sem ajuste salvo devolve null.",
     request: z.object({ profileKey: profileKeySchema }),
@@ -4971,7 +5006,7 @@ export const Actions = {
       return { settings: await profileSettingsOf(ctx, profile) };
     },
   }),
-  saveProfileSettings: defineAction({
+  saveProfileSettings: defineDurableAction({
     description:
       "Guarda os ajustes do jogador nas colunas do perfil dele, provado pela chave do perfil dele.",
     request: z.object({
@@ -5040,7 +5075,7 @@ export const Actions = {
     },
   }),
 
-  setAvatarPhoto: defineAction({
+  setAvatarPhoto: defineDurableAction({
     description:
       "Guarda a foto de perfil pública do jogador (JPEG quadrado comprimido no aparelho) no perfil provado pela chave do perfil dele; aparece pra todo mundo no banner, perfil, Top Regional e partida online. Ninguém troca a foto de outro perfil.",
     request: z.object({
@@ -5085,6 +5120,7 @@ export const Actions = {
       // fica mostrando a foto antiga do cache
       const key = `avatar/${profile.profileId.slice(0, 16)}-${now}.jpg`;
       await ctx.blobs.put(key, bytes, { contentType: "image/jpeg" });
+      await neonSaveAvatar(ctx, key, bytes);
       const db = ctx.db<typeof schema>();
       const sameName = await sameNameProfiles(ctx, profile.name);
       const oldKeys = new Set(
@@ -5100,13 +5136,14 @@ export const Actions = {
       }
       for (const oldKey of oldKeys) {
         await ctx.blobs.delete(oldKey).catch(() => {});
+        await neonDeleteAvatar(ctx, oldKey);
       }
       ctx.invalidateQueries();
       return { ok: true, error: null, avatarUrl: await avatarUrlOf(ctx, key) };
     },
   }),
 
-  removeAvatarPhoto: defineAction({
+  removeAvatarPhoto: defineDurableAction({
     description:
       "Remove a foto de perfil pública do jogador do perfil provado pela chave do perfil dele; o avatar volta a mostrar o visual equipado.",
     request: z.object({
@@ -5134,6 +5171,7 @@ export const Actions = {
       }
       for (const oldKey of oldKeys) {
         await ctx.blobs.delete(oldKey).catch(() => {});
+        await neonDeleteAvatar(ctx, oldKey);
       }
       ctx.invalidateQueries();
       return { ok: true, error: null };
