@@ -24,6 +24,7 @@ export interface RankedMatchOpen {
   slot?: 0 | 1;
   matchId?: string;
   outcome?: "won" | "lost" | "forfeited" | "cancelled";
+  startedAt?: number;
 }
 
 // um perfil salvo neste celular: nick + chave do perfil dele aqui

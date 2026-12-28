@@ -99,7 +99,18 @@ const FIELDS = actionFields<typeof Actions>();
 // rival só conta desconectado após 8s, foto de perfil com
 // cache no servidor e ping medido a cada 3s na luta.
 // Gameplay, músicas e contas intactos.
-const GAME_VERSION = "v184";
+// v185: o dono relatou derrota contada sem ele ter perdido (4
+// derrotas, 9 partidas sem ter jogado isso) e a conta dele sem
+// verificado/nível/patente fora da Muse. Vitória/derrota/partida
+// agora só conta quando a ranqueada termina de verdade ou em
+// abandono real jogando: busca, entrada, contagem, reconexão e
+// fechamento fora de partida não contam nada (o cliente também
+// reconhecia decisão só com 5 pontos numa partida primeiro a 4).
+// A conta exata danielserra restaura selo, Prata II (1.615) e
+// Nv. 7 com prova de posse (senha certa ou chave salva), dentro
+// ou fora do app; nome parecido não ganha selo. Músicas e gemido
+// intactos.
+const GAME_VERSION = "v185";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -449,6 +460,10 @@ const SEARCH_MS = 20_000;
 // celular e sala por código são amistosos: não ganham nem
 // perdem pontos/patente, nem saindo no meio.
 const START_POINTS = 1000;
+// partida é primeiro a 4 rodadas (mesmo WIN_SCORE do servidor e
+// do game.ts): placar 4 já decidiu — sair/fechar depois disso
+// conta o resultado, nunca abandono
+const WIN_SCORE = 4;
 
 // conversão dos troféus antigos pra pontos, sem rebaixar ninguém:
 // cada limite antigo de patente vira o começo da mesma patente
@@ -1902,6 +1917,9 @@ interface RankedPending {
   // transformar partida terminada em abandono). Sem desfecho
   // salvo, reabrir com a pendência é abandono.
   outcome?: "won" | "lost" | "forfeited" | "cancelled";
+  // quando a partida foi registrada: sair/fechar ainda na
+  // contagem (busca/entrada) não conta derrota
+  startedAt?: number;
 }
 function loadRankedPending(): RankedPending | null {
   const pending = savedGame.rankedMatch;
@@ -1917,7 +1935,11 @@ function loadRankedPending(): RankedPending | null {
     pending.outcome === "cancelled"
       ? pending.outcome
       : undefined;
-  if (pending.kind === "bot") return { kind: "bot", matchId, outcome };
+  const startedAt =
+    typeof pending.startedAt === "number" && pending.startedAt > 0
+      ? pending.startedAt
+      : undefined;
+  if (pending.kind === "bot") return { kind: "bot", matchId, outcome, startedAt };
   if (pending.kind === "online" && typeof pending.code === "string") {
     return {
       kind: "online",
@@ -1925,6 +1947,7 @@ function loadRankedPending(): RankedPending | null {
       slot: pending.slot === 0 || pending.slot === 1 ? pending.slot : undefined,
       matchId,
       outcome,
+      startedAt,
     };
   }
   return null;
@@ -3330,9 +3353,17 @@ function BravoGame() {
   // é ela que o aviso de fechamento (X, voltar, recarregar,
   // fechar a aba) abandona no servidor na hora
   const rankedMatchRef = useRef<RankedPending | null>(null);
-  // a ranqueada tá valendo agora (não acabou, rival não saiu):
+  // a ranqueada tá valendo agora (jogando de verdade: não é
+  // busca, entrada nem contagem, não acabou, rival não saiu):
   // fechar nesse estado é abandono e perde a derrota
   const rankedActiveRef = useRef(false);
+  // quando a ranqueada atual foi registrada (contra o Bot, sair
+  // ainda na contagem não conta derrota: a partida nem começou)
+  const rankedStartedAtRef = useRef(0);
+  // fechamento da ranqueada anterior ainda a caminho do
+  // servidor: registrar a próxima espera ele chegar, pra
+  // vitória já decidida não virar abandono da partida antiga
+  const rankedSettleInFlightRef = useRef<Promise<unknown> | null>(null);
   // abriu com ranqueada pendente da chave do perfil anterior: enquanto o
   // abandono não desconta no servidor, nenhum sync de menu manda
   // o total antigo pra lá (ele ressuscitaria os pontos)
@@ -3354,6 +3385,10 @@ function BravoGame() {
   // ritmo sem reiniciar o efeito a cada mudança de fase
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
+  // placar espelhado em ref pro aviso de fechamento: placar já
+  // decidido (4 rodadas) nunca vira abandono ao fechar o jogo
+  const scoresRef = useRef(scores);
+  scoresRef.current = scores;
   const [botEnd, setBotEnd] = useState<{
     won: boolean;
     me: number;
@@ -3717,11 +3752,12 @@ function BravoGame() {
   // só e devolve a pontuação nova. Rede falhou: fica pra tentar
   // de novo no menu, pra partida terminada não virar abandono.
   const settleRankedOnServer = useCallback(
-    async (
+    (
       action: "resolve" | "forfeit",
       pending: RankedPending,
       outcome?: "won" | "lost" | "cancelled",
     ) => {
+      const run = (async () => {
       if (!pending.matchId) return null;
       const seqAtStart = pointsSeqRef.current;
       try {
@@ -3762,23 +3798,44 @@ function BravoGame() {
         rankedRetryRef.current = { action, pending, outcome };
         return null;
       }
+      })();
+      rankedSettleInFlightRef.current = run;
+      void run.finally(() => {
+        if (rankedSettleInFlightRef.current === run) {
+          rankedSettleInFlightRef.current = null;
+        }
+      });
+      return run;
     },
     [rankedArgs, adoptServerPoints, applyOnlineRecord],
   );
   // registra a ranqueada no servidor na hora em que ela começa:
   // é esse registro que faz fechar o jogo no meio descontar a
-  // derrota mesmo sem voltar pro menu
+  // derrota mesmo sem voltar pro menu. Se o fechamento da
+  // partida anterior ainda tá a caminho, o registro novo espera
+  // ele chegar: começar outra não transforma vitória já
+  // decidida em abandono da antiga.
   const registerRankedMatch = useCallback(
     (pending: RankedPending) => {
       rankedMatchRef.current = pending;
-      rankedActiveRef.current = true;
-      saveRankedPending(pending);
+      // só vira "jogando de verdade" quando a luta começa
+      // (efeito da fase/placar); busca/entrada/contagem não conta
+      rankedActiveRef.current = false;
+      rankedStartedAtRef.current = Date.now();
+      saveRankedPending({ ...pending, startedAt: rankedStartedAtRef.current });
       if (!pending.matchId) return;
-      void api.startRankedMatch(rankedArgs(pending)).catch(() => {
-        // sem rede agora: a partida começa do mesmo jeito (contra
-        // o Bot ela é 100% local e nunca espera o servidor); o
-        // desfecho/abandono cria o registro na hora se precisar
-      });
+      const start = () =>
+        api.startRankedMatch(rankedArgs(pending)).catch(() => {
+          // sem rede agora: a partida começa do mesmo jeito (contra
+          // o Bot ela é 100% local e nunca espera o servidor); o
+          // desfecho/abandono cria o registro na hora se precisar
+        });
+      const inFlight = rankedSettleInFlightRef.current;
+      if (inFlight) {
+        void inFlight.then(start, start);
+      } else {
+        void start();
+      }
     },
     [rankedArgs],
   );
@@ -3957,10 +4014,26 @@ function BravoGame() {
   // começar outra partida (treino, local, busca nova, sala por
   // código) com ranqueada pendente de outra chave do perfil = abandonou
   // ela: perde a derrota no servidor, sem voltar pra sala dela
-  const abandonPendingRanked = useCallback(() => {
+  const abandonPendingRanked = useCallback((exceptCode?: string) => {
     if (screenRef.current !== "menu") return;
-    const pending = loadRankedPending();
+    let pending = loadRankedPending();
     if (!pending) return;
+    // reconectar na mesma sala ranqueada não abandona nada:
+    // é a mesma partida continuando
+    if (exceptCode && pending.kind === "online" && pending.code === exceptCode) {
+      return;
+    }
+    // pendência contra o Bot ainda na contagem: a partida nem
+    // começou, cancela sem contar derrota
+    if (
+      pending.kind === "bot" &&
+      !pending.outcome &&
+      pending.startedAt &&
+      Date.now() - pending.startedAt < 3400
+    ) {
+      pending = { ...pending, outcome: "cancelled" };
+      saveRankedPending(pending);
+    }
     if (owedPendingRef.current?.matchId === pending.matchId && forfeitOwedRef.current) {
       applyOwedForfeit();
       return;
@@ -3979,10 +4052,21 @@ function BravoGame() {
   useEffect(() => {
     if (pendingCheckedRef.current) return;
     pendingCheckedRef.current = true;
-    const pending = loadRankedPending();
+    let pending = loadRankedPending();
     if (!pending) {
       rankedGateRef.current = false;
       return;
+    }
+    // fechou ainda na contagem contra o Bot e reabriu já: a
+    // partida nem começou, cancela sem contar derrota
+    if (
+      pending.kind === "bot" &&
+      !pending.outcome &&
+      pending.startedAt &&
+      Date.now() - pending.startedAt < 3400
+    ) {
+      pending = { ...pending, outcome: "cancelled" };
+      saveRankedPending(pending);
     }
     rankedGateRef.current = true;
     owedPendingRef.current = pending;
@@ -4002,16 +4086,17 @@ function BravoGame() {
     }
     applyOwedForfeit();
   }, [applyOwedForfeit]);
-  // a ranqueada tá valendo agora? Partida decidida, rival que
-  // saiu primeiro ou tela final não é abandono ao fechar
+  // a ranqueada tá valendo agora? Só jogando de verdade:
+  // busca, entrada e contagem não contam; partida decidida,
+  // rival que saiu primeiro ou tela final não é abandono
   useEffect(() => {
     const onlineLive =
       screen === "online" &&
       !!room?.matched &&
-      (phase === "countdown" || phase === "play" || phase === "roundEnd") &&
+      (phase === "play" || phase === "roundEnd") &&
       !oppLeft &&
-      scores.me < 5 &&
-      scores.opp < 5;
+      scores.me < WIN_SCORE &&
+      scores.opp < WIN_SCORE;
     const botLive = screen === "bot" && botRanked && !botEnd;
     rankedActiveRef.current =
       (onlineLive || botLive) && rankedMatchRef.current !== null;
@@ -4047,8 +4132,28 @@ function BravoGame() {
         return;
       }
       const pending = rankedMatchRef.current;
-      if (!pending?.matchId || !rankedActiveRef.current) return;
+      if (!pending?.matchId) return;
       if (pointsAwardedRef.current || forfeitedRef.current) return;
+      // fechamento fora de partida não conta derrota: ainda na
+      // busca/entrada/contagem, placar já decidido ou fora da
+      // tela da partida cancela o registro sem contar nada
+      const playingOnline =
+        pending.kind === "online" &&
+        screenRef.current === "online" &&
+        (phaseRef.current === "play" || phaseRef.current === "roundEnd") &&
+        scoresRef.current.me < WIN_SCORE &&
+        scoresRef.current.opp < WIN_SCORE;
+      const playingBot =
+        pending.kind === "bot" &&
+        screenRef.current === "bot" &&
+        Date.now() - rankedStartedAtRef.current >= 3400;
+      if (!rankedActiveRef.current || (!playingOnline && !playingBot)) {
+        saveRankedPending({ ...pending, outcome: "cancelled" });
+        void api
+          .resolveRankedMatch({ ...rankedArgs(pending), outcome: "cancelled" })
+          .catch(() => {});
+        return;
+      }
       void api.forfeitRankedMatch(rankedArgs(pending)).catch(() => {});
     };
     const handleHeartbeatResult = (res: {
@@ -4116,14 +4221,33 @@ function BravoGame() {
     const id = window.setInterval(() => {
       if (!document.hidden) sendHeartbeat(false);
     }, 10_000);
+    // voltou pra mesma página depois do pagehide na contagem
+    // (o registro foi cancelado sem contar nada): a partida
+    // continua valendo com registro novo, sem derrota fantasma
+    const onPageShow = () => {
+      const saved = loadRankedPending();
+      const pending = rankedMatchRef.current;
+      if (
+        saved?.outcome === "cancelled" &&
+        pending?.matchId &&
+        saved.matchId === pending.matchId &&
+        (screenRef.current === "online" || screenRef.current === "bot") &&
+        !pointsAwardedRef.current &&
+        !forfeitedRef.current
+      ) {
+        registerRankedMatch({ ...pending, matchId: newRankedMatchId() });
+      }
+    };
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.clearInterval(id);
       window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [rankedArgs, adoptServerPoints, showForfeitMsg]);
+  }, [rankedArgs, adoptServerPoints, showForfeitMsg, registerRankedMatch]);
   // Sair da partida pede confirmação: toque acidental não encerra o jogo
   const [confirmExit, setConfirmExit] = useState(false);
   // menu compacto da partida (ícone de pausa no canto): abre
@@ -4487,11 +4611,22 @@ function BravoGame() {
       if (info.matched) {
         const current = rankedMatchRef.current;
         if (!(current?.kind === "online" && current.code === info.code)) {
+          // reconexão na mesma sala (reabriu o jogo e voltou):
+          // reaproveita o registro da mesma partida, sem criar
+          // outro — reconectar não conta derrota nem partida nova
+          const saved = loadRankedPending();
+          const reuse =
+            saved?.kind === "online" &&
+            saved.code === info.code &&
+            !saved.outcome &&
+            saved.matchId
+              ? saved.matchId
+              : newRankedMatchId();
           registerRankedMatch({
             kind: "online",
             code: info.code,
             slot: info.slot,
-            matchId: newRankedMatchId(),
+            matchId: reuse,
           });
         }
       } else {
@@ -5432,8 +5567,9 @@ function BravoGame() {
       applyMyVerified(res.verified);
       if (res.ok && res.code) {
         // entrar em outra sala com ranqueada pendente abandona ela;
-        // voltar pra mesma sala ranqueada salva não perde nada
-        abandonPendingRanked();
+        // voltar pra mesma sala ranqueada salva (reconexão) não
+        // perde nada — é a mesma partida continuando
+        abandonPendingRanked(res.code);
         // voltando pra sala salva da busca online, ela continua
         // ranqueada (vale ponto e sair no meio perde a derrota);
         // sala por código continua amistosa
@@ -5468,11 +5604,13 @@ function BravoGame() {
       // da patente, descontado no servidor. Placar já fechado
       // perfil o resultado de verdade; rival que saiu primeiro ou
       // sala ainda esperando não desconta nada de quem ficou
-      const decided = scores.me >= 5 || scores.opp >= 5;
-      if (oppLeft || phase === "waiting") {
+      const decided = scores.me >= WIN_SCORE || scores.opp >= WIN_SCORE;
+      if (oppLeft || phase === "waiting" || phase === "countdown") {
+        // busca/entrada/contagem e rival que saiu primeiro não
+        // contam derrota pra quem ficou
         cancelRankedMatch();
       } else if (decided || phase === "matchEnd" || showEnd) {
-        awardPoints(scores.me >= 5);
+        awardPoints(scores.me >= WIN_SCORE);
       } else {
         forfeitCurrentRanked();
       }
@@ -5590,7 +5728,15 @@ function BravoGame() {
   // (ranqueada) e ainda não acabou, perde os pontos de derrota da
   // patente. Treino sai sem perder nada
   const leaveBot = () => {
-    if (botRankedRef.current && !botEnd) forfeitCurrentRanked();
+    if (botRankedRef.current && !botEnd) {
+      // ainda na contagem a partida nem começou: cancela sem
+      // contar derrota; jogando de verdade, sair é abandono
+      if (Date.now() - rankedStartedAtRef.current < 3400) {
+        cancelRankedMatch();
+      } else {
+        forfeitCurrentRanked();
+      }
+    }
     backToMenu();
   };
 
@@ -6378,12 +6524,11 @@ function BravoGame() {
   const onlineRankedLive =
     screen === "online" &&
     !!room?.matched &&
-    phase !== "waiting" &&
-    phase !== "matchEnd" &&
+    (phase === "play" || phase === "roundEnd") &&
     !showEnd &&
     !oppLeft &&
-    scores.me < 5 &&
-    scores.opp < 5;
+    scores.me < WIN_SCORE &&
+    scores.opp < WIN_SCORE;
   const botRankedLive = screen === "bot" && botRanked && !botEnd;
   const rankedLive = onlineRankedLive || botRankedLive;
   // o visual equipado agora — um só: o Rei Dourado (skin

@@ -17,8 +17,9 @@
 // patente só com os pontos que o servidor conhece); eventos passam
 // por lista permitida com dano/velocidade da arma de verdade; nome
 // de perfil (ou parecido/cortado) sem o perfil aberto não entra nem
-// ganha selo, e o nome verificado do dono só entra dentro do app
-// dele; e as ações têm rate limit (criar perfil/sala, busca, sync)
+// ganha selo, e a conta verificada do dono (danielserra) só abre
+// com a senha certa dela ou a chave salva no aparelho dele, dentro
+// ou fora do app; e as ações têm rate limit (criar perfil/sala, busca, sync)
 // contra spam. O perfil entra com nome de usuário e senha
 // (sem e-mail), como na v177.
 
@@ -1668,9 +1669,10 @@ function randomCode(): string {
 // celular, cada um com sua chave salva, seus
 // pontos/patente/XP/histórico, visual equipado e HUD
 // próprios: trocar de conta pede a senha e não apaga nada.
-// O nome verificado do dono do jogo é reservado: só entra
-// quem abre o jogo como dono, dentro do app dele — pelo
-// link público, nunca, nem com a senha certa.
+// A conta verificada do dono (danielserra) entra dentro ou
+// fora do app dele, mas só com prova de posse: senha certa no
+// Entrar ou chave salva no aparelho dele. Nome parecido não
+// ganha selo e só digitar o nome não abre nada.
 const profileSchema = z.object({
   ok: z.boolean(),
   error: z.string().nullable(),
@@ -1904,6 +1906,92 @@ async function hashProfileKeyLegacy(raw: string): Promise<string> {
   return toHex(new Uint8Array(digest));
 }
 
+// Conta do dono do jogo (Bravo/Daniel Serra): nome exato
+// "danielserra" (maiúscula/acento não mudam a identidade, igual
+// ao resto do jogo; nome parecido — danielserra1, danielserr —
+// NÃO é a conta dele e nunca ganha selo). Quando o jogo foi
+// recriado/publicado fora (Render/Fly), a conta dele nasceu de
+// novo sem o selo, sem o nível e sem a patente que ele já tinha
+// (Prata II, Nv. 7, 1.615 pontos) e ainda juntou derrotas que
+// ele não perdeu. A restauração acontece uma vez só, na virada
+// pra verificado, e só com prova de posse da conta: senha certa
+// no Entrar, chave do perfil salva no aparelho dele, ou ele
+// abrindo como dono dentro do app. Só digitar o nome não restaura
+// nada pra ninguém, e amigo com nome parecido não ganha selo.
+const OWNER_PROFILE_NAME_KEY = "danielserra";
+const OWNER_RESTORE_POINTS = 1615; // Prata II
+const OWNER_RESTORE_XP = 900; // começo do nível 7
+// só a conta dele que JÁ existia antes desta correção restaura
+// (a que ele usa no link público); conta nova com esse nome
+// criada depois não ganha selo nenhum
+const OWNER_RESTORE_CREATED_BEFORE_MS = 1798435024432;
+function isOwnerProfileName(name: string): boolean {
+  return nameKey(name) === OWNER_PROFILE_NAME_KEY;
+}
+async function restoreOwnerProfile(
+  ctx: Ctx,
+  profile: ProfileRow,
+  now: number,
+): Promise<ProfileRow> {
+  if (!isOwnerProfileName(profile.name) || profile.verified === 1) {
+    return profile;
+  }
+  if (
+    profile.createdAt >= OWNER_RESTORE_CREATED_BEFORE_MS &&
+    ctx.viewer?.isOwner !== true
+  ) {
+    return profile;
+  }
+  const db = ctx.db<typeof schema>();
+  const sameName = await sameNameProfiles(ctx, profile.name);
+  const points = Math.max(
+    OWNER_RESTORE_POINTS,
+    ...sameName.map((a) => normalizePoints(a.points)),
+  );
+  const xp = Math.max(OWNER_RESTORE_XP, ...sameName.map((a) => a.xp));
+  for (const other of sameName) {
+    await db
+      .update(schema.profiles)
+      .set({ verified: 1, points, xp, losses: 0, updatedAt: now })
+      .where(eq(schema.profiles.profileId, other.profileId));
+  }
+  // o registro do ranking do mesmo nome acompanha: senão a
+  // maior-derrota guardada lá ressuscitaria as derrotas que ele
+  // não perdeu no próximo fechamento de partida
+  const playerRows = await db.select().from(schema.players);
+  for (const p of playerRows) {
+    if (!isOwnerProfileName(p.name)) continue;
+    await db
+      .update(schema.players)
+      .set({
+        points: Math.max(points, normalizePoints(p.points)),
+        xp: Math.max(xp, p.xp),
+        losses: 0,
+        updatedAt: now,
+      })
+      .where(eq(schema.players.token, p.token));
+  }
+  // partida ranqueada antiga ainda aberta no nome dele não vira
+  // derrota depois da restauração: fecha como cancelada
+  const active = await db
+    .select()
+    .from(schema.rankedMatches)
+    .where(eq(schema.rankedMatches.status, "active"));
+  for (const row of active) {
+    if (
+      row.profileId === profile.profileId ||
+      (row.name !== null && isOwnerProfileName(row.name))
+    ) {
+      await db
+        .update(schema.rankedMatches)
+        .set({ status: "cancelled", hiddenAt: null, resolvedAt: now, updatedAt: now })
+        .where(eq(schema.rankedMatches.id, row.id));
+    }
+  }
+  ctx.invalidateQueries();
+  return { ...profile, verified: 1, points, xp, losses: 0, updatedAt: now };
+}
+
 async function profileByKeyRaw(
   ctx: Ctx,
   profileKey: string | undefined,
@@ -1953,22 +2041,23 @@ async function profileByKeyRaw(
     .from(schema.profiles)
     .where(eq(schema.profiles.profileId, savedKey.profileId))
     .limit(1);
-  return rows[0] ?? null;
+  const profile = rows[0] ?? null;
+  if (!profile) return null;
+  // chave do perfil salva neste aparelho é prova de posse:
+  // a conta do dono restaura o selo/nível/patente aqui também
+  // (vale fora da Muse, no link público, no aparelho dele)
+  return restoreOwnerProfile(ctx, profile, Date.now());
 }
 
-// O perfil verificado do dono só vale dentro do app dele:
-// pelo link público, nem a chave do perfil salva dele abre o perfil
-// (a tela de perfis avisa e nada é apagado). Pros outros
-// perfis, a chave do perfil salva neste aparelho é a prova de posse.
+// A chave do perfil salva neste aparelho é a prova de posse do
+// perfil — inclusive o verificado do dono, dentro ou fora do
+// app dele. Sem a chave (ou sem a senha certa no Entrar), nome
+// nenhum abre perfil de ninguém.
 async function profileByKey(
   ctx: Ctx,
   profileKey: string | undefined,
 ): Promise<ProfileRow | null> {
-  const profile = await profileByKeyRaw(ctx, profileKey);
-  if (profile && profile.verified === 1 && !ctx.viewer?.isOwner) {
-    return null;
-  }
-  return profile;
+  return profileByKeyRaw(ctx, profileKey);
 }
 
 // Ajustes do jogador em colunas próprias do perfil (set_*):
@@ -2226,7 +2315,10 @@ async function getPlayer(ctx: Ctx, code: string, slot: number) {
 // partida ou o rival sair primeiro fecha o registro sem desconto
 // de abandono. O primeiro desfecho que chega ganha: aviso
 // repetido nunca desconta duas vezes.
-const RANKED_HIDDEN_GRACE_MS = 15_000;
+// segundo plano por poucos segundos (notificação, foto da tela,
+// responder mensagem e voltar) NÃO é abandono: só vira derrota
+// quem fica fora de verdade, sem voltar pra partida
+const RANKED_HIDDEN_GRACE_MS = 60_000;
 // sem sinal de vida há mais que isso no meio da ranqueada =
 // abandonou (o jogo manda sinal a cada 10s enquanto joga)
 const RANKED_STALE_MS = 90_000;
@@ -2570,6 +2662,70 @@ async function settleRankedMatch(
   };
 }
 
+// Resultado de verdade de uma ranqueada online, lido da sala:
+// partida só conta vitória/derrota quando ela TERMINOU (placar
+// chegou no alvo / fase de fim com vencedor). Busca, entrada,
+// contagem, reconexão e fechamento fora de partida não contam
+// nada. "undecided" = ainda jogando; "gone" = a partida nem
+// começou de verdade ou o rival saiu primeiro (cancelar, sem
+// derrota pra quem ficou).
+type RankedRoomVerdict = "won" | "lost" | "undecided" | "gone";
+async function rankedRoomVerdict(
+  ctx: Ctx,
+  row: RankedMatchRow,
+  now: number,
+): Promise<RankedRoomVerdict> {
+  if (row.kind !== "online" || !row.roomCode || row.slot === null) {
+    return "undecided";
+  }
+  const room = await getRoom(ctx, row.roomCode);
+  if (!room) return "gone";
+  const myScore = row.slot === 0 ? room.score0 : room.score1;
+  const oppScore = row.slot === 0 ? room.score1 : room.score0;
+  if (myScore >= WIN_SCORE || oppScore >= WIN_SCORE) {
+    return myScore >= WIN_SCORE ? "won" : "lost";
+  }
+  if (room.phase === "matchEnd" && room.winner !== null) {
+    return room.winner === row.slot ? "won" : "lost";
+  }
+  // sala voltou a esperar com vencedor gravado: alguém saiu
+  // depois do fim — vale o vencedor que ficou gravado
+  if (room.phase === "waiting" && room.winner !== null) {
+    return room.winner === row.slot ? "won" : "lost";
+  }
+  if (room.phase === "waiting" || room.phase === "countdown") {
+    // ainda não começou a jogar de verdade: fechar/sair aqui é
+    // entrada/busca, não abandono de partida
+    return "gone";
+  }
+  const opp = await getPlayer(ctx, row.roomCode, 1 - row.slot);
+  const oppPresent =
+    opp !== null &&
+    !opp.token.startsWith("left-") &&
+    now - opp.updatedAt < STALE_MS;
+  if (!oppPresent) return "gone";
+  return "undecided";
+}
+
+// fecha uma ranqueada ativa pelo veredito da sala quando ele já
+// existe; devolve true se fechou (vitória/derrota de verdade ou
+// cancelada sem contar), false se a partida segue valendo
+async function settleByRoomVerdict(
+  ctx: Ctx,
+  row: RankedMatchRow,
+  now: number,
+): Promise<boolean> {
+  const verdict = await rankedRoomVerdict(ctx, row, now);
+  if (verdict === "undecided") return false;
+  await settleRankedMatch(
+    ctx,
+    row,
+    verdict === "gone" ? "cancelled" : verdict,
+    now,
+  );
+  return true;
+}
+
 // varredura de abandono: partida ranqueada ativa de quem sumiu —
 // foi pra segundo plano e não voltou na tolerância, ou parou de
 // mandar sinal de vida — é abandono e perde a derrota, mesmo que
@@ -2591,9 +2747,29 @@ async function sweepStaleRankedMatches(ctx: Ctx, now: number): Promise<void> {
     const hiddenTooLong =
       row.hiddenAt !== null && now - row.hiddenAt >= RANKED_HIDDEN_GRACE_MS;
     const silentTooLong = now - row.updatedAt >= RANKED_STALE_MS;
-    if (hiddenTooLong || silentTooLong) {
-      await settleRankedMatch(ctx, row, "forfeited", now);
+    if (!hiddenTooLong && !silentTooLong) continue;
+    // partida já terminada na sala conta o resultado de verdade,
+    // nunca abandono; partida que nem começou ou rival que saiu
+    // primeiro cancela sem derrota pra quem ficou
+    if (await settleByRoomVerdict(ctx, row, now)) continue;
+    // ainda sincronizando na sala = ainda jogando (o sinal de
+    // vida pode ter falhado com a rede lenta, mas a posição dele
+    // continua chegando): não é abandono, limpa a marca
+    if (row.roomCode && row.slot !== null) {
+      const me = await getPlayer(ctx, row.roomCode, row.slot);
+      if (
+        me &&
+        me.token === row.token &&
+        now - me.updatedAt < STALE_MS
+      ) {
+        await db
+          .update(schema.rankedMatches)
+          .set({ hiddenAt: null, updatedAt: now })
+          .where(eq(schema.rankedMatches.id, row.id));
+        continue;
+      }
     }
+    await settleRankedMatch(ctx, row, "forfeited", now);
   }
   // registro antigo já resolvido não precisa ficar pra sempre
   await db
@@ -3353,38 +3529,31 @@ export const Actions = {
       const now = Date.now();
       const me = await getPlayer(ctx, args.code, args.slot);
       if (!me || me.token !== args.token) return { ok: false };
-      // sair da sala de uma ranqueada em andamento é abandono e
-      // perde a derrota no servidor, venha o aviso de onde vier
-      // (botão Sair, fechar o jogo, voltar). Partida já decidida
-      // ou rival que saiu primeiro não desconta de quem ficou.
+      // sair da sala de uma ranqueada JOGANDO de verdade é
+      // abandono e perde a derrota no servidor, venha o aviso de
+      // onde vier (botão Sair, fechar o jogo, voltar). Partida já
+      // decidida conta o resultado dela (vitória não vira derrota
+      // por sair na tela final); contagem/entrada e rival que
+      // saiu primeiro não contam nada pra quem ficou.
       const room = await getRoom(ctx, args.code);
-      const opp = await getPlayer(ctx, args.code, 1 - args.slot);
-      const oppPresent =
-        opp !== null &&
-        !opp.token.startsWith("left-") &&
-        now - opp.updatedAt < STALE_MS;
-      if (
-        room &&
-        room.phase !== "waiting" &&
-        room.phase !== "matchEnd" &&
-        oppPresent
-      ) {
-        const active = await db
-          .select()
-          .from(schema.rankedMatches)
-          .where(
-            and(
-              eq(schema.rankedMatches.status, "active"),
-              eq(schema.rankedMatches.roomCode, args.code),
-              eq(schema.rankedMatches.token, args.token),
-            ),
-          );
-        for (const row of active) {
-          await settleRankedMatch(ctx, row, "forfeited", now);
-        }
-        // o abandono já avisou o rival e liberou a vaga
-        if (active.length > 0) return { ok: true };
+      const active = await db
+        .select()
+        .from(schema.rankedMatches)
+        .where(
+          and(
+            eq(schema.rankedMatches.status, "active"),
+            eq(schema.rankedMatches.roomCode, args.code),
+            eq(schema.rankedMatches.token, args.token),
+          ),
+        );
+      let forfeitedAny = false;
+      for (const row of active) {
+        if (await settleByRoomVerdict(ctx, row, now)) continue;
+        await settleRankedMatch(ctx, row, "forfeited", now);
+        forfeitedAny = true;
       }
+      // o abandono já avisou o rival e liberou a vaga
+      if (forfeitedAny) return { ok: true };
       await insertRoomEvent(
         ctx,
         args.code,
@@ -3710,8 +3879,12 @@ export const Actions = {
           alreadyResolved: true,
         };
       }
-      // começar outra ranqueada com uma antiga ainda aberta é
-      // abandonar a antiga: perde a derrota dela antes
+      // começar outra ranqueada com uma antiga ainda aberta:
+      // antiga já terminada conta o resultado de verdade dela
+      // (vitória não vira derrota porque o aviso dela atrasou);
+      // antiga na MESMA sala/vaga é reconexão/registro repetido,
+      // cancela o duplicado sem contar nada; só antiga jogando
+      // de verdade e largada pra começar outra é abandono
       const db = ctx.db<typeof schema>();
       const others = await db
         .select()
@@ -3723,9 +3896,19 @@ export const Actions = {
           other.token === args.token ||
           (row.profileId !== null &&
             other.profileId === row.profileId);
-        if (samePlayer) {
-          await settleRankedMatch(ctx, other, "forfeited", now);
+        if (!samePlayer) continue;
+        const sameSeat =
+          other.kind === "online" &&
+          row.kind === "online" &&
+          other.roomCode !== null &&
+          other.roomCode === row.roomCode &&
+          other.slot === row.slot;
+        if (sameSeat) {
+          await settleRankedMatch(ctx, other, "cancelled", now);
+          continue;
         }
+        if (await settleByRoomVerdict(ctx, other, now)) continue;
+        await settleRankedMatch(ctx, other, "forfeited", now);
       }
       const current = await getRankedMatch(ctx, row.id);
       return {
@@ -3758,6 +3941,24 @@ export const Actions = {
           alreadyResolved: true,
         };
       }
+      // abandono só conta em partida jogando de verdade:
+      // terminada conta o resultado dela; busca/entrada/contagem
+      // e rival que saiu primeiro cancelam sem derrota
+      if (row.kind === "online") {
+        const verdict = await rankedRoomVerdict(ctx, row, now);
+        if (verdict !== "undecided") {
+          return settleRankedMatch(
+            ctx,
+            row,
+            verdict === "gone" ? "cancelled" : verdict,
+            now,
+          );
+        }
+      } else if (now - row.createdAt < COUNTDOWN_MS) {
+        // fechou/saiu ainda na contagem contra o Bot: a partida
+        // nem começou, não conta derrota
+        return settleRankedMatch(ctx, row, "cancelled", now);
+      }
       return settleRankedMatch(ctx, row, "forfeited", now);
     },
   }),
@@ -3785,6 +3986,16 @@ export const Actions = {
           alreadyResolved: true,
         };
       }
+      // no online, quem manda no resultado é a sala: partida
+      // terminada conta vitória/derrota de verdade mesmo se o
+      // aviso do celular disser outra coisa ou chegar depois de
+      // alguém sair da tela final (a sala volta a esperar, mas
+      // placar/vencedor ficam gravados)
+      let outcome = args.outcome;
+      if (row.kind === "online") {
+        const verdict = await rankedRoomVerdict(ctx, row, now);
+        if (verdict === "won" || verdict === "lost") outcome = verdict;
+      }
       // vitória só vale com partida de verdade: no online, a sala
       // tem que ter encerrado com esse jogador vencedor no
       // servidor; contra o Bot, a partida tem que ter durado o
@@ -3795,7 +4006,7 @@ export const Actions = {
       // não sobe patente. Quem jogou de verdade e caiu numa
       // trava dessas só espera: o jogo tenta de novo no menu e o
       // ganho entra, sem perder nada.
-      if (args.outcome === "won") {
+      if (outcome === "won") {
         const stillActive: RankedResult = {
           ok: true,
           status: "active",
@@ -3805,11 +4016,13 @@ export const Actions = {
         };
         if (row.kind === "online") {
           const room = row.roomCode ? await getRoom(ctx, row.roomCode) : null;
-          if (!room || room.phase !== "matchEnd" || room.winner !== row.slot) {
+          const verdict = await rankedRoomVerdict(ctx, row, now);
+          if (!room || verdict !== "won") {
             return stillActive;
           }
           // quem reivindica a vitória tem que ser o jogador da
-          // vaga vencedora na sala (mesmo token), registrado
+          // vaga vencedora na sala (mesmo token, ou a vaga já
+          // liberada porque ele saiu da tela final), registrado
           // enquanto a partida tava valendo — conhecer o código
           // de uma sala encerrada não rende vitória pra ninguém,
           // e a mesma sala não paga vitória duas vezes com
@@ -3818,7 +4031,10 @@ export const Actions = {
             row.roomCode && row.slot !== null
               ? await getPlayer(ctx, row.roomCode, row.slot)
               : null;
-          if (!seat || seat.token !== row.token) {
+          if (
+            !seat ||
+            (seat.token !== row.token && !seat.token.startsWith("left-"))
+          ) {
             return settleRankedMatch(ctx, row, "cancelled", now);
           }
           if (row.createdAt > room.phaseAt + 120_000) {
@@ -3847,7 +4063,7 @@ export const Actions = {
           return stillActive;
         }
       }
-      return settleRankedMatch(ctx, row, args.outcome, now);
+      return settleRankedMatch(ctx, row, outcome, now);
     },
   }),
 
@@ -4118,7 +4334,7 @@ export const Actions = {
 
   enterProfile: defineAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre o perfil com a senha certa em qualquer celular; Criar Conta cria perfil novo já com senha, ou define a senha de um perfil antigo ainda sem senha com o mesmo nome — só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. O nome verificado do dono só entra dentro do app dele. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre o perfil com a senha certa em qualquer celular; Criar Conta cria perfil novo já com senha, ou define a senha de um perfil antigo ainda sem senha com o mesmo nome — só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta verificada do dono (danielserra) entra com a senha certa dela dentro ou fora do app. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -4197,34 +4413,25 @@ export const Actions = {
       // mesmo nome, só provando a posse pela sessão salva no
       // aparelho dele — só saber o nome NÃO abre nem toma o
       // perfil de ninguém, porque o nome aparece no ranking.
-      // O nome verificado do dono do jogo é reservado: pelo
-      // link público ninguém se passa pelo dono, nem com a
-      // senha certa nem com a chave do perfil salva dele.
+      // A conta verificada do dono (danielserra) entra em
+      // qualquer lugar — dentro da Muse e no link público
+      // (Render/Fly) — com a senha certa dela ou a chave salva
+      // no aparelho dele; sem prova, ninguém se passa por ele,
+      // e nome parecido não ganha selo nenhum.
       const sameName = allProfiles.filter(
         (a) => nameKey(a.name) === nameKey(name),
       );
       if (sameName.length > 0) {
         const verifiedProfile = sameName.find((a) => a.verified === 1);
-        if (verifiedProfile && !ctx.viewer?.isOwner) {
-          const suggestedName =
-            args.mode === "register"
-              ? suggestFreeName(name, takenNames)
-              : null;
-          return fail(
-            `O nome ${verifiedProfile.name} é do dono do jogo e só entra dentro do app dele!${suggestedName ? ` Já deixei o nome ${suggestedName} no campo pra ti — é só tocar em CRIAR CONTA pra criar tua conta com ele, ou mudar o nome do teu jeito.` : " Entra com tua conta ou cria uma com outro nome pra jogar aqui."}`,
-            "name_reserved",
-            suggestedName,
-          );
-        }
         const proofProfile = await profileByKey(
           ctx,
           args.profileKey,
         );
         const provenOwner =
-          (verifiedProfile !== undefined && ctx.viewer?.isOwner === true) ||
+          (isOwnerProfileName(name) && ctx.viewer?.isOwner === true) ||
           (proofProfile !== null &&
             sameName.some((a) => a.profileId === proofProfile.profileId));
-        const profile =
+        let profile =
           verifiedProfile ??
           sameName.reduce((best, a) => (a.points > best.points ? a : best));
         // perfis repetidos do mesmo nome (de antes de o nome
@@ -4234,6 +4441,10 @@ export const Actions = {
         const openExisting = async (
           passwordDefined = false,
         ): Promise<Profile> => {
+          // só chega aqui quem provou a posse (senha certa ou
+          // sessão salva/dono no app): a conta do dono restaura
+          // selo, nível e patente na hora, uma vez só
+          profile = await restoreOwnerProfile(ctx, profile, now);
           const points = await mergedProfilePoints(ctx, profile);
           const profileKey = await issueSave(ctx, profile);
           ctx.invalidateQueries();
@@ -4413,32 +4624,42 @@ export const Actions = {
           .where(eq(schema.profiles.profileId, profileId))
           .limit(1);
         if (existing[0]) continue;
+        // conta nova só nasce verificada se for o dono abrindo
+        // dentro do app dele com o nome exato dele — no link
+        // público, criar "danielserra" do zero não prova nada e
+        // não ganha selo (a conta dele que já existe lá restaura
+        // entrando com a senha dela)
+        const ownerCreating =
+          isOwnerProfileName(name) && ctx.viewer?.isOwner === true;
+        const startPoints = ownerCreating
+          ? Math.max(args.points, OWNER_RESTORE_POINTS)
+          : args.points;
         const profile: ProfileRow = {
           profileId,
           name,
           passwordHash: newPasswordHash,
-          points: args.points,
+          points: startPoints,
           // nível do perfil nasce do XP que o jogador já tinha
           // neste aparelho (ou dos pontos acima dos 1.000)
           xp: Math.max(
-            0,
+            ownerCreating ? OWNER_RESTORE_XP : 0,
             args.points - START_POINTS,
             ...(ownsRelatedPlayers
               ? relatedPlayers.map((pl) => pl.xp)
               : []),
           ),
-          // perfil novo nunca nasce verificado: o selo é só do
-          // perfil do dono do jogo, marcado no servidor
           wins: ownsRelatedPlayers
             ? Math.max(0, ...relatedPlayers.map((pl) => pl.wins))
             : 0,
-          losses: ownsRelatedPlayers
-            ? Math.max(0, ...relatedPlayers.map((pl) => pl.losses))
-            : 0,
+          losses: ownerCreating
+            ? 0
+            : ownsRelatedPlayers
+              ? Math.max(0, ...relatedPlayers.map((pl) => pl.losses))
+              : 0,
           country:
             (ownsRelatedPlayers ? relatedPlayers[0]?.country : undefined) ??
             "BR",
-          verified: 0,
+          verified: ownerCreating ? 1 : 0,
           avatarBlobKey: null,
           setWeapon: null,
           setRedWeapon: null,
@@ -4463,9 +4684,9 @@ export const Actions = {
           error: null,
           profileKey,
           name,
-          points: args.points,
-          rank: rankName(args.points),
-          verified: false,
+          points: startPoints,
+          rank: rankName(startPoints),
+          verified: ownerCreating,
           avatarUrl: null,
           created: true,
           hasPassword: true,
@@ -4477,7 +4698,7 @@ export const Actions = {
 
   refreshProfile: defineAction({
     description:
-      "Busca o perfil provado pela chave do perfil salva neste aparelho e devolve nome, pontos, rank e se ele já tem senha (perfil antigo sem senha vai pra Criar Conta definir a dele); o perfil verificado do dono só abre dentro do app dele.",
+      "Busca o perfil provado pela chave do perfil salva neste aparelho e devolve nome, pontos, rank e se ele já tem senha (perfil antigo sem senha vai pra Criar Conta definir a dele); a conta verificada do dono abre com a chave salva dele dentro ou fora do app.",
     request: z.object({
       profileKey: profileKeySchema,
     }),
@@ -4491,22 +4712,6 @@ export const Actions = {
         ctx,
         args.profileKey,
       );
-      if (bySave && bySave.verified === 1 && !ctx.viewer?.isOwner) {
-        // nome do dono pelo link público: não abre aqui, e a
-        // tela mantém o perfil salvo neste aparelho sem apagar
-        // nada — dentro do app dele ele continua de onde estava
-        return {
-          ok: false,
-          error: `O nome ${bySave.name} é do dono do jogo e só entra dentro do app dele. Entra com tua conta ou cria uma com outro nome pra jogar aqui!`,
-          errorCode: "name_reserved" as const,
-          profileKey: null,
-          name: bySave.name,
-          points: START_POINTS,
-          rank: rankName(START_POINTS),
-          verified: false,
-          created: false,
-        };
-      }
       if (bySave) {
         const points = await mergedProfilePoints(ctx, bySave);
         // perfil repetido do mesmo nome pode já ter a senha

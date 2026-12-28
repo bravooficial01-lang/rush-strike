@@ -232,6 +232,13 @@
       "when": 1798418667745,
       "tag": "0033_senha_do_perfil",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1798435303750,
+      "tag": "0034_restaura_conta_do_dono_danielserra",
+      "breakpoints": true
     }
   ]
 }
