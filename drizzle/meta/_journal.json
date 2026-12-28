@@ -253,6 +253,13 @@
       "when": 1798476801664,
       "tag": "0036_porto_pirata_no_lugar_do_faroeste",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1798480894244,
+      "tag": "0037_recupera_conta_do_dono_ouro_i",
+      "breakpoints": true
     }
   ]
 }

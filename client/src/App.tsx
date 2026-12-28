@@ -338,6 +338,16 @@ const FIELDS = actionFields<typeof Actions>();
 // na barra de cima continua. A versão mostrada continua
 // v1.0, sem mudar. Só texto: lógica, músicas e gemido
 // intactos; nenhum binário novo.
+// v211: no Render, depois do deploy com o Neon, a conta do
+// dono apareceu resetada (DANIELSERRA Bronze I, Nv. 1, 1.000
+// PTS, sem verificado): a conta que nasceu lá ficou fora da
+// janela da restauração antiga. Só a conta exata danielserra
+// que já existia recupera, com prova de posse (senha certa ou
+// chave salva): verificado, Ouro I (1.785 pontos), Nv. 7, 2
+// vitórias e 0 derrotas, como estava — e sobe pro Neon na
+// mesma ação, pra não resetar nas próximas publicações.
+// Nenhuma outra conta ganha nada. A versão mostrada continua
+// v1.0. Só texto: músicas e gemido intactos.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";

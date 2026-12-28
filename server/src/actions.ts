@@ -1993,21 +1993,27 @@ async function hashProfileKeyLegacy(raw: string): Promise<string> {
 // "danielserra" (maiúscula/acento não mudam a identidade, igual
 // ao resto do jogo; nome parecido — danielserra1, danielserr —
 // NÃO é a conta dele e nunca ganha selo). Quando o jogo foi
-// recriado/publicado fora (Render/Fly), a conta dele nasceu de
-// novo sem o selo, sem o nível e sem a patente que ele já tinha
-// (Prata II, Nv. 7, 1.615 pontos) e ainda juntou derrotas que
-// ele não perdeu. A restauração acontece uma vez só, na virada
-// pra verificado, e só com prova de posse da conta: senha certa
-// no Entrar, chave do perfil salva no aparelho dele, ou ele
-// abrindo como dono dentro do app. Só digitar o nome não restaura
-// nada pra ninguém, e amigo com nome parecido não ganha selo.
+// publicado fora (Render, com o banco externo Neon ligado), a
+// conta dele nasceu de novo lá sem o selo, sem o nível e sem a
+// patente que ele já tinha (Ouro I, Nv. 7, 1.785 pontos, 2
+// vitórias e 0 derrotas) — apareceu Bronze I, Nv. 1, 1.000
+// pontos, sem verificado. A restauração acontece uma vez só, na
+// virada pra verificado, e só com prova de posse da conta:
+// senha certa no Entrar, chave do perfil salva no aparelho dele,
+// ou ele abrindo como dono dentro do app. Só digitar o nome não
+// restaura nada pra ninguém, e amigo com nome parecido não
+// ganha selo. Depois de restaurar, a conta sobe pro Neon na
+// mesma ação durável (neonPush), então não reseta de novo nas
+// próximas publicações.
 const OWNER_PROFILE_NAME_KEY = "danielserra";
-const OWNER_RESTORE_POINTS = 1615; // Prata II
+const OWNER_RESTORE_POINTS = 1785; // Ouro I
 const OWNER_RESTORE_XP = 900; // começo do nível 7
+const OWNER_RESTORE_WINS = 2; // 2 vitórias, 0 derrotas
 // só a conta dele que JÁ existia antes desta correção restaura
-// (a que ele usa no link público); conta nova com esse nome
-// criada depois não ganha selo nenhum
-const OWNER_RESTORE_CREATED_BEFORE_MS = 1798435024432;
+// (a que ele usa no link público, criada antes do reset no
+// Render/Neon); conta nova com esse nome criada depois não
+// ganha selo nenhum
+const OWNER_RESTORE_CREATED_BEFORE_MS = 1798480860885;
 function isOwnerProfileName(name: string): boolean {
   return nameKey(name) === OWNER_PROFILE_NAME_KEY;
 }
@@ -2032,10 +2038,14 @@ async function restoreOwnerProfile(
     ...sameName.map((a) => normalizePoints(a.points)),
   );
   const xp = Math.max(OWNER_RESTORE_XP, ...sameName.map((a) => a.xp));
+  const wins = Math.max(
+    OWNER_RESTORE_WINS,
+    ...sameName.map((a) => a.wins),
+  );
   for (const other of sameName) {
     await db
       .update(schema.profiles)
-      .set({ verified: 1, points, xp, losses: 0, updatedAt: now })
+      .set({ verified: 1, points, xp, wins, losses: 0, updatedAt: now })
       .where(eq(schema.profiles.profileId, other.profileId));
   }
   // o registro do ranking do mesmo nome acompanha: senão a
@@ -2049,6 +2059,7 @@ async function restoreOwnerProfile(
       .set({
         points: Math.max(points, normalizePoints(p.points)),
         xp: Math.max(xp, p.xp),
+        wins: Math.max(wins, p.wins),
         losses: 0,
         updatedAt: now,
       })
@@ -2072,7 +2083,15 @@ async function restoreOwnerProfile(
     }
   }
   ctx.invalidateQueries();
-  return { ...profile, verified: 1, points, xp, losses: 0, updatedAt: now };
+  return {
+    ...profile,
+    verified: 1,
+    points,
+    xp,
+    wins,
+    losses: 0,
+    updatedAt: now,
+  };
 }
 
 async function profileByKeyRaw(
@@ -4237,8 +4256,6 @@ export const Actions = {
       }
       // nome limpo: sem caracteres de controle nem espaços duplicados
       let name = cleanName(args.name);
-      const rows = await db.select().from(schema.players);
-      const mine = rows.find((r) => r.token === args.token) ?? null;
       // Com o perfil aberto, o nome oficial é o nome completo da
       // perfil — mesmo se o aparelho mandar outro nome (ex.: editado
       // no campo antigo do ranking, "danielser" em vez de
@@ -4256,6 +4273,12 @@ export const Actions = {
         proven = true;
         name = provenProfile.name;
       }
+      // registros do ranking lidos DEPOIS da prova do perfil: a
+      // restauração da conta do dono (profileByKey) já igualou
+      // pontos/XP/vitórias e zerou as derrotas lá, e ler antes
+      // ressuscitaria os números velhos do reset neste sync
+      const rows = await db.select().from(schema.players);
+      const mine = rows.find((r) => r.token === args.token) ?? null;
       const key = nameKey(name);
       if (!proven) {
         // Sem o perfil aberto, sync nenhum cria jogador novo com
@@ -4758,9 +4781,12 @@ export const Actions = {
               ? relatedPlayers.map((pl) => pl.xp)
               : []),
           ),
-          wins: ownsRelatedPlayers
-            ? Math.max(0, ...relatedPlayers.map((pl) => pl.wins))
-            : 0,
+          wins: Math.max(
+            ownerCreating ? OWNER_RESTORE_WINS : 0,
+            ...(ownsRelatedPlayers
+              ? relatedPlayers.map((pl) => pl.wins)
+              : []),
+          ),
           losses: ownerCreating
             ? 0
             : ownsRelatedPlayers
