@@ -239,7 +239,11 @@ const FIELDS = actionFields<typeof Actions>();
 // começa a partida. Sem o texto longo da 1ª rodada. Só
 // visual/fluxo de abertura: lógica de armas, dificuldade e
 // partida, músicas e gemido intactos; nenhum binário novo.
-const GAME_VERSION = "v198";
+// v199: crédito "Jogo criado por Daniel Serra" no rodapé do lobby,
+// junto da versão, discreto e no mesmo estilo; mesmo crédito
+// no rodapé da tela de entrada pra ficar consistente. Só
+// texto: lógica, músicas e gemido intactos.
+const GAME_VERSION = "v199";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
@@ -6971,7 +6975,7 @@ function BravoGame() {
           </p>
 
           <p className="lobby-footer-credit nick-footer">
-            Rush Strike · {GAME_VERSION}
+            Rush Strike · Jogo criado por Daniel Serra · {GAME_VERSION}
           </p>
         </form>
       </div>
@@ -7746,7 +7750,7 @@ function BravoGame() {
                       {/* crédito e versão discretos no rodapé
                           da tela inicial, longe do logo */}
                       <p className="lobby-footer-credit">
-                        {GAME_VERSION}
+                        Jogo criado por Daniel Serra · {GAME_VERSION}
                       </p>
                     </>
                   );
