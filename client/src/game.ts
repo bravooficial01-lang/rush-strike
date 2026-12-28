@@ -541,25 +541,27 @@ const PERFIL_BOT = {
     chanceUsarCobertura: 0.5,
   },
   // v190 (pedido do dono: "deixa o nível difícil só um pouco
-  // mais difícil que o normal, se não fica impossível ganhar"):
-  // cada número é só um degrau acima do normal — reação um
-  // pouco mais rápida, mira um pouco melhor, um pouco mais de
-  // strafe/escudo/granada/cobertura. Antes o salto era grande
-  // (reação 0,22s, erro 3°, chances de 0,85–0,9) e o bot ficava
-  // apelão. Fácil e normal não mudaram; dano e vida são os
-  // mesmos em todos os níveis.
+  // mais difícil que o normal, se não fica impossível ganhar")
+  // e v191 ("tá muito apelação ainda, só mais um pouco"):
+  // cada número é só um tiquinho acima do normal — reação
+  // quase igual, mira quase igual, chances só um pouquinho
+  // maiores. Antes o salto era grande (reação 0,22s, erro 3°,
+  // chances de 0,85–0,9) e o bot ficava apelão; a v190 baixou
+  // e ainda ficou forte, a v191 aproximou mais do normal.
+  // Fácil e normal não mudaram; dano e vida são os mesmos em
+  // todos os níveis.
   dificil: {
-    tempoReacao: 0.42,
-    erroMiraGraus: 6.5,
-    preverMovimento: true, // prevê só parte do caminho (ver DIFF)
-    cadenciaTiro: 0.55,
-    chanceStrafe: 0.7,
-    chanceUsarEscudo: 0.7,
-    chanceUsarGranada: 0.5,
-    vidaParaCurar: 0.5,
+    tempoReacao: 0.46,
+    erroMiraGraus: 7.5,
+    preverMovimento: true, // prevê só um tiquinho (ver DIFF)
+    cadenciaTiro: 0.6,
+    chanceStrafe: 0.65,
+    chanceUsarEscudo: 0.65,
+    chanceUsarGranada: 0.45,
+    vidaParaCurar: 0.48,
     buscaCoberturaParaCurar: true,
     recuaSemEscudo: true,
-    chanceUsarCobertura: 0.6,
+    chanceUsarCobertura: 0.55,
   },
 };
 
@@ -643,17 +645,18 @@ const DIFF: Record<
     cover: PERFIL_BOT.normal.chanceUsarCobertura,
   },
   dificil: {
-    // só um pouco acima do normal (v190): anda quase na
-    // velocidade do jogador (antes era mais rápido que ele),
-    // rajada um pouco mais longa, bala curva só um pouco mais
-    // e troca de lado um pouco mais rápido. A previsão de
-    // movimento é parcial (0,4 do caminho da bala, antes era
-    // quase total): ele antecipa um pouco o desvio, sem grudar
-    // a mira onde o jogador vai estar.
-    speed: 0.97, burst: 1.1, home: 1.3, strafe: 0.95, strafeAmp: 0.82,
+    // só um tiquinho acima do normal (v191): anda um pouco
+    // abaixo da velocidade do jogador (antes era mais rápido
+    // que ele), rajada quase igual à do normal, bala curva só
+    // um tiquinho mais e troca de lado quase no ritmo do
+    // normal. A previsão de movimento é bem fraquinha (0,15 do
+    // caminho da bala; já foi quase total, depois 0,4 na v190):
+    // ele antecipa quase nada do desvio, sem grudar a mira
+    // onde o jogador vai estar.
+    speed: 0.94, burst: 1.05, home: 1.2, strafe: 1.0, strafeAmp: 0.81,
     react: PERFIL_BOT.dificil.tempoReacao,
     err: (PERFIL_BOT.dificil.erroMiraGraus * Math.PI) / 180,
-    lead: PERFIL_BOT.dificil.preverMovimento ? 0.4 : 0,
+    lead: PERFIL_BOT.dificil.preverMovimento ? 0.15 : 0,
     pause: PERFIL_BOT.dificil.cadenciaTiro,
     strafeChance: PERFIL_BOT.dificil.chanceStrafe,
     shield: PERFIL_BOT.dificil.chanceUsarEscudo,
@@ -5256,7 +5259,7 @@ export class Game {
       if (!p.shieldOn && d < 720 && (danger || p.hp < 35) && Math.random() < D.shield) {
         this.activateShield(p);
         if (p.shieldOn) {
-          ai.shieldHold = difficulty === "facil" ? 2.6 : difficulty === "medio" ? 2.3 : difficulty === "normal" ? 2.0 : 1.85;
+          ai.shieldHold = difficulty === "facil" ? 2.6 : difficulty === "medio" ? 2.3 : difficulty === "normal" ? 2.0 : 1.92;
           // ritmo do robô (não é recarga do jogador): depois de
           // atirar e cancelar, ele troca tiro um tempo antes de
           // pensar em religar, senão ficava liga-desliga sem parar
@@ -5271,7 +5274,7 @@ export class Game {
     if (p.shieldOn && ai.shieldHold > 0) firing = false;
     // robô usa o botão de kit igual ao jogador: 5 kits por round,
     // lembrado quando a vida cai pra vidaParaCurar do perfil
-    // (fácil 25%, normal 45%, difícil 50%). Quem tem
+    // (fácil 25%, normal 45%, difícil 48%). Quem tem
     // buscaCoberturaParaCurar se protege atrás de cobertura (ou
     // do escudo) antes de curar e exposto só cura no desespero;
     // o fácil cura exposto mesmo, no meio da troca
@@ -5280,7 +5283,7 @@ export class Game {
       ai.kitT = 0.4;
       const safe = ai.mode === "cover" || p.shieldOn || !sees;
       const chance =
-        (difficulty === "facil" ? 0.45 : difficulty === "medio" ? 0.6 : difficulty === "normal" ? 0.75 : 0.82) *
+        (difficulty === "facil" ? 0.45 : difficulty === "medio" ? 0.6 : difficulty === "normal" ? 0.75 : 0.78) *
         skill *
         (safe ? 1.4 : 0.55);
       const waitsCover = D.coverHeal && !safe && p.hp >= 15;

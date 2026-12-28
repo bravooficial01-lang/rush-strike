@@ -155,7 +155,17 @@ const FIELDS = actionFields<typeof Actions>();
 // Diamante/Mestre (mesmo perfil). Fácil e Normal intactos;
 // dano e vida iguais em todos os níveis. Músicas e gemido
 // intactos.
-const GAME_VERSION = "v190";
+// v191: Difícil baixou mais um pouco ("tá muito apelação
+// ainda, só mais um pouco"), ainda mais perto do Normal:
+// reação 0,46s (Normal 0,50s), erro de mira 7,5° (Normal
+// 8°), previsão de movimento bem fraquinha, pausa entre
+// rajadas 0,60s, strafe/escudo 65%, granada 45%, cobertura
+// 55% e velocidade um pouco abaixo da do jogador. Continua
+// um pouco mais difícil que o Normal, mas ganhável jogando
+// bem. Vale pro Contra Bot Difícil e pro bot da ranqueada
+// em Diamante/Mestre. Fácil e Normal intactos; dano, vida,
+// músicas e gemido intactos.
+const GAME_VERSION = "v191";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
