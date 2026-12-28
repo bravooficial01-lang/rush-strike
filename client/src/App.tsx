@@ -348,6 +348,18 @@ const FIELDS = actionFields<typeof Actions>();
 // mesma ação, pra não resetar nas próximas publicações.
 // Nenhuma outra conta ganha nada. A versão mostrada continua
 // v1.0. Só texto: músicas e gemido intactos.
+// v212: o dono mandou referência do banner de perfil e disse
+// que o verificado estava no lugar errado no Meu Perfil (o
+// selo ficava cortado pela moldura chanfrada do avatar, só
+// aparecia uma pontinha laranja). O banner do perfil
+// verificado — só o dele — passa a seguir a referência: selo
+// V laranja inteiro sobrepondo o canto superior direito do
+// avatar de borda branca, asinha branca saindo do avatar,
+// nome ao lado, asa branca grande na direita e o Nv. embaixo
+// na direita, sobre a asa (sai o brasão dourado do meio e as
+// faixas diagonais douradas). Quem não é verificado continua
+// com o cartão de jogador de antes. A versão mostrada
+// continua v1.0. Só texto: músicas e gemido intactos.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
@@ -1942,11 +1954,17 @@ function VerifiedHexSeal() {
 
 // Asa branca estilizada do lado direito do banner de perfil:
 // penas longas saindo da borda direita, com sombra suave e a
-// ponta esquerda desvanecendo no fundo (máscara no CSS).
-function ProfileWing() {
+// ponta esquerda desvanecendo no fundo (máscara no CSS). A
+// mesma arte, menor e sem a máscara, é a asinha branca que
+// sai do avatar do verificado (classe própria no CSS).
+function ProfileWing({
+  className = "profile-banner-wing",
+}: {
+  className?: string;
+}) {
   return (
     <svg
-      className="profile-banner-wing"
+      className={className}
       viewBox="0 0 170 84"
       preserveAspectRatio="xMaxYMid slice"
       aria-hidden="true"
@@ -2072,6 +2090,9 @@ function ProfileBanner({
             />
           )}
         </span>
+        {/* asinha branca saindo do avatar, como na referência
+            do dono (v212) — só no banner do verificado */}
+        {verified && <ProfileWing className="profile-avatar-wing" />}
         {verified && <VerifiedHexSeal />}
       </span>
       <span className="profile-banner-text">

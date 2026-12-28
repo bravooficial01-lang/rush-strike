@@ -7505,6 +7505,154 @@ button.ghost.settings-switch .lobby-icon {
   line-height: 1.05;
   color: #2b1d02;
 }
+/* banner do perfil VERIFICADO no Meu Perfil (v212, referência
+   que o dono mandou — só pra conta verificada dele): barra
+   retangular azul-petróleo escura de borda branca fina, sem
+   as faixas diagonais douradas e sem o brasão de nível no
+   meio. Avatar quadrado de borda branca à esquerda com o
+   selo V laranja INTEIRO sobrepondo o canto superior direito
+   (antes a moldura chanfrada cortava o selo e só aparecia
+   uma pontinha laranja — "o verificado tá no lugar errado"),
+   asinha branca saindo do avatar, nome ao lado do selo, asa
+   branca grande saindo da borda direita e o Nv. embaixo na
+   direita, sobre a asa, igual à referência. Quem não é
+   verificado continua com o cartão dourado acima. */
+.profile-screen .profile-banner.verified {
+  min-height: 96px;
+  gap: 12px;
+  padding: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  border-radius: 3px;
+  clip-path: none;
+  background: linear-gradient(
+    100deg,
+    #010507 0%,
+    #02181c 34%,
+    #06333a 68%,
+    #0a4a52 100%
+  );
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+/* sem faixas diagonais: volta os pontinhos de brilho do
+   banner angelical */
+.profile-screen .profile-banner.verified::before {
+  background:
+    radial-gradient(circle at 22% 26%, rgba(255, 255, 255, 0.75) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 38% 72%, rgba(165, 243, 252, 0.65) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 52% 20%, rgba(255, 255, 255, 0.6) 0 0.9px, transparent 2px),
+    radial-gradient(circle at 64% 62%, rgba(255, 255, 255, 0.55) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 76% 30%, rgba(165, 243, 252, 0.6) 0 0.9px, transparent 2px),
+    radial-gradient(circle at 88% 76%, rgba(255, 255, 255, 0.5) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 14% 82%, rgba(255, 255, 255, 0.45) 0 0.9px, transparent 2px);
+  opacity: 0.55;
+}
+.profile-screen .profile-banner.verified::after {
+  content: none;
+}
+/* asa branca grande na direita, desvanecendo pra esquerda */
+.profile-screen .profile-banner.verified .profile-banner-wing {
+  display: block;
+  width: clamp(150px, 48%, 210px);
+}
+/* avatar quadrado de borda branca, sem chanfro — o chanfro
+   (clip-path) era o que cortava o selo */
+.profile-screen .profile-banner.verified .profile-banner-avatar {
+  width: 70px;
+  height: 70px;
+  border: 1.5px solid #ffffff;
+  border-radius: 3px;
+  clip-path: none;
+  background: linear-gradient(160deg, #0a4a52, #03272b 72%);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  filter: none;
+}
+.profile-screen .profile-banner.verified .profile-banner-avatar-clip {
+  inset: 0;
+  clip-path: none;
+  background: none;
+}
+.profile-screen .profile-banner.verified .profile-banner-avatar-img {
+  width: 60px;
+}
+.profile-screen .profile-banner.verified .profile-banner-avatar-emblem {
+  width: 48px;
+  height: 48px;
+}
+/* selo V laranja inteiro no canto superior direito do
+   avatar, sobrepondo a moldura como na referência */
+.profile-screen .profile-banner.verified .profile-seal {
+  width: 27px;
+  height: 27px;
+  top: -11px;
+  right: -12px;
+}
+/* asinha branca saindo do canto inferior do avatar, penas
+   apontando pra esquerda/baixo, por cima da moldura */
+.profile-avatar-wing {
+  position: absolute;
+  left: -13px;
+  bottom: -7px;
+  z-index: 3;
+  width: 48px;
+  height: 26px;
+  transform: rotate(-14deg);
+  transform-origin: 85% 30%;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.55));
+  pointer-events: none;
+}
+/* nome ao lado do selo, inteiro (sem cortar): o respiro da
+   direita só guarda o canto do Nv., a asa desvanece atrás */
+.profile-screen .profile-banner.verified .profile-banner-text {
+  padding-left: 9px;
+  padding-right: 44px;
+}
+.profile-screen .profile-banner.verified .profile-banner-name {
+  font-size: clamp(18px, 5.4vw, 22px);
+  letter-spacing: 0.03em;
+}
+.profile-screen .profile-banner.verified .profile-banner-rank {
+  color: #a5f3fc;
+}
+/* Nv. embaixo na direita, sobre a asa — texto branco
+   inclinado com degradê escuro atrás pra ler sobre as
+   penas, sem o brasão dourado do meio */
+.profile-screen .profile-banner.verified .profile-banner-level {
+  top: auto;
+  right: 10px;
+  bottom: 8px;
+  display: block;
+  width: auto;
+  height: auto;
+  padding: 2px 9px 2px 14px;
+  transform: none;
+  clip-path: none;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgba(2, 10, 16, 0) 0%,
+    rgba(2, 10, 16, 0.52) 38%,
+    rgba(2, 10, 16, 0.74) 100%
+  );
+  color: #ffffff;
+  font-style: italic;
+  filter: none;
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.95),
+    0 0 8px rgba(0, 0, 0, 0.7);
+}
+.profile-screen .profile-banner.verified .profile-banner-level small {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+.profile-screen .profile-banner.verified .profile-banner-level b {
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 900;
+  color: #ffffff;
+}
 /* bloco de pontos (dourado) + XP (azul-gelo) */
 .profile-progress {
   display: flex;
