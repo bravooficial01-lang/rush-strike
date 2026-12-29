@@ -463,6 +463,19 @@ const FIELDS = actionFields<typeof Actions>();
 // Versão mostrada
 // continua v1.0, músicas e gemido intactos, nenhum
 // binário novo, nenhuma migração nova.
+// v224: print do Render às 22:03 — ENTRAR danielserra com a
+// senha oculta e o erro genérico "O servidor do jogo deu
+// erro agora e não consegui terminar", duas tentativas.
+// Correção no servidor (tabela/coluna nova ausente no banco
+// local standalone e Neon lento não estouram mais a ação:
+// autocura do schema local, marcas fail-soft, orçamento de
+// tempo na baixa/subida, dono restaura no local na janela
+// de hoje e espelha depois, resto recebe server_loading) e
+// aqui na tela: server_loading tenta de novo sozinho em
+// segundos, mantendo nome e senha. Janela de hoje mantida
+// (até 2026-12-28 23:59:59 -03), conta Ouro IV 2.135/ID
+// 10000001, versão mostrada continua v1.0, músicas e gemido
+// intactos.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
@@ -1571,6 +1584,30 @@ async function callProfileActionWithRetry<T>(
     }
   }
   throw lastError;
+}
+
+// v224 (print do Render às 22:03: ENTRAR e o erro genérico
+// de servidor): quando o servidor responde server_loading
+// (contas ainda baixando do banco durável, Neon lento), a
+// tela tenta de novo SOZINHA algumas vezes em segundos,
+// mantendo nome e senha digitados — o jogador não precisa
+// tocar de novo nem repetir nada. Só depois das tentativas
+// é que o aviso de esperar aparece.
+async function callProfileActionWithLoadingRetry<
+  T extends { errorCode?: string | null },
+>(call: () => Promise<T>): Promise<T> {
+  let res = await callProfileActionWithRetry(call);
+  for (
+    let attempt = 0;
+    res.errorCode === "server_loading" && attempt < 4;
+    attempt++
+  ) {
+    await new Promise((resolve) =>
+      setTimeout(resolve, 1500 * (attempt + 1)),
+    );
+    res = await callProfileActionWithRetry(call);
+  }
+  return res;
 }
 
 // Mensagem honesta quando entrar no perfil falha de verdade:
@@ -6285,7 +6322,9 @@ function BravoGame() {
     void (async () => {
       try {
         const res = profileKey
-          ? await api.refreshProfile({ profileKey })
+          ? await callProfileActionWithLoadingRetry(() =>
+              api.refreshProfile({ profileKey }),
+            )
           : null;
         if (res?.ok && res.profileKey && res.hasPassword) {
           entered = true;
@@ -6450,7 +6489,7 @@ function BravoGame() {
     setProfileError("");
     setProfileMsg("");
     try {
-      const res = await callProfileActionWithRetry(() =>
+      const res = await callProfileActionWithLoadingRetry(() =>
         api.enterProfile({
           mode: authMode,
           name,
@@ -6575,7 +6614,7 @@ function BravoGame() {
     }
     setProfileBusy(true);
     try {
-      const res = await callProfileActionWithRetry(() =>
+      const res = await callProfileActionWithLoadingRetry(() =>
         api.refreshProfile({ profileKey: profile.profileKey }),
       );
       if (!res.ok || !res.profileKey) {

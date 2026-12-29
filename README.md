@@ -3,7 +3,56 @@
 Jogo de tiro x1 pra celular (React + TypeScript no cliente, ações de
 servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
-Versão do jogo neste pacote: **v223** (rodapé do jogo: v1.0).
+Versão do jogo neste pacote: **v224** (rodapé do jogo: v1.0).
+
+Novidade da v224: print do Render às 22:03 de 2026-12-28,
+depois do deploy da v223 — ENTRAR danielserra com a senha
+oculta e o erro genérico "O servidor do jogo deu erro agora
+e não consegui terminar", duas tentativas. Ou seja, a ação
+estourou exceção (500) em vez de entrar ou de pedir pra
+esperar. Causas no caminho standalone Render/Neon: tabela/
+coluna nova (owner_repairs, profile_friends,
+profiles.player_id) ausente no banco LOCAL do servidor
+externo fazia o select das marcas e o de perfis lançarem
+direto no Entrar; o lote único de ~76 comandos de preparar
+tabelas no Neon caía inteiro se um comando fosse recusado;
+tabela nova ausente/recusando no Neon derrubava a baixa das
+contas; e Neon lento/acordando segurava a fila das ações
+duráveis até a chamada estourar o tempo. Correção: autocura
+do schema local antes da baixa (cria owner_repairs/
+profile_friends/action_attempts e a coluna player_id se
+faltarem), marcas de reparo fail-soft (nunca lançam),
+preparar tabelas no Neon em duas fases (CREATE depois
+ALTER) com fallback comando a comando em erro de SQL,
+baixa tabela a tabela se uma tabela nova recusar no Neon
+(conta continua baixando; profiles/players recusando é
+server_loading), fusão relendo a linha local antes de
+gravar (baixa atrasada não apaga senha recém-definida) e
+orçamento de tempo na baixa/subida das ações de entrada:
+Neon lento/falhando não estoura mais exceção genérica — o
+dono exato no ENTRAR dentro da janela de hoje (mantida até
+2026-12-28 23:59:59 -03) restaura a conta dele no banco
+local (Ouro IV, 2.135 pontos, verificado, 1.200 XP = Nv. 7,
+7 vitórias/0 derrotas, ID 10000001), define a senha uma vez
+e espelha pro Neon quando der; os outros recebem
+server_loading recuperável e a tela tenta de novo sozinha
+em segundos, mantendo nome e senha. Falha inesperada no
+handler da entrada também vira server_loading, nunca o
+erro genérico. Rodapé continua v1.0, músicas e gemido
+intactos, nenhum binário novo, nenhuma migração nova.
+Testado standalone simulando: Neon falhando (500), Neon
+desligado, Neon sem owner_repairs/profile_friends (criadas
+na preparação, conta e marca subiram), Neon recusando
+essas tabelas na baixa, banco local sem as tabelas novas e
+sem a coluna player_id (autocura recriou), e Neon lento
+(8s por chamada: dono entrou pelo local em ~6,5s com a
+conta restaurada, outro jogador recebeu server_loading em
+~5s). Nos cenários: senha errada depois foi recusada, a
+senha definida entrou de novo com 2.135/Ouro IV/ID
+10000001, e danielserra1 não ganhou nada. Arquivos
+alterados nesta versão: `client/src/App.tsx`,
+`server/src/actions.ts`, `server/src/neon.ts`,
+`server/src/neon-http.ts` e este `README.md`.
 
 Novidade da v223: recuperação simplificada da conta do dono.
 Print do Render às 21:49 de 2026-12-28: aba sem perfil salvo,

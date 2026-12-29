@@ -45,10 +45,26 @@ export async function runNeonHttpSql(
         signal: controller.signal,
       });
       if (!response.ok) {
+        // motivo do Neon junto do status (v224): o log do
+        // servidor mostra QUAL comando foi recusado, em vez
+        // de só o número — e quem chama distingue erro de
+        // SQL (4xx, cai pro comando a comando) de falha de
+        // rede/tempo pelo prefixo "Neon respondeu 4xx"
+        let detail = "";
+        try {
+          const body = (await response.json()) as {
+            message?: string;
+          };
+          if (typeof body.message === "string" && body.message) {
+            detail = `: ${body.message.slice(0, 200)}`;
+          }
+        } catch {
+          // corpo ilegível: vale só o status
+        }
         return {
           enabled: true,
           results: [],
-          error: `Neon respondeu ${response.status}`,
+          error: `Neon respondeu ${response.status}${detail}`,
         };
       }
       const data = (await response.json()) as {

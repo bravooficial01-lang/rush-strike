@@ -26,7 +26,7 @@
 // (sem e-mail), como na v177.
 
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
-import { and, asc, eq, gt, inArray, lt, ne } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import * as schema from "./schema";
 import {
   neonDeleteAvatar,
@@ -63,11 +63,116 @@ import {
 // ping NÃO passam por aqui: partida continua sem espera.
 let durableQueue: Promise<unknown> = Promise.resolve();
 
+// v224 (print do Render às 22:03, depois do deploy da v223:
+// ENTRAR danielserra, senha oculta, duas tentativas e o erro
+// genérico "O servidor do jogo deu erro agora e não consegui
+// terminar" — ou seja, a ação estourou exceção e virou 500,
+// em vez de entrar ou de pedir pra esperar). Causas que
+// estouravam sem rede de proteção no caminho standalone:
+// tabela/coluna nova (owner_repairs, profile_friends,
+// profiles.player_id) ausente no banco LOCAL do servidor
+// externo (migração que não chegou/aplicou lá) fazia o
+// select das marcas e o select de perfis lançarem "no such
+// table/column" direto no Entrar; e Neon lento/acordando
+// segurava a fila das ações duráveis até a chamada estourar
+// o tempo e virar o mesmo erro genérico. Correções:
+// (1) autocura do schema local abaixo, antes da baixa;
+// (2) marcas de reparo fail-soft (ownerRepairMarks/
+// markOwnerRepaired nunca lançam); (3) orçamento de tempo
+// pra baixa/subida do Neon nas ações de entrada — estourou
+// o orçamento, o dono na janela de hoje restaura no local e
+// espelha depois, e os outros recebem server_loading
+// recuperável (a tela tenta de novo sozinha em segundos),
+// nunca exceção genérica; (4) fallback server_loading se o
+// handler da entrada lançar qualquer coisa inesperada.
+let localSchemaReady = false;
+let localSchemaRetryAt = 0;
+async function ensureLocalDurableSchema(ctx: Ctx): Promise<void> {
+  if (localSchemaReady || Date.now() < localSchemaRetryAt) return;
+  const db = ctx.db<typeof schema>();
+  const runRaw = (db as { run?: unknown }).run;
+  if (typeof runRaw !== "function") {
+    // servidor sem db.run: segue sem autocura (as marcas
+    // fail-soft e o fallback seguram a entrada mesmo assim)
+    localSchemaRetryAt = Date.now() + 60_000;
+    return;
+  }
+  const statements = [
+    "CREATE TABLE IF NOT EXISTS owner_repairs (subject TEXT PRIMARY KEY, repaired_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS profile_friends (requester_player_id INTEGER NOT NULL, addressee_player_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (requester_player_id, addressee_player_id))",
+    "CREATE TABLE IF NOT EXISTS action_attempts (purpose TEXT NOT NULL, subject TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, window_start INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (purpose, subject))",
+    // coluna que já existe lança "duplicate column": é o
+    // estado normal, ignorado no catch de cada comando
+    "ALTER TABLE profiles ADD COLUMN player_id INTEGER",
+    "CREATE INDEX IF NOT EXISTS profiles_player_id_idx ON profiles (player_id)",
+  ];
+  let allOk = true;
+  let alterFailed = false;
+  for (const statement of statements) {
+    try {
+      await (runRaw as (q: unknown) => Promise<unknown>).call(
+        db,
+        sql.raw(statement),
+      );
+      // índice criado = coluna existe: o ALTER que falhou
+      // era só "coluna já existe" com mensagem embrulhada
+      // pelo driver, estado normal e não falha de verdade
+      if (statement.startsWith("CREATE INDEX")) alterFailed = false;
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : String(error);
+      if (statement.startsWith("ALTER TABLE")) {
+        alterFailed = true;
+      } else if (!/duplicate column|already exists/i.test(message)) {
+        allOk = false;
+        console.warn(
+          "Schema local: não consegui preparar tabela/coluna nova agora, seguindo mesmo assim.",
+          message,
+        );
+      }
+    }
+  }
+  if (alterFailed) allOk = false;
+  if (allOk) localSchemaReady = true;
+  else localSchemaRetryAt = Date.now() + 30_000;
+}
+
+// espera uma promessa só até o orçamento: estourou, devolve
+// null e a promessa continua em segundo plano (a baixa que
+// terminar depois funde as contas pro próximo toque; a
+// subida que terminar depois espelha pro Neon igual)
+async function withinBudget<T>(
+  promise: Promise<T>,
+  budgetMs: number,
+): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), budgetMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec: {
   request: Req;
   response: Res;
   description?: string;
   handler: (ctx: Ctx, args: z.infer<Req>) => Promise<z.infer<Res>>;
+  // ações de entrada (Entrar/perfil salvo): resposta
+  // recuperável quando algo inesperado lança ou a baixa do
+  // Neon passa do orçamento — server_loading, a tela tenta
+  // de novo sozinha em segundos, nunca erro genérico (v224)
+  fallback?: (args: z.infer<Req>) => z.infer<Res>;
+  // com a baixa lenta demais: "proceed" roda no banco local
+  // mesmo assim (só o Entrar do dono na janela de hoje, que
+  // restaura a conta dele no local e espelha depois);
+  // "fallback" responde server_loading sem rodar o handler
+  onSlowPull?: (args: z.infer<Req>) => "proceed" | "fallback";
 }) {
   return defineAction({
     request: spec.request,
@@ -76,7 +181,37 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
     privileged: [neonSqlContract],
     handler(ctx, args) {
       const run = async (): Promise<z.infer<Res>> => {
-        const pull = await neonPull(ctx);
+        // tabela/coluna nova ausente no local não pode
+        // derrubar a entrada (v224, ver acima)
+        await ensureLocalDurableSchema(ctx).catch(() => undefined);
+        // baixa com orçamento nas ações de entrada: Neon
+        // lento/acordando não segura o Entrar até estourar
+        // o tempo da chamada e virar erro genérico. Nas
+        // outras ações duráveis a baixa espera o que precisar
+        // (são chamadas de fundo do menu, e rodar no local
+        // parcial poderia responder conta/ranking errado)
+        let pull: Awaited<ReturnType<typeof neonPull>>;
+        if (spec.fallback) {
+          const pulled = await withinBudget(neonPull(ctx), 5_000).catch(
+            () => null,
+          );
+          if (pulled === null) {
+            if (spec.onSlowPull?.(args) !== "proceed") {
+              return spec.fallback(args);
+            }
+            // dono na janela de hoje: restaura no local agora,
+            // a baixa que terminar depois funde sem rebaixar
+            // (mergeMirrorRow) e a subida espelha quando der
+            pull = { status: "failed", seen: new Map() };
+          } else {
+            pull = pulled;
+          }
+        } else {
+          pull = await neonPull(ctx).catch(() => ({
+            status: "failed" as const,
+            seen: new Map<string, Set<string>>(),
+          }));
+        }
         // reparo único da conta do dono DEPOIS da baixa do Neon
         // e antes da ação (v216): migração local roda antes da
         // baixa e pegava zero linhas no servidor externo, então
@@ -89,7 +224,9 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
         // reivindicação recria ela sem senha e sobe pro Neon
         // aqui também; o Entrar define a senha uma vez e
         // fecha a janela.
-        await repairOwnerMirrorRows(ctx);
+        // reparo/ID já se protegem por dentro; o catch aqui é
+        // a segunda trava pra nenhum dos dois derrubar a ação
+        await repairOwnerMirrorRows(ctx).catch(() => undefined);
         // ID do jogador: conta que já existia (inclusive a do
         // dono) ganha o ID numérico permanente aqui, depois da
         // baixa do Neon e antes da ação responder — migração
@@ -99,12 +236,39 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
         // confere o estado do espelho): ID atribuído no local
         // parcial podia colidir com o de conta que ainda não
         // baixou e trocar o número dos dois.
-        await ensurePlayerIds(ctx);
-        const result = await spec.handler(ctx, args);
+        await ensurePlayerIds(ctx).catch(() => undefined);
+        let result: z.infer<Res>;
+        try {
+          result = await spec.handler(ctx, args);
+        } catch (error) {
+          // entrada nunca estoura exceção genérica (v224):
+          // qualquer falha inesperada no handler vira
+          // server_loading recuperável e a tela tenta de
+          // novo sozinha — se a escrita parcial já definiu a
+          // senha/marca, a nova tentativa entra com ela
+          if (!spec.fallback) throw error;
+          console.warn(
+            "Entrada falhou de um jeito inesperado, respondendo server_loading pra tela tentar de novo.",
+            error instanceof Error ? error.message : error,
+          );
+          return spec.fallback(args);
+        }
         // subida com o snapshot DESTA baixa: exclusão pelo
         // espelho só do que o jogador apagou durante a ação
-        // (e conta nunca é apagada — ver neon.ts v222)
-        await neonPush(ctx, pull);
+        // (e conta nunca é apagada — ver neon.ts v222).
+        // Nas ações de entrada a subida tem orçamento: Neon
+        // lento não segura a resposta do Entrar (a subida
+        // continua em segundo plano e a próxima ação tenta
+        // de novo o que faltar) e falha de subida nunca
+        // derruba quem já entrou
+        const push = neonPush(ctx, pull).catch(() => undefined);
+        // baixa já falhou/lenta: Neon tá fora ou acordando,
+        // a subida espelha em segundo plano sem segurar a
+        // resposta de quem já entrou
+        if (spec.fallback) {
+          await withinBudget(push, pull.status === "failed" ? 1_500 : 3_000);
+        }
+        else await push;
         return result;
       };
       const result = durableQueue.then(run, run);
@@ -1899,6 +2063,27 @@ const profileSchema = z.object({
 });
 type Profile = z.infer<typeof profileSchema>;
 
+// resposta recuperável da entrada (v224): baixa do Neon lenta
+// demais ou falha inesperada no handler viram server_loading
+// — a tela mantém nome/senha e tenta de novo sozinha em
+// segundos, em vez do erro genérico de servidor do print das
+// 22:03. Conta nenhuma é apagada nem criada por isto.
+function serverLoadingProfile(name: string, points: number): Profile {
+  const total = normalizePoints(points);
+  return {
+    ok: false,
+    error:
+      "O servidor ainda tá carregando as contas guardadas. Espera alguns segundos — tento de novo sozinho, e tua conta não foi apagada.",
+    errorCode: "server_loading",
+    profileKey: null,
+    name,
+    points: total,
+    rank: rankName(total),
+    verified: false,
+    created: false,
+  };
+}
+
 function randomProfileCode(): string {
   return `${randomCode()}-${randomCode()}`;
 }
@@ -2279,9 +2464,22 @@ function isOwnerProfileName(name: string): boolean {
 // levanta registro sem marca; com marca, derrota de verdade
 // vale e ninguém fica segurando a patente dele pra sempre
 async function ownerRepairMarks(ctx: Ctx): Promise<Set<string>> {
-  const db = ctx.db<typeof schema>();
-  const rows = await db.select().from(schema.ownerRepairs);
-  return new Set(rows.map((r) => r.subject));
+  // fail-soft (v224): tabela de marcas ausente/ilegível no
+  // banco local standalone não pode estourar o Entrar com
+  // erro genérico — sem marca legível, a janela de hoje do
+  // dono continua valendo até o prazo e a autocura do schema
+  // (ensureLocalDurableSchema) recria a tabela pra próxima
+  try {
+    const db = ctx.db<typeof schema>();
+    const rows = await db.select().from(schema.ownerRepairs);
+    return new Set(rows.map((r) => r.subject));
+  } catch (error) {
+    console.warn(
+      "Marcas de reparo ilegíveis agora, seguindo sem elas nesta ação.",
+      error instanceof Error ? error.message : error,
+    );
+    return new Set();
+  }
 }
 async function markOwnerRepaired(
   ctx: Ctx,
@@ -2289,12 +2487,23 @@ async function markOwnerRepaired(
   now: number,
 ): Promise<void> {
   if (subjects.length === 0) return;
-  const db = ctx.db<typeof schema>();
-  for (const subject of subjects) {
-    await db
-      .insert(schema.ownerRepairs)
-      .values({ subject, repairedAt: now, updatedAt: now })
-      .onConflictDoNothing();
+  // fail-soft igual à leitura (v224): gravar a marca falhar
+  // não derruba quem acabou de entrar/restaurar; a próxima
+  // ação durável tenta gravar de novo e o prazo da janela
+  // fecha a recuperação de qualquer jeito
+  try {
+    const db = ctx.db<typeof schema>();
+    for (const subject of subjects) {
+      await db
+        .insert(schema.ownerRepairs)
+        .values({ subject, repairedAt: now, updatedAt: now })
+        .onConflictDoNothing();
+    }
+  } catch (error) {
+    console.warn(
+      "Marca de reparo não gravou agora, tento de novo na próxima ação.",
+      error instanceof Error ? error.message : error,
+    );
   }
 }
 async function restoreOwnerProfile(
@@ -5540,7 +5749,7 @@ export const Actions = {
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -5569,6 +5778,20 @@ export const Actions = {
       profileKey: profileKeySchema,
     }),
     response: profileSchema,
+    // v224: Entrar nunca estoura erro genérico — falha
+    // inesperada ou Neon lento demais viram server_loading
+    // e a tela tenta de novo sozinha; só o dono exato no
+    // ENTRAR dentro da janela de hoje roda no banco local
+    // mesmo com a baixa lenta/falhando, restaura a conta
+    // dele e espelha pro Neon quando der
+    fallback: (args) =>
+      serverLoadingProfile(cleanName(args.name), args.points),
+    onSlowPull: (args) =>
+      args.mode === "login" &&
+      isOwnerProfileName(cleanName(args.name)) &&
+      Date.now() < OWNER_CLAIM_UNTIL_MS
+        ? "proceed"
+        : "fallback",
     async handler(ctx, args): Promise<Profile> {
       args.points = normalizePoints(args.points);
       const db = ctx.db<typeof schema>();
@@ -6421,6 +6644,8 @@ export const Actions = {
       profileKey: profileKeySchema,
     }),
     response: profileSchema,
+    // v224: perfil salvo também nunca estoura erro genérico
+    fallback: () => serverLoadingProfile("", START_POINTS),
     async handler(ctx, args): Promise<Profile> {
       // abandonou a ranqueada fechando o jogo e voltou: o
       // desconto já vale antes de o perfil devolver os pontos,

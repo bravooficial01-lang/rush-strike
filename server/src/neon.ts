@@ -81,6 +81,22 @@
 //   versão antiga ganha o padrão do jogo na baixa em vez de
 //   derrubar a baixa inteira e deixar todo mundo "não
 //   encontrado" num servidor novo.
+// - v224 (print do Render às 22:03: ENTRAR danielserra e o
+//   erro genérico de servidor, duas tentativas): preparar
+//   tabelas virou duas fases (CREATE depois ALTER) com
+//   fallback comando a comando quando o lote é recusado por
+//   erro de SQL, a baixa cai pra tabela a tabela se uma
+//   tabela nova (profile_friends/owner_repairs) ainda não
+//   existir/recusar no Neon sem derrubar as contas, tabela
+//   local nova ausente é pulada na baixa (a autocura do
+//   schema local em actions.ts a recria) e a fusão relê a
+//   linha local antes de gravar, pra baixa que termina em
+//   segundo plano não apagar senha recém-definida no Entrar
+//   do dono. Nas ações de entrada a baixa/subida têm
+//   orçamento de tempo (actions.ts): Neon lento vira
+//   server_loading com nova tentativa automática, ou
+//   restauração local do dono na janela de hoje — nunca
+//   exceção genérica.
 //
 // A conversa com o Neon é pela API HTTP dele, sem pacote
 // novo (server/src/neon-http.ts): aqui só montamos as
@@ -406,22 +422,67 @@ function pkKeyOf(table: DurableTable, row: Record<string, unknown>): string {
 
 let tablesReady: Promise<void> | null = null;
 
+// v224: criar/completar tabelas em duas fases — primeiro os
+// CREATE (tabela nova ausente no Neon, ex.: owner_repairs/
+// profile_friends, nasce aqui), depois os ALTER de coluna.
+// Antes era um lote só de ~76 comandos: um comando recusado
+// derrubava o lote inteiro (transação), a baixa falhava em
+// toda ação e o Entrar caía no erro genérico do print das
+// 22:03. Agora, se um lote é recusado por erro de SQL, os
+// comandos dele rodam um a um (best-effort): o que dá pra
+// criar/completar entra, e só o comando problemático fica
+// pra próxima tentativa. Falha de rede/tempo NÃO cai no
+// um-a-um (seriam dezenas de esperas): ela sobe como baixa
+// falhada e a ação responde server_loading/recupera local.
+async function runDdlBatch(
+  ctx: Ctx,
+  queries: NeonQuery[],
+): Promise<void> {
+  try {
+    await neonSql(ctx, queries);
+  } catch (error) {
+    if (error instanceof NeonDisabled) throw error;
+    const message = error instanceof Error ? error.message : "";
+    const sqlRefused = /Neon respondeu 4\d\d/.test(message);
+    if (!sqlRefused) throw error;
+    let lastError: unknown = null;
+    for (const query of queries) {
+      try {
+        await neonSql(ctx, [query]);
+      } catch (singleError) {
+        if (singleError instanceof NeonDisabled) throw singleError;
+        lastError = singleError;
+        console.warn(
+          "Neon: um comando de preparar tabela foi recusado, seguindo com os outros.",
+          singleError instanceof Error
+            ? singleError.message
+            : singleError,
+        );
+      }
+    }
+    // se TODOS foram recusados, a preparação falhou de
+    // verdade: sobe o erro pra baixa marcar falhada
+    if (lastError !== null && queries.length === 1) throw lastError;
+  }
+}
+
 function ensureTablesOnce(ctx: Ctx): Promise<void> {
   if (!tablesReady) {
-    const queries: NeonQuery[] = [];
+    const creates: NeonQuery[] = [];
+    const alters: NeonQuery[] = [];
     for (const table of TABLES) {
       const cols = table.columns
         .map((c) => `"${c.name}" ${PG_TYPE[c.kind]}`)
         .join(", ");
       const pk = table.primaryKey.map((c) => `"${c}"`).join(", ");
-      queries.push({
+      creates.push({
         query: `CREATE TABLE IF NOT EXISTS "${table.name}" (${cols}, PRIMARY KEY (${pk}))`,
         params: [],
       });
       // se a tabela já existia de uma versão antiga do jogo,
       // completa as colunas que faltarem sem apagar dado nenhum
       for (const column of table.columns) {
-        queries.push({
+        alters.push({
           query: `ALTER TABLE "${table.name}" ADD COLUMN IF NOT EXISTS "${column.name}" ${PG_TYPE[column.kind]}`,
           params: [],
         });
@@ -430,11 +491,14 @@ function ensureTablesOnce(ctx: Ctx): Promise<void> {
     // bytes da foto de perfil (JPEG pequeno em base64): a chave
     // fica no perfil, a foto em si mora aqui pra voltar junto
     // com a conta num servidor novo
-    queries.push({
+    creates.push({
       query: `CREATE TABLE IF NOT EXISTS "avatar_blobs" ("blob_key" TEXT PRIMARY KEY, "data_base64" TEXT NOT NULL, "updated_at" BIGINT NOT NULL)`,
       params: [],
     });
-    tablesReady = neonSql(ctx, queries).then(() => undefined);
+    tablesReady = (async () => {
+      await runDdlBatch(ctx, creates);
+      await runDdlBatch(ctx, alters);
+    })();
     tablesReady.catch(() => {
       tablesReady = null;
     });
@@ -768,13 +832,49 @@ function pullRowUsable(
 async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
   try {
     await ensureTables(ctx);
-    const results = await neonSql(
-      ctx,
-      TABLES.map((table) => ({
-        query: `SELECT ${table.columns.map((c) => `"${c.name}"`).join(", ")} FROM "${table.name}"`,
-        params: [],
-      })),
-    );
+    const selectOf = (table: DurableTable): NeonQuery => ({
+      query: `SELECT ${table.columns.map((c) => `"${c.name}"`).join(", ")} FROM "${table.name}"`,
+      params: [],
+    });
+    let results: Record<string, unknown>[][];
+    try {
+      results = await neonSql(ctx, TABLES.map(selectOf));
+    } catch (error) {
+      if (error instanceof NeonDisabled) throw error;
+      const message = error instanceof Error ? error.message : "";
+      // tabela nova ainda ausente/recusada no Neon (ex.:
+      // profile_friends/owner_repairs) não pode derrubar a
+      // baixa das contas (v224): baixa tabela a tabela, a
+      // que recusar entra vazia nesta vez (seen vazio = nada
+      // é apagado dela na subida) e a próxima baixa tenta de
+      // novo. Conta (profiles/players) recusando é falha de
+      // verdade: sobe e a ação responde server_loading.
+      // Falha de rede/tempo também sobe direto, sem repetir
+      // a espera tabela a tabela.
+      if (!/Neon respondeu 4\d\d/.test(message)) throw error;
+      results = [];
+      for (const table of TABLES) {
+        try {
+          const [rows] = await neonSql(ctx, [selectOf(table)]);
+          results.push(rows ?? []);
+        } catch (singleError) {
+          if (
+            singleError instanceof NeonDisabled ||
+            table.name === "profiles" ||
+            table.name === "players"
+          ) {
+            throw singleError;
+          }
+          console.warn(
+            `Neon: tabela ${table.name} não baixou agora, seguindo com as contas.`,
+            singleError instanceof Error
+              ? singleError.message
+              : singleError,
+          );
+          results.push([]);
+        }
+      }
+    }
     const db = ctx.db<typeof schema>();
     const now = Date.now();
     const seen = new Map<string, Set<string>>();
@@ -788,10 +888,29 @@ async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
         syncedVersion.get(table.name) ?? new Map<string, string>();
       syncedVersion.set(table.name, synced);
       // linhas locais atuais, pra só sobrescrever com o que
-      // estiver mais novo no Neon
-      const localRows = (await db
-        .select()
-        .from(table.local as never)) as unknown as Record<string, unknown>[];
+      // estiver mais novo no Neon. Tabela local nova ausente
+      // (amigos/marcas num standalone sem a migração) não
+      // derruba a baixa das contas (v224): ela é pulada nesta
+      // vez e a autocura do schema local a recria; conta
+      // (profiles/players) ilegível é falha de verdade
+      let localRows: Record<string, unknown>[];
+      try {
+        localRows = (await db
+          .select()
+          .from(table.local as never)) as unknown as Record<
+          string,
+          unknown
+        >[];
+      } catch (error) {
+        if (table.name === "profiles" || table.name === "players") {
+          throw error;
+        }
+        console.warn(
+          `Neon: tabela local ${table.name} ilegível agora, pulando ela nesta baixa.`,
+          error instanceof Error ? error.message : error,
+        );
+        continue;
+      }
       const localByKey = new Map(
         localRows.map((row) => [pkKeyOf(table, row), row]),
       );
@@ -810,7 +929,7 @@ async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
         // e não reativa partida resolvida — ver mergeMirrorRow.
         // Tabela sem updated_at (layout dos botões) continua
         // valendo a cópia do Neon, como antes.
-        const merged =
+        let merged =
           local && table.versioned
             ? mergeMirrorRow(table.name, snakeRowOf(table, local), remote)
             : remote;
@@ -820,6 +939,49 @@ async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
         ) {
           present.add(key);
           continue;
+        }
+        // v224: esta baixa pode terminar em segundo plano
+        // enquanto o Entrar do dono já restaurou/definiu a
+        // senha no local (orçamento de tempo da ação de
+        // entrada). Antes de gravar, relê a linha local: se
+        // ela mudou desde o snapshot, funde de novo com a
+        // linha atual — a baixa atrasada nunca apaga a senha
+        // recém-definida nem rebaixa a conta restaurada
+        if (table.versioned) {
+          try {
+            const currentRows = (await db
+              .select()
+              .from(table.local as never)) as unknown as Record<
+              string,
+              unknown
+            >[];
+            const current = currentRows.find(
+              (r) => pkKeyOf(table, r) === key,
+            );
+            if (
+              current &&
+              versionOf(table, snakeRowOf(table, current)) !==
+                versionOf(
+                  table,
+                  local ? snakeRowOf(table, local) : {},
+                )
+            ) {
+              merged = mergeMirrorRow(
+                table.name,
+                snakeRowOf(table, current),
+                remote,
+              );
+              if (
+                versionOf(table, merged) ===
+                versionOf(table, snakeRowOf(table, current))
+              ) {
+                present.add(key);
+                continue;
+              }
+            }
+          } catch {
+            // reler falhou: vale a fusão do snapshot, como antes
+          }
         }
         const values: Record<string, unknown> = {};
         for (const column of table.columns) {
