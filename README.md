@@ -5,6 +5,25 @@ servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
 Versão do jogo neste pacote: **v224** (rodapé do jogo: v1.0).
 
+Atualização de 2026-12-29 (2): três pedidos do dono, sem
+mexer em conta/pontos, rodapé v1.0, músicas nem gemido.
+1) Tela de VITÓRIA sem botão REVANCHE (só MENU, ocupando a
+linha inteira) — vale online, contra a IA/Bot e X1 Local; na
+derrota a REVANCHE continua como estava.
+2) Ranqueada contra IA: COMEÇAR abre contagem limpa de 10
+segundos ("Entrando na partida…" + número grande 10→1 +
+CANCELAR), sem texto de procurando jogador online nem de 20
+segundos. Cancelar durante a contagem não perde pontos: a
+partida só é registrada no servidor quando a contagem acaba
+e a partida começa de verdade.
+3) Nomes dos adversários IA todos brasileiros e sem "BOT" no
+nome (rico, biel, duda, rafa10, thiaguinho...), sem código
+tipo ebi2h e sem prefixo bot_ — na barrinha, no anúncio do
+round, na tela final e no Duo.
+Arquivos alterados: `client/src/App.tsx`,
+`client/src/theme.css`, `client/src/game.ts` e este
+`README.md`. Nenhuma migração nova, nenhum binário novo.
+
 Atualização de 2026-12-29: Ranqueada contra IA (divisão
 contra IA, estilo eFootball). COMEÇAR na Ranqueada entra
 direto contra o Bot/IA, sem buscar jogador real e sem

@@ -634,6 +634,12 @@ button.ghost.settings-btn {
 .game-title.small {
   font-size: clamp(28px, 8vmin, 44px);
 }
+/* título mais longo da Ranqueada contra IA: menor pra caber
+   inteiro do lado do VOLTAR no celular, sem cortar */
+.game-title.small.ranked-title {
+  font-size: clamp(19px, 5.6vmin, 32px);
+  white-space: nowrap;
+}
 .arena-picker .field-label {
   margin-top: 0;
 }
@@ -5114,6 +5120,10 @@ button.ghost.settings-btn {
 .end-menu:active {
   transform: scale(0.97);
 }
+/* vitória sem revanche: o MENU ocupa a linha inteira */
+.end-actions-row .end-menu:only-child {
+  flex: 1;
+}
 .end-actions-note {
   margin: 0;
   color: #cbd5e1;
@@ -6994,6 +7004,14 @@ button.big.settings-edit .lobby-icon {
 .ranked-searching .search-note {
   color: #c7d2e0;
   font-size: 13.5px;
+}
+/* número grande da contagem de 10s antes da ranqueada contra IA */
+.ranked-countdown {
+  font-family: "Black Ops One", "Chakra Petch", system-ui, sans-serif;
+  font-size: clamp(56px, 16vmin, 84px);
+  line-height: 1;
+  color: #f8fafc;
+  text-shadow: 0 4px 24px rgba(56, 189, 248, 0.55);
 }
 button.ghost.ranked-cancel {
   border-radius: 4px;
@@ -10082,4 +10100,11 @@ button.ghost.friend-act {
 .menu-col .code-input.friend-id-input::placeholder {
   font-size: 15px;
   letter-spacing: 0.08em;
+}
+
+/* Ranqueada contra IA: título mais longo que o antigo
+   "RANQUEADA BR" — menor pra caber inteiro do lado do
+   VOLTAR no celular, sem cortar */
+.menu-screen-head.view-online .game-title.small.ranked-title {
+  font-size: clamp(16px, 4.9vw, 26px);
 }

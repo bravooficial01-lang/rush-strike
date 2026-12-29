@@ -2231,7 +2231,7 @@ export interface GameOpts {
   oppSkin?: SkinId;
   // nome do adversário: online chega pelo sync (via setOppName);
   // no mesmo celular, o nome do segundo jogador; contra o bot, o
-  // nome dele da partida (sempre bot_..., tipo bot_rico)
+  // nome brasileiro dele da partida, sem "BOT" (tipo rico)
   oppName?: string;
   // selo de verificado do adversário, provado pelo servidor na
   // sala e atualizado pelo sync (setOppVerified)
@@ -2503,7 +2503,7 @@ export class Game {
       // (vermelho); a rodada só acaba quando um duo inteiro cai.
       const ally = makePlayer(2, true);
       const foe2 = makePlayer(3, false);
-      const names = opts.duoNames ?? ["bot_parceiro", "bot_rival1", "bot_rival2"];
+      const names = opts.duoNames ?? ["biel", "rafa", "vini"];
       const weapons = opts.duoWeapons ?? [
         opts.robotWeapon ?? "fuzil",
         opts.robotWeapon ?? "fuzil",
@@ -3082,13 +3082,13 @@ export class Game {
     return this.opts.mode === "local" ? "AZUL" : "VOCÊ";
   }
 
-  // adversário: jogador real pelo nome dele; bot pelo nome dele
-  // da partida (sempre bot_..., tipo bot_rico ou bot_ebi2h);
+  // adversário: jogador real pelo nome dele; IA pelo nome
+  // brasileiro dela da partida, sem "BOT" (tipo rico, biel07);
   // mesmo celular sem nome = "VERMELHO"
   private oppDisplayName(): string {
     const name = this.opts.oppName?.trim();
     if (this.opts.mode === "bot") {
-      return name ? name.toUpperCase() : "BOT";
+      return name ? name.toUpperCase() : "RIVAL";
     }
     if (name) return name.toUpperCase();
     return this.opts.mode === "local" ? "VERMELHO" : "RIVAL";

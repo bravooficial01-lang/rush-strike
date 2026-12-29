@@ -833,9 +833,10 @@ const ARENA_THEME: Record<
   "porto-pirata": { accent: "#f5c04e", playA: "#0369a1", playB: "#1e3a8a" },
 };
 
-// busca de partida online: procura jogador real por até 20s;
-// não achou (ou a rede travou), cai contra o Bot
-const SEARCH_MS = 20_000;
+// contagem antes de entrar na partida ranqueada contra IA:
+// 10 segundos na tela, cancelável sem perder pontos (a partida
+// só é registrada no servidor quando a contagem acaba)
+const RANKED_COUNTDOWN_MS = 10_000;
 
 // Pontos de rank estilo Free Fire, guardados no servidor: jogador
 // começa com 1.000 pontos (Bronze I). SÓ a busca online conta
@@ -1027,45 +1028,38 @@ function fallbackBotDifficulty(points: number): Difficulty {
   return rank === "Diamante" || rank === "Mestre" ? "dificil" : "normal";
 }
 
-// nome do bot da partida: cada partida ele entra com um nome
-// próprio, sempre começando com "bot_" — apelido tipo "bot_rico"
-// ou código tipo "bot_ebi2h". Aparece na barrinha, no anúncio do
-// round e na tela final, no lugar do "BOT" genérico de antes.
-// Nunca repete o nome da partida anterior nem usa nome de perfil.
+// nome do adversário IA da partida: cada partida ele entra com
+// um nome brasileiro de jogador, sem "BOT" no nome — apelido
+// tipo "rico" ou "biel07". Aparece na barrinha, no anúncio do
+// round e na tela final. Nunca repete o nome da partida
+// anterior nem usa nome de perfil.
 const BOT_NICKNAMES = [
   "rico", "biel", "duda", "gabi", "leozin", "luan", "rafa", "vini",
-  "caio", "gui", "bruno", "diego", "igor", "kaio", "ryan", "davi",
-  "murilo", "renan", "wesley", "cleiton", "felipe", "lucas", "pedro",
-  "joao", "arthur", "miguel", "heitor", "theo", "gael", "samuel",
-  "rico07", "bielzin", "dudinha", "gabizinha", "leozinho", "rafinha",
-  "vinizin", "caique", "guizin", "bruninho",
+  "caio", "gui", "bruno", "diego", "igor", "kaio", "davi", "murilo",
+  "renan", "cleiton", "felipe", "lucas", "pedro", "joao", "arthur",
+  "miguel", "samuel", "caique", "thiago", "gabriel", "matheus",
+  "gustavo", "eduardo", "fernando", "rodrigo", "andre", "marcos",
+  "paulo", "carlos", "jose", "antonio", "francisco", "raimundo",
+  "sebastiao", "jorge", "luiz", "ricardo", "fabio", "alexandre",
+  "marcelo", "daniel", "rafael", "vinicius", "leonardo", "guilherme",
+  "caue", "enzo", "bernardo", "lorenzo", "isaac", "benjamin",
+  "rico07", "biel07", "rafa10", "vini07", "leozinho", "rafinha",
+  "vinizin", "guizin", "bruninho", "dudinha", "gabizinha",
+  "thiaguinho", "matheuzin", "gustavinho", "pedrinho", "luquinhas",
 ] as const;
 let lastBotName = "";
 function randomBotName(): string {
   for (let attempt = 0; attempt < 12; attempt++) {
-    let name: string;
-    if (Math.random() < 0.4) {
-      // bot_ + 5 caracteres misturando letra e número (bot_ebi2h)
-      const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-      let code = "";
-      for (let i = 0; i < 5; i++) {
-        code += chars[Math.floor(Math.random() * chars.length)] ?? "x";
-      }
-      if (!/[a-z]/.test(code) || !/[0-9]/.test(code)) continue;
-      name = `bot_${code}`;
-    } else {
-      name = `bot_${
-        BOT_NICKNAMES[Math.floor(Math.random() * BOT_NICKNAMES.length)] ??
-        "rico"
-      }`;
-    }
+    const name =
+      BOT_NICKNAMES[Math.floor(Math.random() * BOT_NICKNAMES.length)] ??
+      "rico";
     if (name !== lastBotName) {
       lastBotName = name;
       return name;
     }
   }
-  lastBotName = "bot_rico";
-  return "bot_rico";
+  lastBotName = "rico";
+  return "rico";
 }
 
 function rankOf(rawPoints: number) {
@@ -1689,29 +1683,34 @@ function EndResult({ won }: { won: boolean }) {
   );
 }
 
-// ações da tela final: REVANCHE em destaque (nova partida do
-// mesmo modo) e MENU discreto ao lado, nos dois casos sem
-// reaproveitar o placar/pontos da partida que acabou
+// ações da tela final: na derrota, REVANCHE em destaque (nova
+// partida do mesmo modo) e MENU discreto ao lado; na vitória
+// não tem revanche (pedido do dono), só o MENU. Nos dois casos
+// sem reaproveitar o placar/pontos da partida que acabou
 function EndActions({
   onRematch,
   onMenu,
   note,
+  won = false,
 }: {
   onRematch: () => void;
   onMenu: () => void;
   note?: string;
+  won?: boolean;
 }) {
   return (
     <div className="end-actions">
       <div className="end-actions-row">
-        <button
-          type="button"
-          className="end-rematch"
-          aria-label="Revanche: iniciar uma nova partida do mesmo modo"
-          onClick={onRematch}
-        >
-          <span aria-hidden="true">↻</span> REVANCHE
-        </button>
+        {!won && (
+          <button
+            type="button"
+            className="end-rematch"
+            aria-label="Revanche: iniciar uma nova partida do mesmo modo"
+            onClick={onRematch}
+          >
+            <span aria-hidden="true">↻</span> REVANCHE
+          </button>
+        )}
         <button
           type="button"
           className="end-menu"
@@ -1721,7 +1720,7 @@ function EndActions({
           MENU
         </button>
       </div>
-      {note ? <p className="end-actions-note">{note}</p> : null}
+      {!won && note ? <p className="end-actions-note">{note}</p> : null}
     </div>
   );
 }
@@ -4093,7 +4092,7 @@ function BravoGame() {
   const [joinCode, setJoinCode] = useState("");
   // busca de partida online (matchmaking): procurando adversário agora
   const [searching, setSearching] = useState(false);
-  const [, setSearchSecs] = useState(0);
+  const [searchSecs, setSearchSecs] = useState(0);
   const searchIdRef = useRef(0);
   const searchStartRef = useRef(0);
   const searchStartDateRef = useRef(0);
@@ -4212,7 +4211,7 @@ function BravoGame() {
     me: number;
     opp: number;
     ranked: boolean;
-    // nome do bot daquela partida (sempre bot_...), pra tela final
+    // nome do adversário IA daquela partida, pra tela final
     name: string;
     // partida do modo Duo: tela final fala do duo, não de um bot só
     duo?: boolean;
@@ -6844,9 +6843,9 @@ function BravoGame() {
     backToMenu();
   };
 
-  // contra o robô: ele entra com nome próprio da partida, sempre
-  // começando com bot_ (bot_rico, bot_ebi2h...), na barrinha, no
-  // anúncio do round e na tela final.
+  // contra a IA: ele entra com nome brasileiro de jogador, sem
+  // "BOT" no nome (rico, biel07...), na barrinha, no anúncio do
+  // round e na tela final.
   // Pelo menu é treino: NÃO conta pontos nem
   // patente. `fallbackPoints` só vem da busca online que não
   // achou ninguém — essa partida conta rank (é a busca online) e
@@ -7022,19 +7021,16 @@ function BravoGame() {
     setScreen("bot");
   };
 
-  // ---------- matchmaking: jogar online contra quem tiver agora ----------
-  // procura por até 20s; achou, cai na sala sozinho; não achou
-  // ninguém, cai contra o Bot (dificuldade conforme a patente)
+  // ---------- contagem da ranqueada contra IA ----------
+  // COMEÇAR abre 10 segundos de contagem limpa; acabando, entra
+  // contra o Bot/IA (dificuldade conforme a patente). Cancelar
+  // na contagem não perde pontos: nada foi registrado ainda.
   //
-  // A queda pro Bot NÃO depende da resposta do servidor nem de um
-  // relógio só: o prazo de 20s é conferido por quadros, intervalo
-  // e timer, nos dois relógios do aparelho (performance.now e
-  // Date.now), e cada consulta ao servidor tem prazo próprio —
-  // espera longa e relógio congelado já travaram a busca no
-  // celular, com o contador parado e o online sem entrar em
-  // partida nenhuma. Se uma resposta atrasada disser que pareou
-  // depois da queda, a busca antiga é invalidada e ele sai
-  // daquela sala sem largar a partida contra o Bot.
+  // O prazo NÃO depende de um relógio só: é conferido por
+  // quadros, intervalo e timer, nos dois relógios do aparelho
+  // (performance.now e Date.now) — relógio congelado já travou
+  // espera no celular, com o contador parado e sem entrar em
+  // partida nenhuma.
   const fallBackToBot = (id: number) => {
     if (searchIdRef.current !== id) return;
     searchIdRef.current += 1;
@@ -7046,13 +7042,15 @@ function BravoGame() {
     if (searching) fallBackToBot(searchIdRef.current);
   };
 
-  // Ranqueada contra IA (divisão contra IA): COMEÇAR entra
-  // direto contra o Bot/IA, sem buscar jogador real e sem
-  // espera. Vale pontos/XP/patente pela tabela da patente
-  // atual, e a dificuldade da IA sai da patente (dentro do
-  // startBot ranqueado). O Top Regional continua a disputa
-  // entre contas reais: quem tem mais pontos contra a IA
-  // fica na frente, uma linha por conta, sem bots na tabela.
+  // Ranqueada contra IA (divisão contra IA): COMEÇAR abre a
+  // contagem limpa de 10 segundos e só então entra contra o
+  // Bot/IA, sem buscar jogador real. Cancelar na contagem não
+  // perde ponto nenhum: a partida só é registrada no servidor
+  // quando a contagem acaba (dentro do startBot ranqueado).
+  // Vale pontos/XP/patente pela tabela da patente atual, e a
+  // dificuldade da IA sai da patente. O Top Regional continua
+  // a disputa entre contas reais: quem tem mais pontos contra
+  // a IA fica na frente, uma linha por conta, sem bots na tabela.
   const startRankedVsIa = () => {
     unlockAudio();
     // Ranqueada contra IA só com perfil aberto: sem perfil,
@@ -7065,8 +7063,13 @@ function BravoGame() {
       setError("Espera um pouquinho: o resultado da última ranqueada ainda tá registrando no servidor. Tenta de novo já já!");
       return;
     }
+    if (searching) return;
     setError("");
-    startBot(pointsRef.current ?? START_POINTS);
+    searchIdRef.current += 1;
+    searchStartRef.current = performance.now();
+    searchStartDateRef.current = Date.now();
+    setSearchSecs(0);
+    setSearching(true);
   };
   // quem entrou na conta pela trava da ranqueada já cai direto
   // na partida contra a IA
@@ -7088,12 +7091,12 @@ function BravoGame() {
         performance.now() - searchStartRef.current,
         Date.now() - searchStartDateRef.current,
       );
-      const secs = Math.min(SEARCH_MS / 1000, Math.floor(elapsed / 1000));
+      const secs = Math.min(RANKED_COUNTDOWN_MS / 1000, Math.floor(elapsed / 1000));
       if (secs !== lastSecs) {
         lastSecs = secs;
         setSearchSecs(secs);
       }
-      if (elapsed >= SEARCH_MS) {
+      if (elapsed >= RANKED_COUNTDOWN_MS) {
         searchFallbackRef.current();
         return true;
       }
@@ -7106,7 +7109,7 @@ function BravoGame() {
     const interval = window.setInterval(checkDeadline, 250);
     const remaining = Math.max(
       0,
-      SEARCH_MS -
+      RANKED_COUNTDOWN_MS -
         Math.max(
           performance.now() - searchStartRef.current,
           Date.now() - searchStartDateRef.current,
@@ -8738,17 +8741,16 @@ function BravoGame() {
                     {searching ? (
                       <div className="ranked-searching">
                         <div className="search-spinner" aria-hidden="true" />
-                        <p className="card-note search-note" aria-live="polite">
-                          Entrando contra a IA…
-                          <br />
-                          A IA vem no nível{" "}
-                          {fallbackBotDifficulty(points) === "facil"
-                            ? "fácil"
-                            : fallbackBotDifficulty(points) === "normal"
-                              ? "normal"
-                              : "difícil"}{" "}
-                          da tua patente ({rankOf(points).label}).
+                        <p className="card-note search-note">
+                          Entrando na partida…
                         </p>
+                        <div
+                          className="ranked-countdown"
+                          role="timer"
+                          aria-label={`A partida começa em ${Math.max(1, 10 - searchSecs)} segundos`}
+                        >
+                          {Math.max(1, 10 - searchSecs)}
+                        </div>
                         <button
                           type="button"
                           className="ghost wide ranked-cancel"
@@ -10391,11 +10393,14 @@ function BravoGame() {
             />
           )}
           <EndActions
+            won={
+              scores.me !== scores.opp ? scores.me > scores.opp : winnerMe === true
+            }
             onRematch={() => void rematchOnline()}
             onMenu={() => void leaveRoom()}
             note={
               room?.matched
-                ? "A revanche inicia uma nova busca ranqueada"
+                ? "A revanche inicia uma nova partida ranqueada"
                 : "A revanche cria uma nova sala: manda o código novo pro amigo"
             }
           />
@@ -10477,11 +10482,12 @@ function BravoGame() {
                 />
               )}
               <EndActions
+                won={botEnd.me > botEnd.opp}
                 onRematch={rematchBot}
                 onMenu={backToMenu}
                 note={
                   botEnd.ranked
-                    ? "A revanche inicia uma nova busca ranqueada"
+                    ? "A revanche inicia uma nova partida ranqueada"
                     : undefined
                 }
               />
@@ -10536,7 +10542,11 @@ function BravoGame() {
                 {(playerName || "azul").toUpperCase()} {localEnd.me} ×{" "}
                 {localEnd.opp} 🔴 VERMELHO
               </p>
-              <EndActions onRematch={localRematch} onMenu={backToMenu} />
+              <EndActions
+                won={localEnd.me > localEnd.opp}
+                onRematch={localRematch}
+                onMenu={backToMenu}
+              />
             </div>
           )}
         </>
