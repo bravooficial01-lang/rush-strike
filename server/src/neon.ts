@@ -51,6 +51,36 @@
 // - Se o Neon estiver fora do ar, o jogo não quebra: a ação
 //   roda no banco local e a próxima ação durável tenta
 //   sincronizar de novo.
+// - v222 (conta do dono "sumindo" de novo entre deploys no
+//   Render, print das 21:22 com "usuário não encontrado"
+//   depois de ele já ter entrado certo às 20:48): o espelho
+//   virou APPEND-ONLY pra conta. Linha de profiles/players/
+//   owner_repairs NUNCA é apagada no Neon por estar ausente
+//   no banco local — ausência local é servidor novo, baixa
+//   que falhou/atrasou ou instância velha do deploy, nunca
+//   ordem de apagar conta (não existe apagar conta no jogo).
+//   Antes, o neonPush apagava no Neon qualquer linha vista
+//   na última baixa e ausente no local, pra TODAS as
+//   tabelas: bastava o estado local divergir do snapshot da
+//   baixa (ação concorrente durante a primeira baixa do
+//   deploy novo, baixa parcial, instâncias do deploy se
+//   sobrepondo) pra conta sumir do banco durável. Agora
+//   exclusão pelo espelho só vale pras tabelas em que apagar
+//   é ação de verdade do jogador (sessão/logout, amigo
+//   removido, layout refeito, partida antiga limpa) e só
+//   com o snapshot de uma baixa que COMPLETOU nesta ação
+//   (ou há poucos segundos, com as ações duráveis em fila
+//   uma de cada vez — ver defineDurableAction). Baixa que
+//   falha não marca nada como visto, não apaga nada e é
+//   tentada de novo já na próxima ação (sem esperar o
+//   intervalo: intervalo só vale depois de baixa que deu
+//   certo), e o Entrar distingue "baixa ainda não chegou"
+//   de "conta não existe" (actions.ts). Subida é por tabela:
+//   falha numa tabela (amigos, por exemplo) não bloqueia a
+//   subida das contas. Linha do Neon com coluna vazia de
+//   versão antiga ganha o padrão do jogo na baixa em vez de
+//   derrubar a baixa inteira e deixar todo mundo "não
+//   encontrado" num servidor novo.
 //
 // A conversa com o Neon é pela API HTTP dele, sem pacote
 // novo (server/src/neon-http.ts): aqui só montamos as
@@ -376,7 +406,7 @@ function pkKeyOf(table: DurableTable, row: Record<string, unknown>): string {
 
 let tablesReady: Promise<void> | null = null;
 
-function ensureTables(ctx: Ctx): Promise<void> {
+function ensureTablesOnce(ctx: Ctx): Promise<void> {
   if (!tablesReady) {
     const queries: NeonQuery[] = [];
     for (const table of TABLES) {
@@ -412,23 +442,90 @@ function ensureTables(ctx: Ctx): Promise<void> {
   return tablesReady;
 }
 
+// criar/completar as tabelas com uma segunda tentativa na
+// hora: no deploy novo, a instância velha e a nova podem
+// criar as tabelas ao mesmo tempo e o Postgres recusa uma
+// das duas (CREATE TABLE IF NOT EXISTS concorrente), ou o
+// Neon acorda devagar na primeira chamada — sem a segunda
+// tentativa, a primeira baixa falhava e o Entrar dizia
+// "usuário não encontrado" pra conta que existe
+async function ensureTables(ctx: Ctx): Promise<void> {
+  try {
+    await ensureTablesOnce(ctx);
+  } catch (error) {
+    if (error instanceof NeonDisabled) throw error;
+    await new Promise((r) => setTimeout(r, 400));
+    await ensureTablesOnce(ctx);
+  }
+}
+
 // ---------- estado da sincronização neste processo ----------
 
-// última vez que baixamos do Neon (evita baixar a cada ação)
-let lastPullAt = 0;
+// Resultado de uma baixa do Neon, entregue pra ação durável
+// (defineDurableAction em actions.ts) e devolvido na subida:
+// - "ok": baixou agora e fundiu no banco local;
+// - "fresh": baixa que deu certo há poucos segundos, vale
+//   ela (não baixa de novo a cada ação);
+// - "disabled": sem NEON_DATABASE_URL neste servidor
+//   (Muse/local), o banco local é a fonte e pronto;
+// - "failed": tem Neon configurado mas a baixa NÃO chegou
+//   (fora do ar, acordando, instância velha do deploy
+//   disputando a criação das tabelas...). Conta ausente no
+//   local neste estado NÃO quer dizer conta inexistente: o
+//   Entrar responde "carregando as contas, tenta de novo"
+//   em vez de "usuário não encontrado", nada é apagado no
+//   Neon e a próxima ação tenta baixar de novo na hora.
+// `seen` são as chaves que estavam no Neon E presentes no
+// banco local ao fim da baixa: só elas podem ser apagadas
+// na subida (e só nas tabelas apagáveis, ver neonPush) se
+// o jogador apagar de verdade durante a ação (logout,
+// remover amigo...). Baixa que falhou devolve seen vazio:
+// ausência local nunca vira exclusão no banco durável.
+export type NeonPullStatus = "ok" | "fresh" | "disabled" | "failed";
+export type NeonPullResult = {
+  status: NeonPullStatus;
+  seen: Map<string, Set<string>>;
+};
+
+// última baixa que DEU CERTO (evita baixar a cada ação).
+// Baixa que falhou não entra aqui: ela é tentada de novo já
+// na próxima ação durável, sem esperar intervalo nenhum —
+// era o intervalo contando da tentativa (mesmo falhada ou
+// ainda em andamento) que deixava ação concorrente rodar
+// no banco local vazio do deploy novo e responder que a
+// conta não existia.
+let lastPullOkAt = 0;
 const PULL_INTERVAL_MS = 4_000;
-// chaves que existiam no Neon na última baixa, por tabela:
-// só essas podem ser apagadas no Neon quando somem do local
-// (logout, layout refeito, duplicado fundido) — linha criada
-// em outro servidor depois da baixa nunca é apagada daqui
-const seenKeys = new Map<string, Set<string>>();
+let pullEverSucceeded = false;
+let lastPullOutcome: NeonPullStatus | "none" = "none";
+// baixa em andamento: quem chegar durante ela espera a
+// MESMA baixa terminar em vez de rodar no banco local ainda
+// vazio (as ações duráveis também rodam em fila, uma de
+// cada vez, em actions.ts — isto aqui é a segunda trava)
+let pullInFlight: Promise<NeonPullResult> | null = null;
+// snapshot da última baixa que deu certo, pra subida de uma
+// ação que pegou a baixa "fresh" ainda saber o que existia
+let lastSeenKeys = new Map<string, Set<string>>();
 // updated_at já sincronizado por linha (não sobe de novo o
 // que não mudou); pra tabela sem updated_at, guarda a linha
 // inteira serializada
 const syncedVersion = new Map<string, Map<string, string>>();
-let pullSucceeded = false;
 // fotos já conferidas neste processo (não pergunta toda hora)
 const avatarCheckedAt = new Map<string, number>();
+
+// estado do espelho pra quem precisa distinguir "conta não
+// existe" de "contas ainda não baixaram" (Entrar, atribuição
+// de ID em actions.ts): pullFailed = tem Neon configurado e
+// a última tentativa de baixa não chegou
+export function neonMirrorState(): {
+  pullFailed: boolean;
+  pullEverSucceeded: boolean;
+} {
+  return {
+    pullFailed: lastPullOutcome === "failed",
+    pullEverSucceeded,
+  };
+}
 
 // impressão digital da linha inteira (não só o updated_at):
 // mudança que não mexe no updated_at — migração que restaura
@@ -601,11 +698,74 @@ export function mergeMirrorRow(
 
 // ---------- baixar do Neon pro banco local ----------
 
-export async function neonPull(ctx: Ctx): Promise<void> {
-  if (!neonEnabled()) return;
-  const now = Date.now();
-  if (now - lastPullAt < PULL_INTERVAL_MS) return;
-  lastPullAt = now;
+// Coluna vazia (NULL) numa linha antiga do Neon — coluna que
+// nasceu depois via ALTER TABLE, por exemplo — ganha o
+// padrão do jogo na baixa em vez de derrubar a inserção e,
+// com ela, a baixa inteira: uma linha velha não pode deixar
+// TODAS as contas "não encontradas" num servidor novo. A
+// linha no Neon não é apagada nem rebaixada por isso; a
+// subida seguinte grava o padrão fundido de volta.
+const PULL_COLUMN_DEFAULTS: Record<string, unknown> = {
+  points: 1000,
+  xp: 0,
+  wins: 0,
+  losses: 0,
+  verified: 0,
+  country: "BR",
+  kind: "bot",
+  points_before: 1000,
+  delta: 0,
+  heartbeat_count: 0,
+  x: 0.5,
+  y: 0.5,
+  scale: 1,
+};
+
+function pullValue(
+  table: DurableTable,
+  column: Column,
+  raw: unknown,
+  now: number,
+): unknown {
+  if (raw !== null && raw !== undefined) {
+    return column.kind === "text" ? String(raw) : Number(raw);
+  }
+  if (column.name === "status") {
+    // status vazio: amizade volta a pedido, partida volta a
+    // ativa (a varredura de abandono resolve depois)
+    return table.name === "profile_friends" ? "pending" : "active";
+  }
+  if (
+    column.name === "created_at" ||
+    column.name === "updated_at" ||
+    column.name === "repaired_at"
+  ) {
+    return now;
+  }
+  return PULL_COLUMN_DEFAULTS[column.name] ?? null;
+}
+
+// linha do Neon sem o mínimo pra existir no banco local
+// (conta sem nome, sessão sem perfil, partida sem token):
+// ela fica guardada no Neon como está — append-only, nunca
+// apagada daqui — e só não entra no local nesta baixa
+function pullRowUsable(
+  table: DurableTable,
+  row: Record<string, unknown>,
+): boolean {
+  if (table.name === "profiles" || table.name === "players") {
+    return typeof row.name === "string" && row.name.trim().length > 0;
+  }
+  if (table.name === "profile_saves") {
+    return typeof row.profile_id === "string" && row.profile_id.length > 0;
+  }
+  if (table.name === "ranked_matches") {
+    return typeof row.token === "string" && row.token.length > 0;
+  }
+  return true;
+}
+
+async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
   try {
     await ensureTables(ctx);
     const results = await neonSql(
@@ -616,11 +776,14 @@ export async function neonPull(ctx: Ctx): Promise<void> {
       })),
     );
     const db = ctx.db<typeof schema>();
+    const now = Date.now();
+    const seen = new Map<string, Set<string>>();
     for (let t = 0; t < TABLES.length; t++) {
       const table = TABLES[t];
       const rows = results[t] ?? [];
       if (!table) continue;
-      const seen = new Set<string>();
+      const present = new Set<string>();
+      seen.set(table.name, present);
       const synced =
         syncedVersion.get(table.name) ?? new Map<string, string>();
       syncedVersion.set(table.name, synced);
@@ -634,12 +797,12 @@ export async function neonPull(ctx: Ctx): Promise<void> {
       );
       for (const row of rows) {
         const key = pkKeyOf(table, row);
-        seen.add(key);
         // o que está no Neon é a base sincronizada: se a fusão
         // guardar algo diferente dele (progresso local mais
         // novo que a cópia do Neon), a impressão difere e a
         // subida manda a versão fundida de volta
         synced.set(key, versionOf(table, row));
+        if (!pullRowUsable(table, row)) continue;
         const local = localByKey.get(key);
         const remote = snakeRowOf(table, row);
         // FUNDE em vez de sobrescrever (v215): cópia velha do
@@ -655,41 +818,90 @@ export async function neonPull(ctx: Ctx): Promise<void> {
           local &&
           versionOf(table, merged) === versionOf(table, snakeRowOf(table, local))
         ) {
+          present.add(key);
           continue;
         }
         const values: Record<string, unknown> = {};
         for (const column of table.columns) {
-          const raw = merged[column.name];
-          values[camelOf(column.name)] =
-            raw === null || raw === undefined
-              ? null
-              : column.kind === "text"
-                ? String(raw)
-                : Number(raw);
+          values[camelOf(column.name)] = pullValue(
+            table,
+            column,
+            merged[column.name],
+            now,
+          );
         }
-        await db
-          .insert(table.local as never)
-          .values(values as never)
-          .onConflictDoUpdate({
-            target: table.localPk as never,
-            set: values as never,
-          });
+        try {
+          await db
+            .insert(table.local as never)
+            .values(values as never)
+            .onConflictDoUpdate({
+              target: table.localPk as never,
+              set: values as never,
+            });
+          present.add(key);
+        } catch (error) {
+          // uma linha que não entra no local não derruba a
+          // baixa das outras contas nem marca a linha como
+          // vista pra exclusão: ela continua no Neon e a
+          // próxima baixa tenta de novo
+          console.warn(
+            `Neon: linha de ${table.name} não entrou no banco local agora, seguindo com as outras.`,
+            error instanceof Error ? error.message : error,
+          );
+        }
       }
-      seenKeys.set(table.name, seen);
     }
-    pullSucceeded = true;
-    await hydrateAvatars(ctx);
+    pullEverSucceeded = true;
+    lastPullOkAt = Date.now();
+    lastPullOutcome = "ok";
+    lastSeenKeys = seen;
+    // foto é enfeite: falha ao hidratar foto NÃO marca a
+    // baixa das contas como falhada (antes marcava, e o
+    // estado do espelho ficava mentindo pras ações seguintes)
+    try {
+      await hydrateAvatars(ctx);
+    } catch (error) {
+      if (!(error instanceof NeonDisabled)) {
+        console.warn(
+          "Neon: foto de perfil não baixou agora, contas já estão no local.",
+          error instanceof Error ? error.message : error,
+        );
+      }
+    }
+    return { status: "ok", seen };
   } catch (error) {
-    if (error instanceof NeonDisabled) return;
-    pullSucceeded = false;
-    // tenta baixar de novo em 1s na próxima ação durável, sem
-    // esperar o intervalo inteiro com a cópia velha valendo
-    lastPullAt = Date.now() - PULL_INTERVAL_MS + 1_000;
+    if (error instanceof NeonDisabled) {
+      lastPullOutcome = "disabled";
+      return { status: "disabled", seen: new Map() };
+    }
+    lastPullOutcome = "failed";
     console.warn(
-      "Neon: não consegui baixar as contas agora, seguindo no banco local.",
+      "Neon: não consegui baixar as contas agora, seguindo no banco local e tentando de novo na próxima ação.",
       error instanceof Error ? error.message : error,
     );
+    return { status: "failed", seen: new Map() };
   }
+}
+
+export async function neonPull(ctx: Ctx): Promise<NeonPullResult> {
+  if (!neonEnabled()) {
+    lastPullOutcome = "disabled";
+    return { status: "disabled", seen: new Map() };
+  }
+  const now = Date.now();
+  // intervalo só depois de baixa que deu certo: servidor
+  // novo (banco local vazio) e baixa falhada tentam de novo
+  // já nesta ação, nunca rodam no vazio achando que a conta
+  // não existe
+  if (pullEverSucceeded && now - lastPullOkAt < PULL_INTERVAL_MS) {
+    return { status: "fresh", seen: lastSeenKeys };
+  }
+  if (!pullInFlight) {
+    pullInFlight = neonPullOnce(ctx).finally(() => {
+      pullInFlight = null;
+    });
+  }
+  return pullInFlight;
 }
 
 // foto de perfil: se o perfil aponta pra uma foto que este
@@ -735,15 +947,69 @@ async function hydrateAvatars(ctx: Ctx): Promise<void> {
 
 // ---------- subir do banco local pro Neon ----------
 
-export async function neonPush(ctx: Ctx): Promise<void> {
+// Tabelas em que apagar a linha é ação de verdade do jogador
+// e a exclusão precisa espelhar: sessão do perfil (logout/
+// esquecer perfil), layout dos botões refeito, amigo
+// removido/pedido recusado e partida ranqueada antiga limpa.
+// Conta (profiles), registro do ranking (players) e marca de
+// reparo (owner_repairs) NÃO estão aqui de propósito: não
+// existe apagar conta no jogo, então linha de conta ausente
+// no banco local é servidor novo/baixa atrasada/instância
+// velha — nunca ordem de apagar. O Neon é a fonte durável e
+// a subida de conta é append-only (só INSERT fundindo): nem
+// pull vazio, nem mirror, nem migração, nem reparo, nem
+// ID/amigos, nem redeploy apagam uma conta que já existe.
+const MIRROR_DELETABLE_TABLES = new Set([
+  "profile_saves",
+  "profile_control_spots",
+  "profile_friends",
+  "ranked_matches",
+]);
+
+async function neonSqlWithRetry(
+  ctx: Ctx,
+  queries: NeonQuery[],
+): Promise<void> {
+  try {
+    await neonSql(ctx, queries);
+  } catch (error) {
+    if (error instanceof NeonDisabled) throw error;
+    // segunda tentativa na hora: progresso que só fica no
+    // banco local some se o servidor reiniciar/redeployar
+    // antes da próxima ação durável (foi assim que vitória
+    // já mostrada na tela voltava atrás ao reentrar)
+    await new Promise((r) => setTimeout(r, 400));
+    await neonSql(ctx, queries);
+  }
+}
+
+export async function neonPush(
+  ctx: Ctx,
+  pull?: NeonPullResult,
+): Promise<void> {
   if (!neonEnabled()) return;
   try {
     await ensureTables(ctx);
-    const db = ctx.db<typeof schema>();
-    const queries: NeonQuery[] = [];
-    const pushedVersions: { table: string; key: string; version: string }[] =
-      [];
-    for (const table of TABLES) {
+  } catch (error) {
+    if (error instanceof NeonDisabled) return;
+    console.warn(
+      "Neon: não consegui preparar as tabelas pra subir as contas agora, tento de novo na próxima ação.",
+      error instanceof Error ? error.message : error,
+    );
+    return;
+  }
+  const db = ctx.db<typeof schema>();
+  // exclusão pelo espelho só com snapshot de baixa que
+  // completou (nesta ação ou há poucos segundos, com as
+  // ações duráveis em fila): o que estava no Neon, estava
+  // no local ao fim da baixa e sumiu do local durante a
+  // ação foi apagado pelo jogador de verdade. Baixa falhada
+  // ou desligada não apaga nada — e conta nunca apaga,
+  // com baixa ou sem (MIRROR_DELETABLE_TABLES acima).
+  const canDelete =
+    pull !== undefined && (pull.status === "ok" || pull.status === "fresh");
+  for (const table of TABLES) {
+    try {
       const localRows = (await db
         .select()
         .from(table.local as never)) as unknown as Record<string, unknown>[];
@@ -752,13 +1018,14 @@ export async function neonPush(ctx: Ctx): Promise<void> {
       syncedVersion.set(table.name, synced);
       const localKeys = new Set<string>();
       const changed: Record<string, unknown>[] = [];
+      const pushedVersions: { key: string; version: string }[] = [];
       for (const row of localRows) {
         const key = pkKeyOf(table, row);
         localKeys.add(key);
         const version = versionOf(table, row);
         if (synced.get(key) !== version) {
           changed.push(row);
-          pushedVersions.push({ table: table.name, key, version });
+          pushedVersions.push({ key, version });
         }
       }
       // sobe em lotes (INSERT com várias linhas de uma vez),
@@ -818,6 +1085,7 @@ export async function neonPush(ctx: Ctx): Promise<void> {
               ? ` WHERE (${existing("status")} = 'pending' AND ${incoming("status")} = 'accepted') OR (${incomingNewer} AND NOT (${existing("status")} = 'accepted' AND ${incoming("status")} = 'pending'))`
               : "";
       const conflict = table.primaryKey.map((c) => `"${c}"`).join(", ");
+      const upsertQueries: NeonQuery[] = [];
       for (let i = 0; i < changed.length; i += 50) {
         const batch = changed.slice(i, i + 50);
         const params: (string | number | null | string[])[] = [];
@@ -830,54 +1098,61 @@ export async function neonPush(ctx: Ctx): Promise<void> {
           });
           return `(${placeholders.join(", ")})`;
         });
-        queries.push({
+        upsertQueries.push({
           query: `INSERT INTO "${table.name}" (${colNames}) VALUES ${tuples.join(", ")} ON CONFLICT (${conflict}) DO UPDATE SET ${updates}${updateGuard}`,
           params,
         });
       }
-      // apaga no Neon só o que existia na última baixa e sumiu
-      // do local nesta ação (logout, layout refeito, registro
-      // duplicado fundido, partida antiga limpa)
-      if (pullSucceeded) {
-        const seen = seenKeys.get(table.name) ?? new Set<string>();
+      const deleteQueries: NeonQuery[] = [];
+      const deletedVersions: { key: string; version: string }[] = [];
+      if (canDelete && MIRROR_DELETABLE_TABLES.has(table.name)) {
+        const seen = pull.seen.get(table.name) ?? new Set<string>();
         for (const key of seen) {
           if (localKeys.has(key)) continue;
           const parts = key.split("\u0001");
           const where = table.primaryKey
             .map((col, idx) => `"${col}" = $${idx + 1}`)
             .join(" AND ");
-          queries.push({
+          deleteQueries.push({
             query: `DELETE FROM "${table.name}" WHERE ${where}`,
-            params: parts,
+            // chave numérica vai como número (ID de amigo):
+            // texto em coluna inteira fazia a subida inteira
+            // falhar e levava junto a persistência das contas
+            params: table.primaryKey.map((col, idx) => {
+              const column = table.columns.find((c) => c.name === col);
+              const part = parts[idx] ?? "";
+              return column && column.kind !== "text"
+                ? Number(part)
+                : part;
+            }),
           });
-          pushedVersions.push({ table: table.name, key, version: "" });
+          deletedVersions.push({ key, version: "" });
         }
       }
-    }
-    if (queries.length === 0) return;
-    try {
-      await neonSql(ctx, queries);
+      if (upsertQueries.length === 0 && deleteQueries.length === 0) {
+        continue;
+      }
+      // sobe esta tabela sozinha: falha aqui (amigos, por
+      // exemplo) não bloqueia a subida das contas nas outras
+      // tabelas, e exclusão só acontece depois que a subida
+      // da mesma tabela deu certo
+      if (upsertQueries.length > 0) {
+        await neonSqlWithRetry(ctx, upsertQueries);
+      }
+      if (deleteQueries.length > 0) {
+        await neonSqlWithRetry(ctx, deleteQueries);
+      }
+      for (const pushed of [...pushedVersions, ...deletedVersions]) {
+        if (pushed.version === "") synced.delete(pushed.key);
+        else synced.set(pushed.key, pushed.version);
+      }
     } catch (error) {
-      if (error instanceof NeonDisabled) throw error;
-      // segunda tentativa na hora: progresso que só fica no
-      // banco local some se o servidor reiniciar/redeployar
-      // antes da próxima ação durável (foi assim que vitória
-      // já mostrada na tela voltava atrás ao reentrar)
-      await new Promise((r) => setTimeout(r, 400));
-      await neonSql(ctx, queries);
+      if (error instanceof NeonDisabled) return;
+      console.warn(
+        `Neon: não consegui subir ${table.name} agora, tento de novo na próxima ação (as outras tabelas seguem).`,
+        error instanceof Error ? error.message : error,
+      );
     }
-    for (const pushed of pushedVersions) {
-      const synced = syncedVersion.get(pushed.table);
-      if (!synced) continue;
-      if (pushed.version === "") synced.delete(pushed.key);
-      else synced.set(pushed.key, pushed.version);
-    }
-  } catch (error) {
-    if (error instanceof NeonDisabled) return;
-    console.warn(
-      "Neon: não consegui subir as contas agora, tento de novo na próxima ação.",
-      error instanceof Error ? error.message : error,
-    );
   }
 }
 

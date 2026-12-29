@@ -28,6 +28,7 @@ import { and, asc, eq, gt, inArray, lt, ne } from "drizzle-orm";
 import * as schema from "./schema";
 import {
   neonDeleteAvatar,
+  neonMirrorState,
   neonPull,
   neonPush,
   neonSaveAvatar,
@@ -47,6 +48,19 @@ import {
 // importar "@space/privileged": o build standalone do
 // servidor externo não resolve esse apelido nem tem o
 // helper do SDK, e o deploy caía no bun run build).
+// Ações duráveis rodam em FILA, uma de cada vez neste
+// processo (v222): no deploy novo o banco local nasce vazio
+// e a primeira ação baixa as contas do Neon; sem fila, a
+// segunda ação (o cliente dispara várias ao abrir: perfil,
+// ranking, amigos...) rodava durante a baixa, no banco
+// ainda vazio, e respondia "usuário não encontrado" pra
+// conta que existe — e a subida dela enxergava um local
+// divergente do snapshot da baixa. Com fila, quem chega
+// espera a baixa + ação + subida da anterior terminar e só
+// então roda, já com as contas no local. Sync da partida e
+// ping NÃO passam por aqui: partida continua sem espera.
+let durableQueue: Promise<unknown> = Promise.resolve();
+
 function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec: {
   request: Req;
   response: Res;
@@ -58,28 +72,44 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
     response: spec.response,
     description: spec.description,
     privileged: [neonSqlContract],
-    async handler(ctx, args) {
-      await neonPull(ctx);
-      // reparo único da conta do dono DEPOIS da baixa do Neon
-      // e antes da ação (v216): migração local roda antes da
-      // baixa e pegava zero linhas no servidor externo, então
-      // a conta pública continuava resetada mesmo com deploy
-      // novo. Aqui a linha que veio do Neon é reparada uma
-      // vez só e sobe reparada (com a marca) no neonPush
-      // abaixo, na mesma ação — ver repairOwnerMirrorRows.
-      // v218: se a linha exata dele sumiu de vez, a primeira
-      // ação durável na janela curta de reivindicação recria
-      // ela sem senha e sobe pro Neon aqui também; o Entrar
-      // define a senha uma vez e fecha a janela.
-      await repairOwnerMirrorRows(ctx);
-      // ID do jogador: conta que já existia (inclusive a do
-      // dono) ganha o ID numérico permanente aqui, depois da
-      // baixa do Neon e antes da ação responder — migração
-      // local sozinha pegaria zero linhas no servidor externo,
-      // igual ao reparo acima. Quem já tem ID não muda nunca.
-      await ensurePlayerIds(ctx);
-      const result = await spec.handler(ctx, args);
-      await neonPush(ctx);
+    handler(ctx, args) {
+      const run = async (): Promise<z.infer<Res>> => {
+        const pull = await neonPull(ctx);
+        // reparo único da conta do dono DEPOIS da baixa do Neon
+        // e antes da ação (v216): migração local roda antes da
+        // baixa e pegava zero linhas no servidor externo, então
+        // a conta pública continuava resetada mesmo com deploy
+        // novo. Aqui a linha que veio do Neon é reparada uma
+        // vez só e sobe reparada (com a marca) no neonPush
+        // abaixo, na mesma ação — ver repairOwnerMirrorRows.
+        // v218/v222: se a linha exata dele sumiu de vez, a
+        // primeira ação durável na janela curta de
+        // reivindicação recria ela sem senha e sobe pro Neon
+        // aqui também; o Entrar define a senha uma vez e
+        // fecha a janela.
+        await repairOwnerMirrorRows(ctx);
+        // ID do jogador: conta que já existia (inclusive a do
+        // dono) ganha o ID numérico permanente aqui, depois da
+        // baixa do Neon e antes da ação responder — migração
+        // local sozinha pegaria zero linhas no servidor externo,
+        // igual ao reparo acima. Quem já tem ID não muda nunca.
+        // Baixa que falhou não atribui ID novo (ensurePlayerIds
+        // confere o estado do espelho): ID atribuído no local
+        // parcial podia colidir com o de conta que ainda não
+        // baixou e trocar o número dos dois.
+        await ensurePlayerIds(ctx);
+        const result = await spec.handler(ctx, args);
+        // subida com o snapshot DESTA baixa: exclusão pelo
+        // espelho só do que o jogador apagou durante a ação
+        // (e conta nunca é apagada — ver neon.ts v222)
+        await neonPush(ctx, pull);
+        return result;
+      };
+      const result = durableQueue.then(run, run);
+      durableQueue = result.then(
+        () => undefined,
+        () => undefined,
+      );
       return result;
     },
   });
@@ -1853,6 +1883,11 @@ const profileSchema = z.object({
       "wrong_password",
       "password_not_set",
       "password_exists",
+      // banco durável (Neon) ainda não baixou neste servidor:
+      // conta ausente no local não quer dizer conta
+      // inexistente — a tela mantém nome/senha e pede pra
+      // tentar de novo em alguns segundos (v222)
+      "server_loading",
     ])
     .nullable()
     .optional(),
@@ -2167,12 +2202,34 @@ const OWNER_RESTORE_WINS = 7; // 2 que ele já tinha + 5 da subida
 // e fecha antes disso assim que a senha dele for definida
 // no Entrar; depois, só senha certa/chave válida, como
 // qualquer conta
-// JANELA FECHADA (2026-12-28, depois que o dono entrou e
-// confirmou a conta recuperada com a senha definida): só
-// saber o nome exato não reivindica nem define senha de
-// conta nenhuma — vale senha certa, chave salva validada ou
-// dono dentro do app, como qualquer conta.
-const OWNER_CLAIM_UNTIL_MS = 0;
+// JANELA REABERTA SÓ HOJE (v222, print do Render às 21:22
+// de 2026-12-28): ele entrou certo às 20:48 com a senha
+// definida, vieram os deploys de ID/amigos e o Entrar
+// voltou a dizer "usuário não encontrado" pra danielserra.
+// A causa raiz da persistência tá corrigida no espelho
+// (neon.ts v222: conta append-only, baixa que falhou não
+// vira "não existe", ações duráveis em fila). Se a linha
+// dele com o hash da senha estiver no Neon, esta janela
+// nem é usada: a baixa traz a conta e o Entrar entra direto
+// com a senha que ele já definiu. A janela só vale se o
+// hash tiver sumido de verdade (linha ausente ou sem
+// senha): aí o Entrar dele, do celular onde o perfil exato
+// tá salvo e com o token do aparelho batendo com o registro
+// dele no ranking (claimDeviceProof — só saber o nome
+// público não reivindica nada), define a senha uma vez, cai no
+// lobby Ouro IV e a janela fecha na hora — ou às 23:59:59
+// de hoje (2026-12-28 -03), o que vier primeiro. Ele entra
+// imediatamente depois do deploy e não compartilha o link
+// antes disso. Nome parecido não entra, conta com senha
+// definida nunca é redefinida por ela e, vencido o prazo,
+// só saber o nome exato não reivindica nada: vale senha
+// certa, chave salva validada ou dono dentro do app.
+const OWNER_CLAIM_UNTIL_MS = 1798513199000; // 2026-12-28 23:59:59 -03
+// ID numérico do dono: a conta dele é a primeira do jogo
+// (o amigo dele já aparece com 10000002), então restauração
+// da linha dele volta com 10000001 se ninguém mais tiver
+// esse ID — amigo que já adicionou pelo ID continua achando
+const OWNER_PLAYER_ID = 10_000_001;
 // janela da restauração pro Ouro IV: 7 dias a partir do
 // relato (2026-12-28 19:16 -03), tempo de publicar no
 // Render/Fly e ele entrar de novo; vencida, o piso volta pro
@@ -2516,7 +2573,17 @@ async function repairOwnerMirrorRows(ctx: Ctx): Promise<void> {
           losses,
           country: exactPlayers[0]?.country ?? "BR",
           verified: 1,
-          playerId: null,
+          // ID dele de volta (10000001, a primeira conta do
+          // jogo) se nenhuma outra conta tiver esse ID: quem
+          // já adicionou ele pelo ID continua achando, e os
+          // pedidos/amigos gravados nesse ID voltam a valer
+          playerId: allProfiles.some(
+            (a) =>
+              a.playerId === OWNER_PLAYER_ID &&
+              !isOwnerProfileName(a.name),
+          )
+            ? null
+            : OWNER_PLAYER_ID,
           avatarBlobKey: null,
           setWeapon: null,
           setRedWeapon: null,
@@ -2593,11 +2660,19 @@ async function repairOwnerMirrorRows(ctx: Ctx): Promise<void> {
         // linha recriada na janela (v218) ou linha exata sem
         // senha enquanto a janela tá aberta: o piso vale até
         // a senha ser definida, mesmo já marcada
-        (claimNoPassword && !a.passwordHash),
+        (claimNoPassword && !a.passwordHash) ||
+        // v222, janela curta de hoje: a linha exata dele que
+        // voltou resetada/sem ID depois dos deploys de
+        // ID/amigos entra no reparo mesmo criada depois do
+        // corte e mesmo já marcada — só até 23:59:59 de hoje,
+        // só levantando pro piso Ouro IV e pro ID dele
+        claimOpen,
     );
     const eligiblePlayers = exactPlayers.filter(
       (p) =>
-        p.createdAt <= OWNER_REPAIR_CREATED_BEFORE_MS || claimNoPassword,
+        p.createdAt <= OWNER_REPAIR_CREATED_BEFORE_MS ||
+        claimNoPassword ||
+        claimOpen,
     );
     if (eligibleProfiles.length === 0 && eligiblePlayers.length === 0) {
       // linha dele ainda não chegou neste servidor (baixa do
@@ -2616,15 +2691,26 @@ async function repairOwnerMirrorRows(ctx: Ctx): Promise<void> {
       normalizePoints(p.points) < OWNER_RESTORE_POINTS ||
       p.xp < OWNER_RESTORE_XP ||
       p.wins < OWNER_RESTORE_WINS;
+    // ID dele (10000001) livre ou já dele: linha exata com ID
+    // faltando/errado (atribuído no local parcial durante os
+    // deploys de ID/amigos) volta pro ID dele na janela de
+    // hoje; ID de outra conta nunca é tomado
+    const ownerIdFree = !allProfiles.some(
+      (a) => a.playerId === OWNER_PLAYER_ID && !isOwnerProfileName(a.name),
+    );
+    const profileNeedsOwnerId = (a: ProfileRow) =>
+      ownerIdFree && a.playerId !== OWNER_PLAYER_ID;
     const pendingProfiles = eligibleProfiles.filter(
       (a) =>
         !marks.has(`profile:${a.profileId}`) ||
-        (claimNoPassword && !a.passwordHash && profileBelowFloor(a)),
+        (claimNoPassword && !a.passwordHash && profileBelowFloor(a)) ||
+        (claimOpen && (profileBelowFloor(a) || profileNeedsOwnerId(a))),
     );
     const pendingPlayers = eligiblePlayers.filter(
       (p) =>
         !marks.has(`player:${p.token}`) ||
-        (claimNoPassword && playerBelowFloor(p)),
+        (claimNoPassword && playerBelowFloor(p)) ||
+        (claimOpen && playerBelowFloor(p)),
     );
     if (pendingProfiles.length === 0 && pendingPlayers.length === 0) {
       // conta recriada ainda sem senha: continua conferindo
@@ -2674,7 +2760,19 @@ async function repairOwnerMirrorRows(ctx: Ctx): Promise<void> {
     for (const profile of pendingProfiles) {
       await db
         .update(schema.profiles)
-        .set({ verified: 1, points, xp, wins, losses, updatedAt: now })
+        .set({
+          verified: 1,
+          points,
+          xp,
+          wins,
+          losses,
+          // ID dele de volta se estiver livre (ver acima);
+          // fora da janela de hoje, ID já atribuído não muda
+          ...(claimOpen && profileNeedsOwnerId(profile)
+            ? { playerId: OWNER_PLAYER_ID }
+            : {}),
+          updatedAt: now,
+        })
         .where(eq(schema.profiles.profileId, profile.profileId));
     }
     for (const player of pendingPlayers) {
@@ -2859,6 +2957,13 @@ const PLAYER_ID_START = 10_000_001;
 
 async function ensurePlayerIds(ctx: Ctx): Promise<void> {
   try {
+    // baixa do Neon falhou: o banco local tá parcial e
+    // atribuir ID agora pode dar o número de uma conta que
+    // ainda não baixou pra outra (foi o risco nos deploys de
+    // ID/amigos). ID espera a baixa dar certo; quem já tem
+    // ID continua com ele, e sem Neon (Muse/local) o banco
+    // local é a fonte e atribui normal
+    if (neonMirrorState().pullFailed) return;
     const db = ctx.db<typeof schema>();
     const rows = await db.select().from(schema.profiles);
     if (rows.length === 0) return;
@@ -2890,6 +2995,23 @@ async function ensurePlayerIds(ctx: Ctx): Promise<void> {
         claimed.set(Math.min(...ids), group);
       }
     }
+    // conta do dono sem ID (linha restaurada/recriada) tem o
+    // primeiro ID reservado se ele estiver livre: ela é a
+    // primeira conta do jogo, mesmo que a linha restaurada
+    // tenha data de criação nova e outra conta sem ID seja
+    // processada antes dela
+    const ownerGroup = ordered.find((group) =>
+      group.some((r) => isOwnerProfileName(r.name)),
+    );
+    if (
+      ownerGroup &&
+      !ownerGroup.some(
+        (r) => r.playerId !== null && r.playerId >= PLAYER_ID_START,
+      ) &&
+      !claimed.has(PLAYER_ID_START)
+    ) {
+      claimed.set(PLAYER_ID_START, ownerGroup);
+    }
     let next =
       Math.max(
         PLAYER_ID_START - 1,
@@ -2901,7 +3023,17 @@ async function ensurePlayerIds(ctx: Ctx): Promise<void> {
         .map((r) => r.playerId)
         .filter((v): v is number => v !== null && v >= PLAYER_ID_START);
       let playerId = ids.length > 0 ? Math.min(...ids) : null;
-      if (playerId === null || claimed.get(playerId) !== group) {
+      if (
+        playerId === null &&
+        claimed.get(PLAYER_ID_START) === group &&
+        group.some((r) => isOwnerProfileName(r.name))
+      ) {
+        playerId = PLAYER_ID_START;
+      } else if (playerId === null || claimed.get(playerId) !== group) {
+        // não entrega o ID reservado do dono pra outra conta
+        if (next === PLAYER_ID_START && claimed.has(PLAYER_ID_START)) {
+          next += 1;
+        }
         playerId = next;
         next += 1;
         claimed.set(playerId, group);
@@ -5388,7 +5520,7 @@ export const Actions = {
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a linha da conta e a chave registrada dela sumiram do servidor externo, a pedido explícito dele a janela curta de reivindicação da conta apagada já fechou (o dono entrou e definiu a senha em 2026-12-28): só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono, e conta com senha definida nunca é redefinida pela janela. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida), a pedido explícito dele a janela curta de reivindicação reabriu só até 2026-12-28 23:59:59 -03 e só se o hash da senha tiver sumido: com o hash guardado, o Entrar entra direto com a senha que ele já definiu e a janela nem é usada; sem hash, o Entrar do celular onde o perfil exato dele tá salvo (chave do perfil salvo + token do aparelho batendo com o registro dele no ranking; só saber o nome público não reivindica nada) define a senha uma vez e a janela fecha na hora. Vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono, e conta com senha definida nunca é redefinida pela janela. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -5558,6 +5690,29 @@ export const Actions = {
           }
         }
       }
+      // Prova do aparelho pra janela curta de hoje (v222):
+      // só saber o nome público danielserra NÃO reivindica a
+      // conta. Quem reivindica é o celular onde o perfil
+      // exato dele tá salvo (o cliente só manda a chave do
+      // perfil salvo com este nome) E o token deste aparelho
+      // batendo com o registro dele no ranking — token é
+      // sorteado no aparelho, guardado no servidor e não
+      // aparece pra ninguém; chave inventada sem o token
+      // certo não prova nada, e sem registro dele no ranking
+      // a janela não reivindica (vale chave salva validada
+      // no servidor ou o dono dentro do app). Link aberto em
+      // outro celular, sem o perfil salvo dele, não define
+      // senha nenhuma;
+      // com o hash guardado, nem janela precisa: entra com a
+      // senha que ele já definiu, em qualquer aparelho.
+      const ownerExactPlayerRows = allPlayers.filter((pl) =>
+        isOwnerProfileName(pl.name),
+      );
+      const claimDeviceProof =
+        ownerSavedOnDevice ||
+        (!!args.profileKey &&
+          args.token !== undefined &&
+          ownerExactPlayerRows.some((pl) => pl.token === args.token));
       // Nome que já tem perfil: Entrar abre com a senha certa
       // (em qualquer celular) e continua de onde estava
       // (patente, pontos, XP, histórico, visuais, ajustes e
@@ -5602,6 +5757,7 @@ export const Actions = {
         const ownerClaim =
           isOwnerProfileName(name) &&
           now < OWNER_CLAIM_UNTIL_MS &&
+          claimDeviceProof &&
           !sameName.some((a) => a.passwordHash);
         const ownerRecovery =
           isOwnerProfileName(name) &&
@@ -5644,7 +5800,15 @@ export const Actions = {
             profile,
             now,
             true,
-            passwordDefined && ownerClaim,
+            // v222: dentro da janela curta de hoje o piso
+            // Ouro IV vale neste Entrar mesmo com a senha já
+            // definida e marca de reparo antiga (a conta dele
+            // voltou a "sumir"/resetar entre deploys); vencida
+            // a janela, a marca volta a proteger derrota de
+            // verdade normalmente. Só a conta exata dele.
+            passwordDefined && ownerClaim
+              ? true
+              : now < OWNER_CLAIM_UNTIL_MS,
           );
           const points = await mergedProfilePoints(ctx, profile);
           const profileKey = await issueSave(ctx, profile);
@@ -5818,8 +5982,30 @@ export const Actions = {
         ctx.viewer?.isOwner === true &&
         now < OWNER_RECOVERY_UNTIL_MS;
       const ownerClaimRecovery =
-        isOwnerProfileName(name) && now < OWNER_CLAIM_UNTIL_MS;
+        isOwnerProfileName(name) &&
+        now < OWNER_CLAIM_UNTIL_MS &&
+        claimDeviceProof;
       const ownerSavedRecovery = ownerSavedOnDevice || ownerClaimRecovery;
+      // v222: nome ausente no banco local com a baixa do Neon
+      // falhada NÃO é "usuário não encontrado" nem conta nova
+      // pra criar — é o servidor ainda carregando as contas
+      // do banco durável (deploy novo, Neon acordando). Sem
+      // isto, o Entrar dizia que a conta não existia e o
+      // Criar Conta podia duplicar conta que já existe no
+      // Neon. A tela mantém nome/senha e ele toca de novo em
+      // alguns segundos; a próxima ação tenta baixar de novo
+      // na hora. Recuperação provada do dono segue o caminho
+      // dela acima/abaixo, sem travar.
+      if (
+        neonMirrorState().pullFailed &&
+        !ownerRecovery &&
+        !ownerSavedRecovery
+      ) {
+        return fail(
+          "O servidor ainda tá carregando as contas guardadas. Espera alguns segundos e toca de novo — tua conta não foi apagada.",
+          "server_loading",
+        );
+      }
       // Entrar com nome que não tem perfil: usuário não
       // encontrado, sem rodeio — a tela fica no Entrar (v217:
       // nunca troca sozinha pra Criar Conta) e quem quiser
@@ -5980,12 +6166,22 @@ export const Actions = {
           // ID do jogador já nasce com a conta nova: próximo
           // número livre depois dos IDs que já existem (as
           // contas antigas ganharam o delas no ensurePlayerIds
-          // antes deste handler) e nunca muda depois
+          // antes deste handler) e nunca muda depois. Conta do
+          // dono recuperada volta com o ID dele (10000001) se
+          // estiver livre, pra amigo/pedido antigo continuar
+          // valendo
           playerId:
-            Math.max(
-              PLAYER_ID_START - 1,
-              ...allProfiles.map((a) => a.playerId ?? 0),
-            ) + 1,
+            ownerCreating &&
+            !allProfiles.some(
+              (a) =>
+                a.playerId === OWNER_PLAYER_ID &&
+                !isOwnerProfileName(a.name),
+            )
+              ? OWNER_PLAYER_ID
+              : Math.max(
+                  PLAYER_ID_START - 1,
+                  ...allProfiles.map((a) => a.playerId ?? 0),
+                ) + 1,
           avatarBlobKey: null,
           setWeapon: null,
           setRedWeapon: null,
@@ -6104,6 +6300,24 @@ export const Actions = {
           avatarUrl: await avatarUrlOf(ctx, bySave.avatarBlobKey),
           created: false,
           hasPassword: sameName.some((a) => a.passwordHash),
+        };
+      }
+      // baixa do Neon falhada: perfil salvo ausente no local
+      // é "carregando as contas", não perfil que não confere
+      // (v222) — a tela mantém o perfil salvo e pede pra
+      // tentar de novo, sem mandar pro Entrar à toa
+      if (neonMirrorState().pullFailed) {
+        return {
+          ok: false,
+          error:
+            "O servidor ainda tá carregando as contas guardadas. Espera alguns segundos e toca de novo — teu perfil não foi apagado.",
+          errorCode: "server_loading",
+          profileKey: null,
+          name: "",
+          points: START_POINTS,
+          rank: rankName(START_POINTS),
+          verified: false,
+          created: false,
         };
       }
       return {

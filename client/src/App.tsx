@@ -6493,8 +6493,12 @@ function BravoGame() {
           );
           return;
         }
-        setPasswordDraft("");
-        setConfirmPasswordDraft("");
+        // servidor carregando as contas: mantém nome e senha
+        // digitados pra tocar de novo sem repetir nada
+        if (res.errorCode !== "server_loading") {
+          setPasswordDraft("");
+          setConfirmPasswordDraft("");
+        }
         if (res.errorCode === "password_exists") {
           // nome que já tem conta com senha: Criar Conta manda
           // pro Entrar com o mesmo nome (nunca o contrário)
@@ -6575,6 +6579,16 @@ function BravoGame() {
         api.refreshProfile({ profileKey: profile.profileKey }),
       );
       if (!res.ok || !res.profileKey) {
+        // servidor ainda carregando as contas guardadas
+        // (deploy novo): perfil salvo continua salvo aqui,
+        // sem mandar pro Entrar à toa — espera e toca de novo
+        if (res.errorCode === "server_loading") {
+          setProfileError(
+            res.error ??
+              "O servidor ainda tá carregando as contas guardadas. Espera alguns segundos e toca de novo — teu perfil não foi apagado.",
+          );
+          return;
+        }
         // perfil salvo aqui que o servidor não conhece (banco
         // novo/resetado): vai direto pro Entrar com o mesmo
         // nome — a conta volta com a senha digitada, sem
