@@ -5,6 +5,21 @@ servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
 Versão do jogo neste pacote: **v224** (rodapé do jogo: v1.0).
 
+Atualização de 2026-12-29 (3): dois jogos — este Rush Strike
+principal volta a ser RANQUEADA ONLINE e a versão contra IA
+será outro jogo offline separado. COMEÇAR na Ranqueada BR
+procura outro jogador de verdade por até 10 segundos
+("Procurando adversário… (Xs)" + CANCELAR BUSCA, sem texto
+longo de explicação); se não achar ninguém, cai contra a IA
+no nível da patente, com nome brasileiro e sem "BOT" no
+nome. Botão do lobby continua RANQUEADA / Vale rank, Sala X1
+com amigo mantida, Top Regional só de contas reais, vitória
+sem botão REVANCHE, conta/pontos intactos, rodapé v1.0,
+músicas e gemido intactos. Arquivos alterados:
+`client/src/App.tsx`, `client/src/theme.css`, `space.json` e
+este `README.md`. Nenhuma migração nova (a busca online do
+servidor já existia: findMatch/pollMatch), nenhum binário novo.
+
 Atualização de 2026-12-29 (2): três pedidos do dono, sem
 mexer em conta/pontos, rodapé v1.0, músicas nem gemido.
 1) Tela de VITÓRIA sem botão REVANCHE (só MENU, ocupando a

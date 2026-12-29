@@ -7005,14 +7005,6 @@ button.big.settings-edit .lobby-icon {
   color: #c7d2e0;
   font-size: 13.5px;
 }
-/* número grande da contagem de 10s antes da ranqueada contra IA */
-.ranked-countdown {
-  font-family: "Black Ops One", "Chakra Petch", system-ui, sans-serif;
-  font-size: clamp(56px, 16vmin, 84px);
-  line-height: 1;
-  color: #f8fafc;
-  text-shadow: 0 4px 24px rgba(56, 189, 248, 0.55);
-}
 button.ghost.ranked-cancel {
   border-radius: 4px;
   clip-path: polygon(

@@ -833,10 +833,11 @@ const ARENA_THEME: Record<
   "porto-pirata": { accent: "#f5c04e", playA: "#0369a1", playB: "#1e3a8a" },
 };
 
-// contagem antes de entrar na partida ranqueada contra IA:
-// 10 segundos na tela, cancelável sem perder pontos (a partida
-// só é registrada no servidor quando a contagem acaba)
-const RANKED_COUNTDOWN_MS = 10_000;
+// busca da Ranqueada online: procura jogador real por até
+// 10 segundos; se não achar ninguém, cai contra a IA no nível
+// da patente. Cancelar na busca não perde pontos (a partida
+// só é registrada quando entra de verdade)
+const RANKED_SEARCH_MS = 10_000;
 
 // Pontos de rank estilo Free Fire, guardados no servidor: jogador
 // começa com 1.000 pontos (Bronze I). SÓ a busca online conta
@@ -1119,12 +1120,12 @@ const RANK_REWARDS: Record<string, { icon: string; title: string; desc: string }
   Prata: {
     icon: "🐼",
     title: "Prêmio Prata: Panda",
-    desc: "Tu libera o Panda pra equipar em Personagens, no menu — ou antes, vencendo 3 partidas na Ranqueada contra IA.",
+    desc: "Tu libera o Panda pra equipar em Personagens, no menu — ou antes, vencendo 3 partidas na Ranqueada online.",
   },
   Ouro: {
     icon: "🦊",
     title: "Prêmio Ouro: Raposa Brava",
-    desc: "Tu libera a Raposa Brava pra equipar em Personagens, no menu — ou antes, vencendo 10 partidas na Ranqueada contra IA.",
+    desc: "Tu libera a Raposa Brava pra equipar em Personagens, no menu — ou antes, vencendo 10 partidas na Ranqueada online.",
   },
   Platina: {
     icon: "🤖",
@@ -2848,7 +2849,7 @@ function ProfileRecord({
     <div
       className="profile-record"
       role="img"
-      aria-label={`${whose} na Ranqueada contra IA: ${wins} vitórias, ${losses} derrotas, ${played} partidas jogadas, aproveitamento de ${winRate} por cento`}
+      aria-label={`${whose} na Ranqueada online: ${wins} vitórias, ${losses} derrotas, ${played} partidas jogadas, aproveitamento de ${winRate} por cento`}
     >
       <div className="profile-record-stat wins">
         <small>Vitórias</small>
@@ -7021,10 +7022,11 @@ function BravoGame() {
     setScreen("bot");
   };
 
-  // ---------- contagem da ranqueada contra IA ----------
-  // COMEÇAR abre 10 segundos de contagem limpa; acabando, entra
-  // contra o Bot/IA (dificuldade conforme a patente). Cancelar
-  // na contagem não perde pontos: nada foi registrado ainda.
+  // ---------- busca da Ranqueada online ----------
+  // COMEÇAR procura outro jogador de verdade por até 10
+  // segundos; se não achar ninguém, cai contra a IA no nível
+  // da patente (nome brasileiro, sem "BOT" no nome). Cancelar
+  // na busca não perde pontos: nada foi registrado ainda.
   //
   // O prazo NÃO depende de um relógio só: é conferido por
   // quadros, intervalo e timer, nos dois relógios do aparelho
@@ -7042,19 +7044,17 @@ function BravoGame() {
     if (searching) fallBackToBot(searchIdRef.current);
   };
 
-  // Ranqueada contra IA (divisão contra IA): COMEÇAR abre a
-  // contagem limpa de 10 segundos e só então entra contra o
-  // Bot/IA, sem buscar jogador real. Cancelar na contagem não
-  // perde ponto nenhum: a partida só é registrada no servidor
-  // quando a contagem acaba (dentro do startBot ranqueado).
-  // Vale pontos/XP/patente pela tabela da patente atual, e a
-  // dificuldade da IA sai da patente. O Top Regional continua
-  // a disputa entre contas reais: quem tem mais pontos contra
-  // a IA fica na frente, uma linha por conta, sem bots na tabela.
-  const startRankedVsIa = () => {
+  // Ranqueada online: COMEÇAR entra na fila do servidor
+  // (findMatch) e espera parear com outro jogador (pollMatch,
+  // espera longa no servidor). Pareou: entra na sala ranqueada
+  // contra a pessoa. Não pareou em 10 segundos: o prazo da
+  // busca cai contra a IA. Vale pontos/XP/patente pela tabela
+  // da patente atual nos dois casos, e o Top Regional é a
+  // disputa entre contas reais, uma linha por conta.
+  const startRankedOnline = () => {
     unlockAudio();
-    // Ranqueada contra IA só com perfil aberto: sem perfil,
-    // aparece a tela de Entrar/Criar Conta e a partida nem começa
+    // Ranqueada online só com perfil aberto: sem perfil,
+    // aparece a tela de Entrar/Criar Conta e a busca nem começa
     if (!requireProfileForRanked("play")) return;
     // resultado da ranqueada anterior ainda registrando no
     // servidor: espera ele fechar pra não misturar as partidas
@@ -7066,14 +7066,73 @@ function BravoGame() {
     if (searching) return;
     setError("");
     searchIdRef.current += 1;
+    const id = searchIdRef.current;
     searchStartRef.current = performance.now();
     searchStartDateRef.current = Date.now();
     setSearchSecs(0);
     setSearching(true);
+    const enterMatched = (code: string, slot: number, matchedArena: ArenaId) => {
+      if (searchIdRef.current !== id) return;
+      searchIdRef.current += 1;
+      setSearching(false);
+      goFullscreen();
+      // pareou com jogador real: ranqueada pendente de outra
+      // partida abandona ela; esta sala é a partida nova
+      abandonPendingRanked(code);
+      enterOnline({
+        code,
+        slot: slot === 0 ? 0 : 1,
+        arena: matchedArena,
+        matched: true,
+      });
+    };
+    void (async () => {
+      try {
+        const res = await api.findMatch({
+          token: tokenRef.current,
+          weapon,
+          name: playerNameRef.current,
+          ...profileProof(),
+          arena,
+          points: pointsRef.current ?? START_POINTS,
+        });
+        if (searchIdRef.current !== id) return;
+        applyMyVerified(res.verified);
+        if (res.status === "needsProfile") {
+          // servidor recusou a chave do perfil: volta pra tela
+          // de Entrar/Criar Conta, sem entrar em partida nenhuma
+          searchIdRef.current += 1;
+          setSearching(false);
+          requireProfileForRanked("play", true);
+          return;
+        }
+        if (res.status === "matched" && res.code) {
+          enterMatched(res.code, res.slot, res.arena);
+          return;
+        }
+        // na fila: espera o servidor parear, em esperas longas
+        // de até 4s, até o prazo de 10s cair contra a IA
+        while (searchIdRef.current === id) {
+          const poll = await api.pollMatch({
+            token: tokenRef.current,
+            waitMs: 4000,
+          });
+          if (searchIdRef.current !== id) return;
+          if (poll.status === "matched" && poll.code) {
+            enterMatched(poll.code, poll.slot, poll.arena);
+            return;
+          }
+          if (poll.status === "gone") return;
+        }
+      } catch {
+        // sem conexão na busca: o prazo de 10s ainda cai contra
+        // a IA, igual a não achar ninguém
+      }
+    })();
   };
   // quem entrou na conta pela trava da ranqueada já cai direto
-  // na partida contra a IA
-  rankedPlayRef.current = () => startRankedVsIa();
+  // na busca online
+  rankedPlayRef.current = () => startRankedOnline();
 
   // contador da busca + prazo pra cair contra o Bot, conferido por
   // vários relógios ao mesmo tempo (quadros, intervalo e timer do
@@ -7091,12 +7150,12 @@ function BravoGame() {
         performance.now() - searchStartRef.current,
         Date.now() - searchStartDateRef.current,
       );
-      const secs = Math.min(RANKED_COUNTDOWN_MS / 1000, Math.floor(elapsed / 1000));
+      const secs = Math.min(RANKED_SEARCH_MS / 1000, Math.floor(elapsed / 1000));
       if (secs !== lastSecs) {
         lastSecs = secs;
         setSearchSecs(secs);
       }
-      if (elapsed >= RANKED_COUNTDOWN_MS) {
+      if (elapsed >= RANKED_SEARCH_MS) {
         searchFallbackRef.current();
         return true;
       }
@@ -7109,7 +7168,7 @@ function BravoGame() {
     const interval = window.setInterval(checkDeadline, 250);
     const remaining = Math.max(
       0,
-      RANKED_COUNTDOWN_MS -
+      RANKED_SEARCH_MS -
         Math.max(
           performance.now() - searchStartRef.current,
           Date.now() - searchStartDateRef.current,
@@ -7220,7 +7279,7 @@ function BravoGame() {
     setHomeMode("online");
     setMenuView("online");
     if (wasRanked) {
-      startRankedVsIa();
+      startRankedOnline();
     } else {
       await createRoom();
     }
@@ -7230,12 +7289,12 @@ function BravoGame() {
     if (botEnd?.duo) {
       startDuo();
     } else if (botEnd?.ranked) {
-      // caiu contra o Bot na busca: revanche é nova busca
+      // caiu contra a IA na busca: revanche é nova busca
       // ranqueada, nunca treino disfarçado
       backToMenu();
       setHomeMode("online");
       setMenuView("online");
-      startRankedVsIa();
+      startRankedOnline();
     } else {
       startBot();
     }
@@ -8059,7 +8118,7 @@ function BravoGame() {
                       label: "Ranqueada",
                       sub: "Vale rank",
                       icon: "globo" as LobbyIconName,
-                      aria: "Ranqueada contra IA, valendo rank",
+                      aria: "Ranqueada online, valendo rank",
                     },
                     {
                       id: "sala" as const,
@@ -8446,7 +8505,7 @@ function BravoGame() {
                               homeMode === "bot"
                                 ? "Jogar contra o Bot: escolher arma e dificuldade"
                                 : homeMode === "online"
-                                  ? "Jogar Ranqueada contra IA: escolher a arma antes de começar"
+                                  ? "Jogar Ranqueada online: escolher a arma antes de começar"
                                   : homeMode === "sala"
                                     ? "Jogar Sala X1: abrir a Sala Privada pra criar com código ou entrar com o código de um amigo"
                                     : `Jogar ${selectedMode.aria}`
@@ -8527,7 +8586,7 @@ function BravoGame() {
               )}
               {menuView === "online" && (
                 <h1 className="game-title small ranked-title">
-                  RANQUEADA <span className="a">CONTRA IA</span>
+                  RANQUEADA <span className="a">BR</span>
                 </h1>
               )}
               {menuView === "sala" && (
@@ -8647,7 +8706,7 @@ function BravoGame() {
                             aria-pressed={selected}
                             aria-label={
                               locked
-                                ? `${v.name}${v.rarity ? `, ${v.rarity.toLowerCase()}` : ""}, bloqueado. Libera chegando na patente ${v.unlockRank}, com ${fmtPoints(v.unlockPoints)} pontos${v.unlockWins !== null ? `, ou vencendo ${v.unlockWins} partidas na Ranqueada contra IA (tu tem ${onlineWins})` : ""}. Faltam ${fmtPoints(Math.max(0, v.unlockPoints - points))} pontos.`
+                                ? `${v.name}${v.rarity ? `, ${v.rarity.toLowerCase()}` : ""}, bloqueado. Libera chegando na patente ${v.unlockRank}, com ${fmtPoints(v.unlockPoints)} pontos${v.unlockWins !== null ? `, ou vencendo ${v.unlockWins} partidas na Ranqueada online (tu tem ${onlineWins})` : ""}. Faltam ${fmtPoints(Math.max(0, v.unlockPoints - points))} pontos.`
                                 : selected
                                   ? `${v.name}${v.rarity ? `, ${v.rarity.toLowerCase()}` : ""}, visual equipado agora`
                                   : `Equipar ${v.name}${v.rarity ? `, ${v.rarity.toLowerCase()}` : ""}`
@@ -8736,27 +8795,24 @@ function BravoGame() {
                 {menuView === "online" && (
                   <section
                     className="card c1 ranked-screen"
-                    aria-label="Ranqueada contra IA"
+                    aria-label="Ranqueada online"
                   >
                     {searching ? (
                       <div className="ranked-searching">
                         <div className="search-spinner" aria-hidden="true" />
-                        <p className="card-note search-note">
-                          Entrando na partida…
-                        </p>
-                        <div
-                          className="ranked-countdown"
+                        <p
+                          className="card-note search-note"
                           role="timer"
-                          aria-label={`A partida começa em ${Math.max(1, 10 - searchSecs)} segundos`}
+                          aria-label={`Procurando adversário há ${searchSecs} segundos`}
                         >
-                          {Math.max(1, 10 - searchSecs)}
-                        </div>
+                          Procurando adversário… ({searchSecs}s)
+                        </p>
                         <button
                           type="button"
                           className="ghost wide ranked-cancel"
                           onClick={cancelMatchmaking}
                         >
-                          ✖ CANCELAR
+                          ✖ CANCELAR BUSCA
                         </button>
                       </div>
                     ) : (
@@ -8793,19 +8849,13 @@ function BravoGame() {
                             </span>
                           </div>
                         </div>
-                        <p className="card-note ranked-ia-note">
-                          Divisão contra IA: a partida é contra o Bot no
-                          nível da tua patente e vale pontos e XP. No Top
-                          Regional, os jogadores disputam quem tem mais
-                          pontos contra a IA.
-                        </p>
                         <span className="field-label ranked-weapon-label">
                           SUA ARMA
                         </span>
                         {weaponSeg(weapon, pickWeapon, "Sua arma", true)}
                         {!hasProfile && (
                           <p className="card-note ranked-profile-note">
-                            Pra jogar a Ranqueada contra IA é só entrar com teu
+                            Pra jogar a Ranqueada online é só entrar com teu
                             nome e senha: toca em COMEÇAR.
                           </p>
                         )}
@@ -8813,7 +8863,7 @@ function BravoGame() {
                           type="button"
                           className="big ranked-play"
                           disabled={busy}
-                          onClick={() => startRankedVsIa()}
+                          onClick={() => startRankedOnline()}
                         >
                           <LobbyIcon name="globo" />
                           COMEÇAR
@@ -8906,7 +8956,7 @@ function BravoGame() {
                             aria-pressed={blueEquipped}
                             aria-label={
                               blueLocked
-                                ? `${v.name} do azul, bloqueado. Libera chegando na patente ${v.unlockRank}, com ${fmtPoints(v.unlockPoints)} pontos${v.unlockWins !== null ? `, ou vencendo ${v.unlockWins} partidas na Ranqueada contra IA` : ""}.`
+                                ? `${v.name} do azul, bloqueado. Libera chegando na patente ${v.unlockRank}, com ${fmtPoints(v.unlockPoints)} pontos${v.unlockWins !== null ? `, ou vencendo ${v.unlockWins} partidas na Ranqueada online` : ""}.`
                                 : `Azul equipa ${v.name}`
                             }
                             onClick={() => {
@@ -8974,7 +9024,7 @@ function BravoGame() {
                             aria-pressed={redEquipped}
                             aria-label={
                               redLocked
-                                ? `${v.name} do vermelho, bloqueado. Libera chegando na patente ${v.unlockRank}, com ${fmtPoints(v.unlockPoints)} pontos${v.unlockWins !== null ? `, ou vencendo ${v.unlockWins} partidas na Ranqueada contra IA` : ""}.`
+                                ? `${v.name} do vermelho, bloqueado. Libera chegando na patente ${v.unlockRank}, com ${fmtPoints(v.unlockPoints)} pontos${v.unlockWins !== null ? `, ou vencendo ${v.unlockWins} partidas na Ranqueada online` : ""}.`
                                 : `Vermelho equipa ${v.name}`
                             }
                             onClick={() => {
@@ -9437,7 +9487,7 @@ function BravoGame() {
                             {leaderboard?.myPosition
                               ? ` · posição #${leaderboard.myPosition} no Top Regional`
                               : leaderboard
-                                ? " · joga a Ranqueada contra IA pra entrar no Top Regional"
+                                ? " · joga a Ranqueada online pra entrar no Top Regional"
                                 : ""}
                             {rank.nextLabel
                               ? ` · faltam ${fmtPoints(rank.toNext)} pontos pra ${rank.nextLabel}`
@@ -9540,7 +9590,7 @@ function BravoGame() {
                       <p className="card-note">
                         👆 Toca num jogador pra ver o perfil dele:
                         ID, partidas jogadas, vitórias e derrotas
-                        na Ranqueada contra IA.
+                        na Ranqueada online.
                       </p>
                       <ol className="rank-list">
                         {leaderboard.players.map((p, i) => {
@@ -9550,7 +9600,7 @@ function BravoGame() {
                               <button
                                 type="button"
                                 className="rank-row-btn"
-                                aria-label={`Ver o perfil de ${p.name}${p.me ? " (você)" : ""}: posição ${i + 1}, ${p.rank}, ${fmtPoints(p.points)} pontos${p.playerId ? `, ID ${p.playerId}` : ""}, ${countryName(p.country)}, ${played} partidas jogadas na Ranqueada contra IA, ${p.wins} vitórias e ${p.losses} derrotas. Toca pra abrir.`}
+                                aria-label={`Ver o perfil de ${p.name}${p.me ? " (você)" : ""}: posição ${i + 1}, ${p.rank}, ${fmtPoints(p.points)} pontos${p.playerId ? `, ID ${p.playerId}` : ""}, ${countryName(p.country)}, ${played} partidas jogadas na Ranqueada online, ${p.wins} vitórias e ${p.losses} derrotas. Toca pra abrir.`}
                                 onClick={() => {
                                   unlockAudio();
                                   setFriendsMsg("");
@@ -9711,11 +9761,14 @@ function BravoGame() {
                     })()}
                     <p className="card-note">
                       Todo mundo começa com 1.000 pontos. Só a Ranqueada
-                      contra IA conta rank: venceu ganha pontos, perdeu perde — no
+                      online conta rank: ela procura outro jogador de
+                      verdade e, se não achar ninguém em 10 segundos, tu
+                      cai contra a IA no nível da tua patente. Venceu ganha
+                      pontos, perdeu perde — no
                       Bronze +100/−10, Prata +85/−15 e Ouro +70/−20
                       (sobe rápido, em poucas partidas); Platina
-                      +45/−25, Diamante +30/−25 e Mestre +20/−25. Se a
-                      IA vem no fácil no Bronze, na Prata e no Ouro, no normal
+                      +45/−25, Diamante +30/−25 e Mestre +20/−25. A IA
+                      vem no fácil no Bronze, na Prata e no Ouro, no normal
                       na Platina e no difícil no Diamante e no Mestre.
                       No fácil ele se movimenta mal —
                       anda devagar e é previsível — mas o tiro
@@ -9843,7 +9896,7 @@ function BravoGame() {
                           )}
                           <span className="field-label profile-stats-label">
                             <LobbyIcon name="globo" />
-                            ESTATÍSTICAS · RANQUEADA CONTRA IA
+                            ESTATÍSTICAS · RANQUEADA ONLINE
                           </span>
                           <ProfileRecord
                             wins={viewedProfile.wins}
@@ -9851,7 +9904,7 @@ function BravoGame() {
                             whose={viewedProfile.name}
                           />
                           <p className="card-note profile-stats-note">
-                            Apenas partidas da Ranqueada contra IA entram nas
+                            Apenas partidas da Ranqueada online entram nas
                             estatísticas.
                           </p>
                           <button
@@ -9944,7 +9997,7 @@ function BravoGame() {
                           </div>
                           <span className="field-label profile-stats-label">
                             <LobbyIcon name="globo" />
-                            ESTATÍSTICAS · RANQUEADA CONTRA IA
+                            ESTATÍSTICAS · RANQUEADA ONLINE
                           </span>
                           <ProfileRecord
                             wins={onlineWins}
@@ -9952,7 +10005,7 @@ function BravoGame() {
                             whose="Você"
                           />
                           <p className="card-note profile-stats-note">
-                            Apenas partidas da Ranqueada contra IA entram nas
+                            Apenas partidas da Ranqueada online entram nas
                             estatísticas.
                           </p>
 
