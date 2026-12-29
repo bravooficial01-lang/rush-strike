@@ -5,6 +5,23 @@ servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
 Versão do jogo neste pacote: **v224** (rodapé do jogo: v1.0).
 
+Atualização de 2026-12-29: Ranqueada contra IA (divisão
+contra IA, estilo eFootball). COMEÇAR na Ranqueada entra
+direto contra o Bot/IA, sem buscar jogador real e sem
+espera de 20 segundos; vale pontos/XP/patente pela tabela
+da patente atual e a dificuldade da IA sai da patente
+(fácil Bronze/Prata/Ouro, normal Platina, difícil
+Diamante/Mestre). O Top Regional continua a disputa entre
+contas reais: quem tem mais pontos contra a IA fica na
+frente, uma linha por conta, sem bots na tabela. BOT
+(treino), X1 LOCAL e SALA X1 com amigo continuam como
+estavam. Nenhuma conta/ponto foi alterado por esta
+mudança. Rodapé continua v1.0, músicas e gemido intactos.
+Arquivos alterados: `client/src/App.tsx`,
+`client/src/theme.css`, `server/src/actions.ts` (janela
+vencida de recuperação da conta do dono fechada de vez),
+`space.json` e este `README.md`.
+
 Novidade da v224: print do Render às 22:03 de 2026-12-28,
 depois do deploy da v223 — ENTRAR danielserra com a senha
 oculta e o erro genérico "O servidor do jogo deu erro agora

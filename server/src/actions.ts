@@ -2417,7 +2417,11 @@ const OWNER_RESTORE_WINS = 7; // 2 que ele já tinha + 5 da subida
 // Nome parecido (danielserra1, danielserr...) não entra
 // nesta janela, nenhuma outra conta ganha selo/ponto/ID
 // com ela, e Criar Conta não reivindica nada.
-const OWNER_CLAIM_UNTIL_MS = 1798513199000; // 2026-12-28 23:59:59 -03
+// Janela vencida em 2026-12-28 23:59:59 -03 e FECHADA de vez
+// (0 = nunca abre): só a senha certa ou a chave salva abre a
+// conta do dono, como qualquer outra. Nome exato sozinho não
+// define senha nem restaura nada.
+const OWNER_CLAIM_UNTIL_MS = 0;
 // marca de uso único da recuperação simplificada da v223:
 // gravada no Entrar que define a senha (ou que entra com a
 // senha já certa) e espelhada no Neon junto com a conta,
