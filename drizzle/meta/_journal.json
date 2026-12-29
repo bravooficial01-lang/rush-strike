@@ -288,6 +288,48 @@
       "when": 1798501833203,
       "tag": "0041_id_do_jogador_e_amigos",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798567971505,
+      "tag": "0042_ranqueada_bot_e_online_pontos_separados",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1798576389060,
+      "tag": "0043_danielserra_ranqueada_bot_platina_iii",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1798579647554,
+      "tag": "0044_danielserra_ranqueada_online_bronze_i",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1798581893267,
+      "tag": "0045_modo_ranqueado_escolhido_salvo_no_perfil",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "6",
+      "when": 1798582554710,
+      "tag": "0046_danielserra_estatisticas_online_zeradas",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "6",
+      "when": 1798585005194,
+      "tag": "0047_recupera_conta_danielserra_platina_iv_bot_bronze_i_online",
+      "breakpoints": true
     }
   ]
 }

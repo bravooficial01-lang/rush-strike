@@ -35,7 +35,21 @@ import {
   neonPush,
   neonSaveAvatar,
   neonSqlContract,
+  OWNER_ACCOUNT_RECOVERY_DONE_MARK,
+  OWNER_ACCOUNT_RECOVERY_MARK,
+  OWNER_ONLINE_STATS_RESET_MARK,
 } from "./neon";
+
+// Marcador interno de build (2026-12-29): a versão mostrada
+// pro jogador continua v1.0, sem mudar. Este código é só
+// pra provar qual código tá no ar no link público (Render):
+// a ação buildInfo e o rodapé da entrada mostram o mesmo
+// código, e ele muda a cada envio completo pro GitHub. Sem
+// ele, "tá a versão antiga" não tinha como conferir sem
+// print — foi o que travou a recuperação da conta do dono
+// (o repo estava com código/migrações velhos e o deploy
+// manual redeployava a versão antiga). Ver DEPLOY-RENDER.md.
+const BUILD_MARKER = "b20261229-1";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
@@ -104,6 +118,22 @@ async function ensureLocalDurableSchema(ctx: Ctx): Promise<void> {
     // coluna que já existe lança "duplicate column": é o
     // estado normal, ignorado no catch de cada comando
     "ALTER TABLE profiles ADD COLUMN player_id INTEGER",
+    // Ranqueada Bot x Online (v226): colunas novas nascem
+    // vazias no standalone e o UPDATE abaixo copia os pontos
+    // que a conta já tinha (só onde tá vazio: nunca levanta
+    // de volta quem já perdeu ponto no modo bot)
+    "ALTER TABLE profiles ADD COLUMN points_bot INTEGER",
+    "ALTER TABLE profiles ADD COLUMN wins_bot INTEGER",
+    "ALTER TABLE profiles ADD COLUMN losses_bot INTEGER",
+    "ALTER TABLE players ADD COLUMN points_bot INTEGER",
+    "ALTER TABLE players ADD COLUMN wins_bot INTEGER",
+    "ALTER TABLE players ADD COLUMN losses_bot INTEGER",
+    "UPDATE profiles SET points_bot = points WHERE points_bot IS NULL",
+    "UPDATE profiles SET wins_bot = wins WHERE wins_bot IS NULL",
+    "UPDATE profiles SET losses_bot = losses WHERE losses_bot IS NULL",
+    "UPDATE players SET points_bot = points WHERE points_bot IS NULL",
+    "UPDATE players SET wins_bot = wins WHERE wins_bot IS NULL",
+    "UPDATE players SET losses_bot = losses WHERE losses_bot IS NULL",
     "CREATE INDEX IF NOT EXISTS profiles_player_id_idx ON profiles (player_id)",
   ];
   let allOk = true;
@@ -227,6 +257,42 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
         // reparo/ID já se protegem por dentro; o catch aqui é
         // a segunda trava pra nenhum dos dois derrubar a ação
         await repairOwnerMirrorRows(ctx).catch(() => undefined);
+        // ajuste da Ranqueada Contra Bot do dono (2026-12-29):
+        // Platina IV, 2.655 pontos, só pra conta exata dele e
+        // só no modo bot — online não zera. Também depois da
+        // baixa e antes da ação, pra resposta já vir com o
+        // valor novo e ele subir pro Neon no neonPush abaixo
+        // (ver applyOwnerBotRankAdjustment)
+        await applyOwnerBotRankAdjustment(ctx).catch(() => undefined);
+        // ajuste da Ranqueada Online do dono (2026-12-29):
+        // Bronze I, 1.000 pontos, só pra conta exata dele e
+        // só no modo online — a Contra Bot mantém o valor
+        // dela. Também depois da baixa e antes da ação, pra
+        // resposta já vir com o valor novo e ele subir pro
+        // Neon no neonPush abaixo
+        // (ver applyOwnerOnlineRankAdjustment)
+        await applyOwnerOnlineRankAdjustment(ctx).catch(() => undefined);
+        // zero das estatísticas da Ranqueada Online do dono
+        // (2026-12-29): vitórias/derrotas do online em 0 só
+        // pra conta exata dele — Contra Bot mantém o
+        // histórico dela, pontos e XP não mudam. Também
+        // depois da baixa e antes da ação, pra resposta já
+        // vir zerada e o zero subir pro Neon no neonPush
+        // abaixo (ver applyOwnerOnlineStatsReset)
+        await applyOwnerOnlineStatsReset(ctx).catch(() => undefined);
+        // recuperação da conta do dono (2026-12-29 à noite):
+        // só danielserra sumiu no Render (Entrar = "usuário
+        // não encontrado", só o registro do ranking sobrou).
+        // Recria/restaura só a conta exata dele — Contra Bot
+        // Platina IV 2.655, Online Bronze I 1.000 com
+        // estatísticas zeradas, verificado, ID 10000001 — e
+        // segura esses valores contra cópia velha até ele
+        // entrar com a senha dele (hash preservado, ou senha
+        // definida uma vez com prova do aparelho dele no
+        // enterProfile). Depois dos ajustes acima, é ela que
+        // manda no estado final, e sobe pro Neon no push
+        // abaixo (ver applyOwnerAccountRecovery)
+        await applyOwnerAccountRecovery(ctx).catch(() => undefined);
         // ID do jogador: conta que já existia (inclusive a do
         // dono) ganha o ID numérico permanente aqui, depois da
         // baixa do Neon e antes da ação responder — migração
@@ -328,6 +394,40 @@ export function normalizePoints(value: number): number {
     if (t < t1) return Math.floor(p0 + ((t - t0) / (t1 - t0)) * (p1 - p0));
   }
   return 3500 + (t - 35) * 20;
+}
+
+// Dois tipos de ranqueada, pontos e tops separados (v226):
+// "online" = pessoas reais (colunas points/wins/losses de
+// sempre), "bot" = contra a IA (points_bot/wins_bot/
+// losses_bot). XP/nível são da conta inteira. Linha antiga
+// sem points_bot (Neon/standalone antes da separação) copia
+// os pontos que já tinha: a patente atual vale nos dois
+// modos e ninguém reseta.
+export type RankedKind = "online" | "bot";
+type ModeProgressRow = {
+  points: number;
+  pointsBot?: number | null;
+  wins: number;
+  losses: number;
+  winsBot?: number | null;
+  lossesBot?: number | null;
+};
+function pointsOf(row: ModeProgressRow, kind: RankedKind): number {
+  if (kind === "bot") {
+    const bot = row.pointsBot;
+    return bot !== null && bot !== undefined && bot > 0
+      ? normalizePoints(bot)
+      : normalizePoints(row.points);
+  }
+  return normalizePoints(row.points);
+}
+function winsOf(row: ModeProgressRow, kind: RankedKind): number {
+  const v = kind === "bot" ? (row.winsBot ?? row.wins) : row.wins;
+  return Math.max(0, Math.floor(v) || 0);
+}
+function lossesOf(row: ModeProgressRow, kind: RankedKind): number {
+  const v = kind === "bot" ? (row.lossesBot ?? row.losses) : row.losses;
+  return Math.max(0, Math.floor(v) || 0);
 }
 
 export function rankName(rawPoints: number): string {
@@ -572,6 +672,23 @@ const leaderboardSchema = z.object({
   // Partidas jogadas no online = myWins + myLosses.
   myWins: z.number().nullable(),
   myLosses: z.number().nullable(),
+  // true só pra conta exata do dono depois do zero das
+  // estatísticas online pedido por ele (2026-12-29): o
+  // histórico do online dele foi zerado no servidor e o
+  // celular adota myWins/myLosses como vieram, sem o
+  // "só sobe" do cache local segurar as vitórias antigas
+  // na tela (era isso que mantinha 7V no Render). Contra
+  // Bot não entra aqui: histórico dela segue só subindo.
+  myOnlineStatsReset: z.boolean().optional(),
+  // top que esta tabela mostra: "online" (pessoas reais) ou
+  // "bot" (contra a IA) — pontos e tops separados por modo
+  mode: z.enum(["online", "bot"]).optional(),
+  // meus pontos/histórico do OUTRO modo também, pra tela
+  // mostrar os dois sem outra chamada
+  myPoints: z.number().nullable().optional(),
+  myPointsBot: z.number().nullable().optional(),
+  myWinsBot: z.number().nullable().optional(),
+  myLossesBot: z.number().nullable().optional(),
   myCountry: z.string().nullable(),
   // foto de perfil pública de quem pediu (null = sem foto)
   myAvatarUrl: z.string().nullable(),
@@ -654,6 +771,7 @@ async function buildLeaderboard(
   now: number,
   nameReserved = false,
   expectedName?: string,
+  mode: RankedKind = "online",
 ): Promise<Leaderboard> {
   const db = ctx.db<typeof schema>();
   const rows = await db.select().from(schema.players);
@@ -716,7 +834,7 @@ async function buildLeaderboard(
   for (const p of rows) {
     const canonical = canonicalName(p.name);
     const key = nameKey(canonical.name);
-    const rowPoints = normalizePoints(p.points);
+    const rowPoints = pointsOf(p, mode);
     const cur = byName.get(key);
     if (!cur) {
       byName.set(key, {
@@ -727,8 +845,8 @@ async function buildLeaderboard(
         reachedAt: p.updatedAt,
         lastSeen: p.updatedAt,
         me: p.token === token,
-        wins: p.wins,
-        losses: p.losses,
+        wins: winsOf(p, mode),
+        losses: lossesOf(p, mode),
         xp: p.xp,
         country: p.country,
       });
@@ -736,8 +854,8 @@ async function buildLeaderboard(
     }
     cur.me = cur.me || p.token === token;
     cur.lastSeen = Math.max(cur.lastSeen, p.updatedAt);
-    cur.wins = Math.max(cur.wins, p.wins);
-    cur.losses = Math.max(cur.losses, p.losses);
+    cur.wins = Math.max(cur.wins, winsOf(p, mode));
+    cur.losses = Math.max(cur.losses, lossesOf(p, mode));
     cur.xp = Math.max(cur.xp, p.xp);
     if (canonical.exact) cur.country = p.country;
     if (canonical.exact) {
@@ -814,15 +932,46 @@ async function buildLeaderboard(
     ? profileRows.filter((a) => nameKey(a.name) === nameKey(myEntry.name))
     : [];
   const myWins = myEntry
-    ? Math.max(0, ...myRows.map((r) => r.wins), ...myProfiles.map((a) => a.wins))
+    ? Math.max(
+        0,
+        ...myRows.map((r) => winsOf(r, mode)),
+        ...myProfiles.map((a) => winsOf(a, mode)),
+      )
     : null;
   const myLosses = myEntry
     ? Math.max(
         0,
-        ...myRows.map((r) => r.losses),
-        ...myProfiles.map((a) => a.losses),
+        ...myRows.map((r) => lossesOf(r, mode)),
+        ...myProfiles.map((a) => lossesOf(a, mode)),
       )
     : null;
+  // meus pontos dos dois modos (perfil manda, registro ajuda):
+  // a tela do Top e o perfil mostram Bot e Online separados
+  const myPointsOf = (kind: RankedKind): number | null =>
+    myEntry
+      ? Math.max(
+          START_POINTS,
+          ...myRows.map((r) => pointsOf(r, kind)),
+          ...myProfiles.map((a) => pointsOf(a, kind)),
+        )
+      : null;
+  const myRecordOf = (
+    kind: RankedKind,
+  ): { wins: number; losses: number } | null =>
+    myEntry
+      ? {
+          wins: Math.max(
+            0,
+            ...myRows.map((r) => winsOf(r, kind)),
+            ...myProfiles.map((a) => winsOf(a, kind)),
+          ),
+          losses: Math.max(
+            0,
+            ...myRows.map((r) => lossesOf(r, kind)),
+            ...myProfiles.map((a) => lossesOf(a, kind)),
+          ),
+        }
+      : null;
   const myCountry = myEntry
     ? (myProfiles[0]?.country ??
       myRows.find((r) => r.token === token)?.country ??
@@ -835,8 +984,8 @@ async function buildLeaderboard(
       (a) => nameKey(a.name) === nameKey(e.name),
     );
     if (mine.length > 0) {
-      e.wins = Math.max(e.wins, ...mine.map((a) => a.wins));
-      e.losses = Math.max(e.losses, ...mine.map((a) => a.losses));
+      e.wins = Math.max(e.wins, ...mine.map((a) => winsOf(a, mode)));
+      e.losses = Math.max(e.losses, ...mine.map((a) => lossesOf(a, mode)));
       e.xp = Math.max(e.xp, ...mine.map((a) => a.xp));
       e.country = mine[0]?.country ?? e.country;
     }
@@ -859,6 +1008,38 @@ async function buildLeaderboard(
   for (const a of profileRows) {
     if (a.avatarBlobKey && !avatarKeyByName.has(nameKey(a.name))) {
       avatarKeyByName.set(nameKey(a.name), a.avatarBlobKey);
+    }
+  }
+  // zero das estatísticas online do dono (2026-12-29):
+  // enquanto ele não termina uma ranqueada online depois do
+  // zero, o histórico do online dele nesta tabela é 0 — o
+  // "vale o maior" acima pegava as 7 vitórias do registro
+  // antigo com o nome cortado ("danielser", mesmo jogador
+  // no grupo dele) e a tabela ressuscitava o histórico
+  // zerado em toda resposta, mesmo com perfil/registro do
+  // nome exato já em 0. Só o online da conta exata dele:
+  // Contra Bot (wins_bot/losses_bot) e todo mundo mais
+  // seguem como estavam. O aviso myOnlineStatsReset vai
+  // sempre que a marca existe (mesmo depois de ele jogar):
+  // é ele que faz o celular adotar o histórico do servidor
+  // sem o cache local segurar as vitórias antigas.
+  const ownerStatsMarks = await ownerRepairMarks(ctx);
+  const ownerStatsResetMarked = ownerStatsMarks.has(
+    OWNER_ONLINE_STATS_RESET_MARK,
+  );
+  const ownerStatsResetHold =
+    ownerStatsResetMarked &&
+    !ownerStatsMarks.has(OWNER_ONLINE_STATS_RESET_DONE_MARK);
+  const myOnlineStatsReset =
+    ownerStatsResetMarked &&
+    myEntry !== undefined &&
+    isOwnerProfileName(myEntry.name);
+  if (ownerStatsResetHold && mode === "online") {
+    for (const e of entries) {
+      if (isOwnerProfileName(e.name)) {
+        e.wins = 0;
+        e.losses = 0;
+      }
     }
   }
   return {
@@ -885,8 +1066,24 @@ async function buildLeaderboard(
     onlineNow: entries.filter((e) => now - e.lastSeen < ONLINE_WINDOW_MS).length,
     nameReserved,
     myXp,
-    myWins,
-    myLosses,
+    // myWins/myLosses são do modo desta tabela; os do outro
+    // modo vão junto pra tela não misturar os históricos.
+    // Na trava do zero do dono, o online dele é 0 aqui
+    // também (ver acima), sem mexer no histórico da Bot.
+    myWins:
+      ownerStatsResetHold && myOnlineStatsReset
+        ? 0
+        : (myRecordOf("online")?.wins ?? myWins),
+    myLosses:
+      ownerStatsResetHold && myOnlineStatsReset
+        ? 0
+        : (myRecordOf("online")?.losses ?? myLosses),
+    myOnlineStatsReset,
+    mode,
+    myPoints: myPointsOf("online"),
+    myPointsBot: myPointsOf("bot"),
+    myWinsBot: myRecordOf("bot")?.wins ?? null,
+    myLossesBot: myRecordOf("bot")?.losses ?? null,
     myCountry,
     myAvatarUrl: myEntry
       ? await avatarUrlOf(ctx, avatarKeyByName.get(nameKey(myEntry.name)))
@@ -899,7 +1096,10 @@ type WeaponId = z.infer<typeof weaponSchema>;
 // id antigo "faroeste" (arena que saiu na v208) ainda é
 // aceito na entrada e vira "porto-pirata", que ocupou o
 // lugar dela: celular com versão antiga, sala salva ou
-// ajuste salvo no perfil não quebra nem perde a escolha
+// ajuste salvo no perfil não quebra nem perde a escolha.
+// O id "classica" é a Base no Deserto (a antiga Arena Neon
+// saiu a pedido do dono e ela ocupou o lugar na roda, com o
+// mesmo id pra sala/ajuste salvo não quebrar)
 const arenaSchema = z
   .enum(["classica", "ferro-velho", "pos-apocalipse", "porto-pirata", "faroeste"])
   .transform((v) => (v === "faroeste" ? ("porto-pirata" as const) : v));
@@ -1064,6 +1264,7 @@ const snapshotSchema = z.object({
       "panda",
       "raposa",
       "robo",
+      "bebe-stive",
       "ninja",
       "dourado",
     ])
@@ -1402,12 +1603,13 @@ const knownPointsCache = new Map<
 
 // cadeado dos visuais por patente (mesmos limites do cliente):
 // gatinhos liberados desde o começo, Panda no Prata (1.400),
-// Raposa no Ouro (1.725), Robô Neon na Platina (2.225),
+// Raposa e Bebê Stive no Ouro (1.725), Robô Neon na Platina (2.225),
 // Ninja Yoru no Diamante (2.900) e Rei Dourado no Mestre
 // (3.500, pela skin dourada)
 const SKIN_UNLOCK_POINTS: Record<string, number> = {
   panda: 1400,
   raposa: 1725,
+  "bebe-stive": 1725,
   robo: 2225,
   ninja: 2900,
 };
@@ -1417,6 +1619,7 @@ const SKIN_UNLOCK_POINTS: Record<string, number> = {
 const SKIN_UNLOCK_WINS: Record<string, number> = {
   panda: 3,
   raposa: 10,
+  "bebe-stive": 10,
 };
 
 function pruneMemoryMaps(now: number) {
@@ -2019,6 +2222,16 @@ const profileSchema = z.object({
   xp: z.number().optional(),
   wins: z.number().optional(),
   losses: z.number().optional(),
+  // true só pra conta exata do dono depois do zero das
+  // estatísticas online pedido por ele (2026-12-29): o
+  // celular adota wins/losses do servidor como vieram,
+  // sem a trava de cópia velha ressuscitar o histórico
+  // antigo guardado nele. Contra Bot não muda.
+  onlineStatsReset: z.boolean().optional(),
+  // Ranqueada Bot: pontos/histórico separados dos do Online
+  pointsBot: z.number().optional(),
+  winsBot: z.number().optional(),
+  lossesBot: z.number().optional(),
   country: z.string().optional(),
   // foto de perfil pública do perfil (null = sem foto, vale o
   // visual equipado no avatar)
@@ -2078,6 +2291,7 @@ function serverLoadingProfile(name: string, points: number): Profile {
     profileKey: null,
     name,
     points: total,
+    pointsBot: total,
     rank: rankName(total),
     verified: false,
     created: false,
@@ -2245,20 +2459,28 @@ async function sameNameProfiles(ctx: Ctx, name: string) {
 // dele, e as atrasadas são igualadas pra não voltar atrás.
 async function mergedProfilePoints(
   ctx: Ctx,
-  profile: { name: string; points: number },
+  profile: { name: string; points: number; pointsBot?: number | null },
+  kind: RankedKind = "online",
 ): Promise<number> {
   const db = ctx.db<typeof schema>();
   const sameName = await sameNameProfiles(ctx, profile.name);
   const points = Math.max(
-    normalizePoints(profile.points),
-    ...sameName.map((a) => normalizePoints(a.points)),
+    pointsOf(
+      { points: profile.points, pointsBot: profile.pointsBot, wins: 0, losses: 0 },
+      kind,
+    ),
+    ...sameName.map((a) => pointsOf(a, kind)),
   );
   const now = Date.now();
   for (const other of sameName) {
-    if (other.points !== points) {
+    if (pointsOf(other, kind) !== points) {
       await db
         .update(schema.profiles)
-        .set({ points, updatedAt: now })
+        .set(
+          kind === "bot"
+            ? { pointsBot: points, updatedAt: now }
+            : { points, updatedAt: now },
+        )
         .where(eq(schema.profiles.profileId, other.profileId));
     }
   }
@@ -2459,6 +2681,124 @@ const OWNER_RECOVERY_UNTIL_MS = OWNER_OURO_IV_UNTIL_MS;
 // coerente do Ouro IV/verificado e sobe reparada pro Neon
 // na mesma ação.
 const OWNER_REPAIR_CREATED_BEFORE_MS = 1798497600000; // 2026-12-28 19:40 -03
+// ajuste pedido pelo dono em 2026-12-29: só a conta exata
+// dele, só na Ranqueada Contra Bot, fica em Platina III
+// (2.565 pontos). A Ranqueada Online não zera nem muda, e
+// XP/histórico dos dois modos ficam como estão. Aplica uma
+// vez (marca em owner_repairs, espelhada no Neon) depois da
+// baixa do Neon — migração local sozinha pegaria zero linhas
+// no servidor externo, igual ao reparo da v216 — e segura o
+// valor contra cópia velha (celular/Neon com total anterior)
+// só até ele terminar uma ranqueada contra bot: aí a marca
+// de fim grava e vitória/derrota jogada vale normalmente,
+// sem o ajuste ficar segurando a patente dele pra sempre.
+// Ver applyOwnerBotRankAdjustment.
+// Atualizado na noite do mesmo dia, na recuperação da conta
+// dele (ver OWNER_ACCOUNT_RECOVERY_UNTIL_MS): ele jogou e
+// subiu pra Platina IV, 2.655 pontos — é esse o valor que a
+// recuperação restaura e que este ajuste segura contra
+// cópia velha até a próxima ranqueada contra bot dele.
+const OWNER_BOT_RANK_POINTS = 2655; // Platina IV
+const OWNER_BOT_RANK_MARK =
+  "bot-rank:danielserra:2026-12-29-platina-iv-2655";
+const OWNER_BOT_RANK_DONE_MARK = `${OWNER_BOT_RANK_MARK}:done`;
+// ajuste pedido pelo dono em 2026-12-29: só a conta exata
+// dele, só na Ranqueada Online, fica em Bronze I
+// (1.000 pontos). A Ranqueada Contra Bot mantém o valor
+// dela, e XP/histórico dos dois modos ficam como estão.
+// Aplica uma vez (marca em owner_repairs, espelhada no
+// Neon) depois da baixa do Neon — migração local sozinha
+// pegaria zero linhas no servidor externo, igual ao reparo
+// da v216 — e segura o valor contra cópia velha
+// (celular/Neon com o total anterior do online, que a
+// fusão do espelho trataria como progresso dominante) só
+// até ele terminar uma ranqueada online: aí a marca de fim
+// grava e vitória/derrota jogada vale normalmente, sem o
+// ajuste ficar segurando a patente dele pra sempre. O piso
+// antigo do Ouro IV (restoreOwnerProfile) também não
+// levanta o online de volta depois deste pedido.
+// Ver applyOwnerOnlineRankAdjustment.
+const OWNER_ONLINE_RANK_POINTS = 1000; // Bronze I
+const OWNER_ONLINE_RANK_MARK =
+  "online-rank:danielserra:2026-12-29-bronze-i-1000";
+const OWNER_ONLINE_RANK_DONE_MARK = `${OWNER_ONLINE_RANK_MARK}:done`;
+// ajuste pedido pelo dono em 2026-12-29 (print do Meu
+// Perfil: Ranqueada Online em Bronze I, 1.000 pontos, mas
+// estatísticas ainda com 8 vitórias/1 derrota/9 partidas/
+// 89%): só a conta exata dele, só as estatísticas da
+// Ranqueada Online zeram — vitórias e derrotas do online
+// em 0 (partidas sai delas: 0, aproveitamento sem
+// partida fica "—" na tela). A
+// Ranqueada Contra Bot mantém pontos e histórico dela, e
+// pontos do online/XP/nível não mudam. Aplica uma vez
+// (marca OWNER_ONLINE_STATS_RESET_MARK em owner_repairs,
+// espelhada no Neon — a constante mora em neon.ts porque a
+// fusão do espelho precisa dela pra cópia velha com o
+// histórico antigo não ressuscitar o zero) depois da baixa
+// do Neon, e segura o zero contra cópia velha só até ele
+// terminar uma ranqueada online: aí a marca de fim grava e
+// vitória/derrota jogada conta normalmente a partir do 0.
+// O piso antigo de 7 vitórias da restauração
+// (restoreOwnerProfile/repairOwnerMirrorRows) também não
+// levanta o histórico de volta depois deste pedido.
+// A primeira versão zerou só o nome exato e o registro
+// antigo dele com o nome cortado ("danielser") ressuscitou
+// as 7 vitórias em todo sync/tabela pelo "vale o maior" —
+// no Render continuou 7V/0D com os pontos já em Bronze I.
+// A marca nova ("-zero-2", em neon.ts) recomeça o zero
+// cobrindo o nome cortado, a trava
+// ownerOnlineStatsResetHoldActive segura o 0 no
+// sync/tabela/desfecho enquanto ele não joga uma online, e
+// o aviso onlineStatsReset/myOnlineStatsReset faz o
+// celular adotar o histórico do servidor sem o cache
+// local segurar as vitórias antigas na tela.
+// Ver applyOwnerOnlineStatsReset.
+const OWNER_ONLINE_STATS_RESET_DONE_MARK =
+  `${OWNER_ONLINE_STATS_RESET_MARK}:done`;
+// Recuperação da conta do dono pedida em 2026-12-29 à noite
+// ("recupera minha conta", prints do Render às 19:52): só a
+// conta exata danielserra sumiu de novo no servidor externo
+// — ENTRAR com nome e senha dele respondeu "usuário não
+// encontrado" e CRIAR CONTA recusou o nome por ser igual ao
+// de um jogador do ranking, ou seja, a linha da conta
+// (profiles) sumiu e só o registro dele no ranking
+// (players) sobrou. Estado que ele confirmou pra recuperar:
+// Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada
+// Online Bronze I, 1.000 pontos, estatísticas do online
+// zeradas (0 vitórias/0 derrotas); verificado; ID 10000001;
+// e a senha dele entra. XP/nível e histórico da Contra Bot
+// preservam o maior total conhecido dele (nada disso zera).
+// Como funciona (applyOwnerAccountRecovery, entre a baixa
+// do Neon e a ação, igual aos ajustes acima): se a linha da
+// conta sumiu mas o registro dele no ranking existe, a
+// conta é recriada sem senha já nesses valores (reaproveita
+// o profile_id antigo quando ele aparece no histórico/
+// marcas, pra chave salva no aparelho dele e o layout dos
+// botões voltarem a valer); se a linha existe, os valores
+// são restaurados nela e nos registros dele (nome exato e
+// cortado). Senha: hash guardado que ainda exista nunca é
+// apagado nem trocado — a senha dele entra direto. Sem
+// hash (conta recriada), o Entrar define a senha digitada
+// uma vez SÓ com prova do aparelho dele: perfil exato salvo
+// neste celular (o cliente só manda a chave desse nome) e
+// token deste aparelho batendo com o registro dele no
+// ranking, ou chave salva validada no servidor como sendo
+// dele, ou ele abrindo como dono dentro do app. Só saber o
+// nome, de outro aparelho, não define senha nem abre a
+// conta — a janela nome-só da v223 continua fechada. A
+// marca OWNER_ACCOUNT_RECOVERY_MARK (neon.ts) faz a fusão
+// do espelho respeitar os valores restaurados contra a
+// cópia velha maior do Neon, e a marca de fim grava quando
+// ele entra (senha certa ou definida) ou termina uma
+// ranqueada depois da recuperação — daí em diante vale a
+// regra normal e derrota/vitória jogada conta normalmente.
+// Prazo: até 2026-12-31 23:59:59 -03 (tempo de publicar no
+// Render e entrar); vencido, a recuperação para de segurar
+// valores e de definir senha, e vale só a exigência normal.
+// Nenhuma outra conta é criada, tocada ou ganha selo/ponto.
+const OWNER_ACCOUNT_RECOVERY_UNTIL_MS = 1798772399000; // 2026-12-31 23:59:59 -03
+const OWNER_RECOVERY_BOT_POINTS = OWNER_BOT_RANK_POINTS; // Platina IV, 2.655
+const OWNER_RECOVERY_ONLINE_POINTS = OWNER_ONLINE_RANK_POINTS; // Bronze I, 1.000
 function isOwnerProfileName(name: string): boolean {
   return nameKey(name) === OWNER_PROFILE_NAME_KEY;
 }
@@ -2466,8 +2806,11 @@ function isOwnerProfileName(name: string): boolean {
 // marcas de reparo único já aplicadas (owner_repairs,
 // espelhada no Neon): piso de pontos da restauração só
 // levanta registro sem marca; com marca, derrota de verdade
-// vale e ninguém fica segurando a patente dele pra sempre
-async function ownerRepairMarks(ctx: Ctx): Promise<Set<string>> {
+// vale e ninguém fica segurando a patente dele pra sempre.
+// O valor é a hora em que a marca gravou (repaired_at), pra
+// ajuste com prazo (Ranqueada Bot do dono) saber o que já
+// aconteceu depois dele
+async function ownerRepairMarks(ctx: Ctx): Promise<Map<string, number>> {
   // fail-soft (v224): tabela de marcas ausente/ilegível no
   // banco local standalone não pode estourar o Entrar com
   // erro genérico — sem marca legível, a janela de hoje do
@@ -2476,13 +2819,13 @@ async function ownerRepairMarks(ctx: Ctx): Promise<Set<string>> {
   try {
     const db = ctx.db<typeof schema>();
     const rows = await db.select().from(schema.ownerRepairs);
-    return new Set(rows.map((r) => r.subject));
+    return new Map(rows.map((r) => [r.subject, r.repairedAt]));
   } catch (error) {
     console.warn(
       "Marcas de reparo ilegíveis agora, seguindo sem elas nesta ação.",
       error instanceof Error ? error.message : error,
     );
-    return new Set();
+    return new Map();
   }
 }
 async function markOwnerRepaired(
@@ -2509,6 +2852,686 @@ async function markOwnerRepaired(
       error instanceof Error ? error.message : error,
     );
   }
+}
+// Ajuste da Ranqueada Contra Bot do dono (2026-12-29, ver
+// OWNER_BOT_RANK_POINTS): roda entre neonPull e neonPush de
+// toda ação durável, igual ao reparo da v216. Só linhas do
+// nome exato danielserra (perfis repetidos e registros do
+// ranking dele), só a coluna points_bot — online, XP e
+// histórico intactos, nenhuma outra conta é tocada.
+// Enquanto ele não termina uma ranqueada contra bot depois
+// do ajuste, cada ação durável reconfere o valor: cópia
+// velha do Neon/celular com total anterior do modo bot
+// (a fusão do espelho trata total menor sem histórico novo
+// como snapshot antigo e restauraria o valor de antes) não
+// desfaz o pedido dele. Terminou uma contra bot (vitória,
+// derrota ou abandono resolvido depois da marca), grava a
+// marca de fim e nunca mais segura: o desfecho já aplicou
+// +45/−25 da Platina sobre os 2.655 e o progresso segue
+// normal. Sem linha exata neste banco ainda (baixa do Neon
+// pendente), não grava marca nenhuma e tenta de novo na
+// próxima ação — ajuste não nasce em conta que não chegou.
+let ownerBotRankDone = false;
+let ownerBotRankRetryAt = 0;
+async function applyOwnerBotRankAdjustment(ctx: Ctx): Promise<void> {
+  if (ownerBotRankDone) return;
+  const now = Date.now();
+  if (now < ownerBotRankRetryAt) return;
+  try {
+    const marks = await ownerRepairMarks(ctx);
+    if (marks.has(OWNER_BOT_RANK_DONE_MARK)) {
+      ownerBotRankDone = true;
+      return;
+    }
+    const db = ctx.db<typeof schema>();
+    const exactProfiles = (await db.select().from(schema.profiles)).filter(
+      (a) => isOwnerProfileName(a.name),
+    );
+    const exactPlayers = (await db.select().from(schema.players)).filter(
+      (p) => isOwnerProfileName(p.name),
+    );
+    if (exactProfiles.length === 0 && exactPlayers.length === 0) {
+      ownerBotRankRetryAt = now + 30_000;
+      return;
+    }
+    const startedAt = marks.get(OWNER_BOT_RANK_MARK);
+    if (startedAt !== undefined) {
+      // já jogou ranqueada contra bot depois do ajuste? O
+      // desfecho dela (settleRankedMatch) já moveu os pontos
+      // a partir dos 2.655 — ajuste encerrado, marca de fim
+      // espelha no Neon e redeploy não reaplica
+      const exactIds = new Set(exactProfiles.map((a) => a.profileId));
+      const matchRows = await db.select().from(schema.rankedMatches);
+      const playedBotAfter = matchRows.some(
+        (r) =>
+          r.kind === "bot" &&
+          (r.status === "won" ||
+            r.status === "lost" ||
+            r.status === "forfeited") &&
+          r.resolvedAt !== null &&
+          r.resolvedAt > startedAt &&
+          ((r.profileId !== null && exactIds.has(r.profileId)) ||
+            (r.name !== null && isOwnerProfileName(r.name))),
+      );
+      if (playedBotAfter) {
+        await markOwnerRepaired(ctx, [OWNER_BOT_RANK_DONE_MARK], now);
+        ownerBotRankDone = true;
+        return;
+      }
+    }
+    let changed = false;
+    for (const profile of exactProfiles) {
+      if (pointsOf(profile, "bot") !== OWNER_BOT_RANK_POINTS) {
+        await db
+          .update(schema.profiles)
+          .set({ pointsBot: OWNER_BOT_RANK_POINTS, updatedAt: now })
+          .where(eq(schema.profiles.profileId, profile.profileId));
+        changed = true;
+      }
+    }
+    for (const player of exactPlayers) {
+      if (pointsOf(player, "bot") !== OWNER_BOT_RANK_POINTS) {
+        await db
+          .update(schema.players)
+          .set({ pointsBot: OWNER_BOT_RANK_POINTS, updatedAt: now })
+          .where(eq(schema.players.token, player.token));
+        changed = true;
+      }
+    }
+    if (startedAt === undefined) {
+      await markOwnerRepaired(ctx, [OWNER_BOT_RANK_MARK], now);
+    }
+    if (changed) ctx.invalidateQueries();
+  } catch (error) {
+    // ajuste nunca derruba a ação do jogador: tenta de novo
+    // na próxima ação durável
+    ownerBotRankRetryAt = now + 30_000;
+    console.warn(
+      "Ajuste da Ranqueada Bot do dono não aplicou agora, tento de novo na próxima ação.",
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+// Ajuste da Ranqueada Online do dono (2026-12-29, ver
+// OWNER_ONLINE_RANK_POINTS): roda entre neonPull e neonPush
+// de toda ação durável, igual ao ajuste do modo bot. Só
+// linhas do nome exato danielserra (perfis repetidos e
+// registros do ranking dele), só a coluna points — Contra
+// Bot, XP e histórico intactos, nenhuma outra conta é
+// tocada. Enquanto ele não termina uma ranqueada online
+// depois do ajuste, cada ação durável reconfere o valor:
+// cópia velha do Neon com o total anterior (2.185, Ouro IV)
+// domina a cópia de 1.000 na fusão do espelho e restauraria
+// a patente antiga, e celular com o total velho sincronizando
+// subiria de novo pelo clamp de uma partida. Terminou uma
+// online (vitória, derrota ou abandono resolvido depois da
+// marca), grava a marca de fim e nunca mais segura: o
+// desfecho já aplicou o ganho/perda do Bronze sobre os
+// 1.000 e o progresso segue normal. Sem linha exata neste
+// banco ainda (baixa do Neon pendente), não grava marca
+// nenhuma e tenta de novo na próxima ação — ajuste não
+// nasce em conta que não chegou.
+let ownerOnlineRankDone = false;
+let ownerOnlineRankRetryAt = 0;
+async function applyOwnerOnlineRankAdjustment(ctx: Ctx): Promise<void> {
+  if (ownerOnlineRankDone) return;
+  const now = Date.now();
+  if (now < ownerOnlineRankRetryAt) return;
+  try {
+    const marks = await ownerRepairMarks(ctx);
+    if (marks.has(OWNER_ONLINE_RANK_DONE_MARK)) {
+      ownerOnlineRankDone = true;
+      return;
+    }
+    const db = ctx.db<typeof schema>();
+    const exactProfiles = (await db.select().from(schema.profiles)).filter(
+      (a) => isOwnerProfileName(a.name),
+    );
+    const exactPlayers = (await db.select().from(schema.players)).filter(
+      (p) => isOwnerProfileName(p.name),
+    );
+    if (exactProfiles.length === 0 && exactPlayers.length === 0) {
+      ownerOnlineRankRetryAt = now + 30_000;
+      return;
+    }
+    const startedAt = marks.get(OWNER_ONLINE_RANK_MARK);
+    if (startedAt !== undefined) {
+      // já jogou ranqueada online depois do ajuste? O
+      // desfecho dela (settleRankedMatch) já moveu os pontos
+      // a partir dos 1.000 — ajuste encerrado, marca de fim
+      // espelha no Neon e redeploy não reaplica
+      const exactIds = new Set(exactProfiles.map((a) => a.profileId));
+      const matchRows = await db.select().from(schema.rankedMatches);
+      const playedOnlineAfter = matchRows.some(
+        (r) =>
+          r.kind === "online" &&
+          (r.status === "won" ||
+            r.status === "lost" ||
+            r.status === "forfeited") &&
+          r.resolvedAt !== null &&
+          r.resolvedAt > startedAt &&
+          ((r.profileId !== null && exactIds.has(r.profileId)) ||
+            (r.name !== null && isOwnerProfileName(r.name))),
+      );
+      if (playedOnlineAfter) {
+        await markOwnerRepaired(ctx, [OWNER_ONLINE_RANK_DONE_MARK], now);
+        ownerOnlineRankDone = true;
+        return;
+      }
+    }
+    let changed = false;
+    for (const profile of exactProfiles) {
+      if (pointsOf(profile, "online") !== OWNER_ONLINE_RANK_POINTS) {
+        await db
+          .update(schema.profiles)
+          .set({ points: OWNER_ONLINE_RANK_POINTS, updatedAt: now })
+          .where(eq(schema.profiles.profileId, profile.profileId));
+        changed = true;
+      }
+    }
+    for (const player of exactPlayers) {
+      if (pointsOf(player, "online") !== OWNER_ONLINE_RANK_POINTS) {
+        await db
+          .update(schema.players)
+          .set({ points: OWNER_ONLINE_RANK_POINTS, updatedAt: now })
+          .where(eq(schema.players.token, player.token));
+        changed = true;
+      }
+    }
+    if (startedAt === undefined) {
+      await markOwnerRepaired(ctx, [OWNER_ONLINE_RANK_MARK], now);
+    }
+    if (changed) ctx.invalidateQueries();
+  } catch (error) {
+    // ajuste nunca derruba a ação do jogador: tenta de novo
+    // na próxima ação durável
+    ownerOnlineRankRetryAt = now + 30_000;
+    console.warn(
+      "Ajuste da Ranqueada Online do dono não aplicou agora, tento de novo na próxima ação.",
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+// Zero das estatísticas da Ranqueada Online do dono
+// (2026-12-29, ver OWNER_ONLINE_STATS_RESET_MARK): roda
+// entre neonPull e neonPush de toda ação durável, igual aos
+// ajustes de patente. Só linhas do nome exato danielserra
+// (perfis repetidos e registros do ranking dele), só as
+// colunas wins/losses do online — Contra Bot
+// (wins_bot/losses_bot), pontos e XP intactos, nenhuma
+// outra conta é tocada. Enquanto ele não termina uma
+// ranqueada online depois do zero, cada ação durável
+// reconfere: cópia velha do Neon/celular com o histórico
+// antigo (8V/1D) não desfaz o pedido dele — a fusão do
+// espelho já respeita a marca (neon.ts), e esta reconferência
+// cobre a cópia que baixar antes da marca chegar neste
+// servidor. Terminou uma online (vitória, derrota ou
+// abandono resolvido depois da marca), grava a marca de fim
+// e nunca mais segura: o desfecho já somou a partir do 0 e
+// o histórico segue normal. Sem linha exata neste banco
+// ainda (baixa do Neon pendente), não grava marca nenhuma e
+// tenta de novo na próxima ação — zero não nasce em conta
+// que não chegou.
+let ownerOnlineStatsResetDone = false;
+let ownerOnlineStatsResetRetryAt = 0;
+async function applyOwnerOnlineStatsReset(ctx: Ctx): Promise<void> {
+  if (ownerOnlineStatsResetDone) return;
+  const now = Date.now();
+  if (now < ownerOnlineStatsResetRetryAt) return;
+  try {
+    const marks = await ownerRepairMarks(ctx);
+    if (marks.has(OWNER_ONLINE_STATS_RESET_DONE_MARK)) {
+      ownerOnlineStatsResetDone = true;
+      return;
+    }
+    const db = ctx.db<typeof schema>();
+    // linhas dele: nome exato E o nome cortado de aparelho
+    // antigo ("danielser" etc. — mesmo jogador, funde no
+    // grupo dele na tabela). A primeira versão do zero só
+    // pegava o nome exato e o registro cortado continuou
+    // com as 7 vitórias, ressuscitando o histórico em todo
+    // sync pelo "vale o maior" — no Render ficou 7V/0D
+    // mesmo com os pontos já em Bronze I. Só wins/losses
+    // do online dessas linhas zeram; Contra Bot, pontos e
+    // XP delas e de todo mundo ficam como estão.
+    const isOwnerRow = (name: string) =>
+      isOwnerProfileName(name) ||
+      isTruncatedVariant(name, OWNER_PROFILE_NAME_KEY);
+    const exactProfiles = (await db.select().from(schema.profiles)).filter(
+      (a) => isOwnerRow(a.name),
+    );
+    const exactPlayers = (await db.select().from(schema.players)).filter(
+      (p) => isOwnerRow(p.name),
+    );
+    if (exactProfiles.length === 0 && exactPlayers.length === 0) {
+      ownerOnlineStatsResetRetryAt = now + 30_000;
+      return;
+    }
+    const startedAt = marks.get(OWNER_ONLINE_STATS_RESET_MARK);
+    if (startedAt !== undefined) {
+      // já jogou ranqueada online depois do zero? O desfecho
+      // dela (settleRankedMatch) já somou vitória/derrota a
+      // partir do 0 — ajuste encerrado, marca de fim espelha
+      // no Neon e redeploy não reaplica nem apaga o que ele
+      // jogou depois
+      const exactIds = new Set(exactProfiles.map((a) => a.profileId));
+      const matchRows = await db.select().from(schema.rankedMatches);
+      const playedOnlineAfter = matchRows.some(
+        (r) =>
+          r.kind === "online" &&
+          (r.status === "won" ||
+            r.status === "lost" ||
+            r.status === "forfeited") &&
+          r.resolvedAt !== null &&
+          r.resolvedAt > startedAt &&
+          ((r.profileId !== null && exactIds.has(r.profileId)) ||
+            (r.name !== null && isOwnerProfileName(r.name))),
+      );
+      if (playedOnlineAfter) {
+        await markOwnerRepaired(
+          ctx,
+          [OWNER_ONLINE_STATS_RESET_DONE_MARK],
+          now,
+        );
+        ownerOnlineStatsResetDone = true;
+        return;
+      }
+    }
+    let changed = false;
+    for (const profile of exactProfiles) {
+      if (profile.wins !== 0 || profile.losses !== 0) {
+        await db
+          .update(schema.profiles)
+          .set({ wins: 0, losses: 0, updatedAt: now })
+          .where(eq(schema.profiles.profileId, profile.profileId));
+        changed = true;
+      }
+    }
+    for (const player of exactPlayers) {
+      if (player.wins !== 0 || player.losses !== 0) {
+        await db
+          .update(schema.players)
+          .set({ wins: 0, losses: 0, updatedAt: now })
+          .where(eq(schema.players.token, player.token));
+        changed = true;
+      }
+    }
+    if (startedAt === undefined) {
+      await markOwnerRepaired(ctx, [OWNER_ONLINE_STATS_RESET_MARK], now);
+    }
+    if (changed) ctx.invalidateQueries();
+  } catch (error) {
+    // ajuste nunca derruba a ação do jogador: tenta de novo
+    // na próxima ação durável
+    ownerOnlineStatsResetRetryAt = now + 30_000;
+    console.warn(
+      "Zero das estatísticas online do dono não aplicou agora, tento de novo na próxima ação.",
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+// Recuperação da conta do dono (2026-12-29 à noite, ver
+// OWNER_ACCOUNT_RECOVERY_UNTIL_MS): roda entre a baixa do
+// Neon e a ação, depois dos ajustes de patente/estatísticas
+// (é ela que manda no estado final). Só a conta exata
+// danielserra e os registros dele no ranking (nome exato e
+// cortado): Contra Bot Platina IV 2.655, Online Bronze I
+// 1.000 com estatísticas do online zeradas, verificado, ID
+// 10000001 se estiver livre ou já for dele. XP e histórico
+// da Contra Bot preservam o maior total conhecido dele.
+// Linha da conta sumida com registro dele no ranking: a
+// conta é recriada sem senha nesses valores, reaproveitando
+// o profile_id antigo quando ele aparece no histórico de
+// partidas/marcas (chave salva no aparelho dele e layout
+// dos botões voltam a valer) — a senha quem define é o
+// Entrar dele, com prova do aparelho (ver enterProfile), e
+// hash guardado que ainda exista nunca é tocado aqui.
+// Enquanto ele não entra nem termina uma ranqueada depois
+// da recuperação, cada ação durável reconfere os valores:
+// cópia velha do Neon/celular não desfaz o estado que ele
+// confirmou (a fusão do espelho também respeita a marca —
+// neon.ts). Entrou ou jogou, a marca de fim grava (aqui ou
+// no enterProfile) e nunca mais segura: o progresso segue
+// normal a partir dos valores recuperados. Sem linha nem
+// registro dele neste banco ainda (baixa do Neon pendente),
+// não cria nada do nada e tenta de novo na próxima ação —
+// recuperação não nasce em servidor que ainda não viu a
+// conta dele, e nenhuma outra conta é tocada.
+let ownerAccountRecoveryDone = false;
+let ownerAccountRecoveryRetryAt = 0;
+async function applyOwnerAccountRecovery(ctx: Ctx): Promise<void> {
+  if (ownerAccountRecoveryDone) return;
+  const now = Date.now();
+  if (now >= OWNER_ACCOUNT_RECOVERY_UNTIL_MS) {
+    ownerAccountRecoveryDone = true;
+    return;
+  }
+  if (now < ownerAccountRecoveryRetryAt) return;
+  try {
+    const marks = await ownerRepairMarks(ctx);
+    if (marks.has(OWNER_ACCOUNT_RECOVERY_DONE_MARK)) {
+      ownerAccountRecoveryDone = true;
+      return;
+    }
+    const db = ctx.db<typeof schema>();
+    const allProfiles = await db.select().from(schema.profiles);
+    const allPlayers = await db.select().from(schema.players);
+    const exactProfiles = allProfiles.filter((a) =>
+      isOwnerProfileName(a.name),
+    );
+    const isOwnerRow = (name: string) =>
+      isOwnerProfileName(name) ||
+      isTruncatedVariant(name, OWNER_PROFILE_NAME_KEY);
+    const ownerPlayers = allPlayers.filter((p) => isOwnerRow(p.name));
+    const exactPlayers = ownerPlayers.filter((p) =>
+      isOwnerProfileName(p.name),
+    );
+    if (exactProfiles.length === 0 && exactPlayers.length === 0) {
+      ownerAccountRecoveryRetryAt = now + 30_000;
+      return;
+    }
+    const startedAt = marks.get(OWNER_ACCOUNT_RECOVERY_MARK);
+    if (startedAt !== undefined) {
+      // já terminou uma ranqueada depois da recuperação? O
+      // desfecho dela já moveu pontos/histórico a partir dos
+      // valores recuperados — recuperação encerrada, marca
+      // de fim espelha no Neon e redeploy não reaplica
+      const exactIds = new Set(exactProfiles.map((a) => a.profileId));
+      const matchRows = await db.select().from(schema.rankedMatches);
+      const playedAfter = matchRows.some(
+        (r) =>
+          (r.status === "won" ||
+            r.status === "lost" ||
+            r.status === "forfeited") &&
+          r.resolvedAt !== null &&
+          r.resolvedAt > startedAt &&
+          ((r.profileId !== null && exactIds.has(r.profileId)) ||
+            (r.name !== null && isOwnerProfileName(r.name))),
+      );
+      if (playedAfter) {
+        await markOwnerRepaired(
+          ctx,
+          [OWNER_ACCOUNT_RECOVERY_DONE_MARK],
+          now,
+        );
+        ownerAccountRecoveryDone = true;
+        return;
+      }
+    }
+    // maior total conhecido dele do que NÃO zera: XP/nível e
+    // histórico da Contra Bot
+    const xp = Math.max(
+      OWNER_RESTORE_XP,
+      ...exactProfiles.map((a) => a.xp),
+      ...ownerPlayers.map((p) => p.xp),
+    );
+    const winsBot = Math.max(
+      0,
+      ...exactProfiles.map((a) => winsOf(a, "bot")),
+      ...ownerPlayers.map((p) => winsOf(p, "bot")),
+    );
+    const lossesBot = Math.max(
+      0,
+      ...exactProfiles.map((a) => lossesOf(a, "bot")),
+      ...ownerPlayers.map((p) => lossesOf(p, "bot")),
+    );
+    const ownerIdFree = !allProfiles.some(
+      (a) => a.playerId === OWNER_PLAYER_ID && !isOwnerProfileName(a.name),
+    );
+    let changed = false;
+    if (exactProfiles.length === 0) {
+      // conta sumida, registro dele no ranking presente: só
+      // recria com a baixa do Neon em dia — no local parcial
+      // a linha de verdade pode ainda estar pra baixar, e
+      // recriar outra duplicaria a conta dele
+      if (neonMirrorState().pullFailed) {
+        ownerAccountRecoveryRetryAt = now + 30_000;
+        return;
+      }
+      // profile_id antigo dele, se der pra provar pelo
+      // histórico guardado: partida ranqueada no nome exato
+      // dele ou marca de reparo de um perfil dele. Reusar o
+      // ID faz a chave salva no aparelho dele e o layout dos
+      // botões (profile_control_spots) voltarem a valer
+      const matchRows = await db.select().from(schema.rankedMatches);
+      const candidateIds = [
+        ...matchRows
+          .filter(
+            (r) =>
+              r.profileId !== null &&
+              r.name !== null &&
+              isOwnerProfileName(r.name),
+          )
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .map((r) => r.profileId as string),
+        ...[...marks.entries()]
+          .filter(([subject]) => subject.startsWith("profile:"))
+          .sort((a, b) => b[1] - a[1])
+          .map(([subject]) => subject.slice("profile:".length)),
+      ];
+      let profileId =
+        candidateIds.find(
+          (id) => !allProfiles.some((a) => a.profileId === id),
+        ) ?? null;
+      for (let attempt = 0; attempt < 12 && !profileId; attempt++) {
+        const candidate = await newProfileId(
+          `${randomProfileCode()}-${randomProfileCode()}`,
+        );
+        if (!allProfiles.some((a) => a.profileId === candidate)) {
+          profileId = candidate;
+        }
+      }
+      if (!profileId) {
+        ownerAccountRecoveryRetryAt = now + 30_000;
+        return;
+      }
+      const createdAt = Math.min(
+        now,
+        ...exactPlayers.map((p) => p.createdAt),
+      );
+      const profile: ProfileRow = {
+        profileId,
+        name: OWNER_PROFILE_NAME_KEY,
+        // sem senha por enquanto: quem define é o Entrar
+        // dele, uma vez, com prova do aparelho dele — e aí a
+        // recuperação fecha (marca de fim no enterProfile)
+        passwordHash: null,
+        points: OWNER_RECOVERY_ONLINE_POINTS,
+        pointsBot: OWNER_RECOVERY_BOT_POINTS,
+        winsBot,
+        lossesBot,
+        xp,
+        wins: 0,
+        losses: 0,
+        country: exactPlayers[0]?.country ?? "BR",
+        verified: 1,
+        playerId: ownerIdFree ? OWNER_PLAYER_ID : null,
+        avatarBlobKey: null,
+        setWeapon: null,
+        setRedWeapon: null,
+        setFps: null,
+        setQuality: null,
+        setShowFps: null,
+        setMusicOn: null,
+        setArena: null,
+        setCharacter: null,
+        setRedCharacter: null,
+        setSkin: null,
+        setDifficulty: null,
+        // menu mostrando a patente da Contra Bot (Platina
+        // IV), que era a que ele tinha colocado
+        setRankedKind: "bot",
+        setControlsOpacity: null,
+        createdAt,
+        updatedAt: now,
+      };
+      await db.insert(schema.profiles).values(profile);
+      exactProfiles.push(profile);
+      changed = true;
+    }
+    for (const profile of exactProfiles) {
+      const patch: Partial<ProfileRow> = {};
+      if (normalizePoints(profile.points) !== OWNER_RECOVERY_ONLINE_POINTS) {
+        patch.points = OWNER_RECOVERY_ONLINE_POINTS;
+      }
+      if (pointsOf(profile, "bot") !== OWNER_RECOVERY_BOT_POINTS) {
+        patch.pointsBot = OWNER_RECOVERY_BOT_POINTS;
+      }
+      if (profile.wins !== 0) patch.wins = 0;
+      if (profile.losses !== 0) patch.losses = 0;
+      if (winsOf(profile, "bot") !== winsBot) patch.winsBot = winsBot;
+      if (lossesOf(profile, "bot") !== lossesBot) {
+        patch.lossesBot = lossesBot;
+      }
+      if (profile.xp !== xp) patch.xp = xp;
+      if (profile.verified !== 1) patch.verified = 1;
+      if (ownerIdFree && profile.playerId !== OWNER_PLAYER_ID) {
+        patch.playerId = OWNER_PLAYER_ID;
+      }
+      if (profile.setRankedKind === null) patch.setRankedKind = "bot";
+      if (Object.keys(patch).length > 0) {
+        await db
+          .update(schema.profiles)
+          .set({ ...patch, updatedAt: now })
+          .where(eq(schema.profiles.profileId, profile.profileId));
+        changed = true;
+      }
+    }
+    for (const player of ownerPlayers) {
+      const patch: Partial<(typeof ownerPlayers)[number]> = {};
+      if (normalizePoints(player.points) !== OWNER_RECOVERY_ONLINE_POINTS) {
+        patch.points = OWNER_RECOVERY_ONLINE_POINTS;
+      }
+      if (pointsOf(player, "bot") !== OWNER_RECOVERY_BOT_POINTS) {
+        patch.pointsBot = OWNER_RECOVERY_BOT_POINTS;
+      }
+      if (player.wins !== 0) patch.wins = 0;
+      if (player.losses !== 0) patch.losses = 0;
+      if (winsOf(player, "bot") !== winsBot) patch.winsBot = winsBot;
+      if (lossesOf(player, "bot") !== lossesBot) {
+        patch.lossesBot = lossesBot;
+      }
+      if (player.xp !== xp) patch.xp = xp;
+      if (Object.keys(patch).length > 0) {
+        await db
+          .update(schema.players)
+          .set({ ...patch, updatedAt: now })
+          .where(eq(schema.players.token, player.token));
+        changed = true;
+      }
+    }
+    if (startedAt === undefined) {
+      await markOwnerRepaired(ctx, [OWNER_ACCOUNT_RECOVERY_MARK], now);
+    }
+    if (changed) ctx.invalidateQueries();
+  } catch (error) {
+    // recuperação nunca derruba a ação do jogador: tenta de
+    // novo na próxima ação durável
+    ownerAccountRecoveryRetryAt = now + 30_000;
+    console.warn(
+      "Recuperação da conta do dono não aplicou agora, tento de novo na próxima ação.",
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+// Recuperação ainda segurando os valores? Marca presente,
+// sem marca de fim e dentro do prazo: sync/salvamento do
+// celular com total velho não sobe online/bot nem
+// ressuscita estatística por cima do estado recuperado
+async function ownerAccountRecoveryHoldActive(
+  ctx: Ctx,
+): Promise<boolean> {
+  if (ownerAccountRecoveryDone) return false;
+  if (Date.now() >= OWNER_ACCOUNT_RECOVERY_UNTIL_MS) return false;
+  const marks = await ownerRepairMarks(ctx);
+  return (
+    marks.has(OWNER_ACCOUNT_RECOVERY_MARK) &&
+    !marks.has(OWNER_ACCOUNT_RECOVERY_DONE_MARK)
+  );
+}
+// Ele entrou (senha certa ou definida na recuperação) ou
+// abriu o perfil salvo dele: recuperação concluída, marca
+// de fim espelha no Neon e os valores seguem normais daqui
+async function completeOwnerAccountRecovery(
+  ctx: Ctx,
+  now: number,
+): Promise<void> {
+  if (ownerAccountRecoveryDone) return;
+  const marks = await ownerRepairMarks(ctx);
+  if (!marks.has(OWNER_ACCOUNT_RECOVERY_MARK)) return;
+  if (marks.has(OWNER_ACCOUNT_RECOVERY_DONE_MARK)) {
+    ownerAccountRecoveryDone = true;
+    return;
+  }
+  await markOwnerRepaired(ctx, [OWNER_ACCOUNT_RECOVERY_DONE_MARK], now);
+  ownerAccountRecoveryDone = true;
+}
+// O ajuste do online ainda tá segurando os 1.000? O ajuste
+// roda antes de toda ação durável, então dentro do handler
+// a marca sem a marca de fim já diz que ele ainda não
+// terminou uma online depois do pedido: sync/salvamento do
+// celular com o total velho (2.185) não pode subir o online
+// de novo pelo clamp de uma partida (+100) nem na resposta
+// da tabela — vale os 1.000 até ele jogar a online.
+async function ownerOnlineRankHoldActive(ctx: Ctx): Promise<boolean> {
+  // recuperação da conta dele ativa segura os 1.000 igual
+  if (await ownerAccountRecoveryHoldActive(ctx)) return true;
+  if (ownerOnlineRankDone) return false;
+  const marks = await ownerRepairMarks(ctx);
+  return (
+    marks.has(OWNER_ONLINE_RANK_MARK) &&
+    !marks.has(OWNER_ONLINE_RANK_DONE_MARK)
+  );
+}
+// O ajuste da Contra Bot (Platina IV, 2.655) ainda tá
+// segurando? Igual ao do online: sync/salvamento do celular
+// com total velho do modo bot não move os 2.655 recuperados
+async function ownerBotRankHoldActive(ctx: Ctx): Promise<boolean> {
+  if (await ownerAccountRecoveryHoldActive(ctx)) return true;
+  if (ownerBotRankDone) return false;
+  const marks = await ownerRepairMarks(ctx);
+  return (
+    marks.has(OWNER_BOT_RANK_MARK) &&
+    !marks.has(OWNER_BOT_RANK_DONE_MARK)
+  );
+}
+// O zero das estatísticas online do dono ainda tá segurando
+// o 0? Igual ao ajuste de pontos acima: marca sem a marca
+// de fim = ele ainda não terminou uma ranqueada online
+// depois do pedido, então sync/tabela/desfecho não podem
+// ressuscitar o histórico antigo pelo "vale o maior" (o
+// registro cortado dele guardava as 7 vitórias e era isso
+// que mantinha 7V/0D no Render). Só wins/losses do online
+// da conta exata dele; Contra Bot nunca entra aqui.
+async function ownerOnlineStatsResetHoldActive(
+  ctx: Ctx,
+): Promise<boolean> {
+  // recuperação da conta dele ativa segura o 0 igual
+  if (await ownerAccountRecoveryHoldActive(ctx)) return true;
+  if (ownerOnlineStatsResetDone) return false;
+  const marks = await ownerRepairMarks(ctx);
+  return (
+    marks.has(OWNER_ONLINE_STATS_RESET_MARK) &&
+    !marks.has(OWNER_ONLINE_STATS_RESET_DONE_MARK)
+  );
+}
+// Aviso pro celular da conta exata do dono: o histórico do
+// online dela foi zerado a pedido dele, então wins/losses
+// do servidor valem como vieram (sem o "só sobe" do cache
+// local). Vale desde a marca, mesmo depois de ele jogar a
+// primeira online: se o celular perdeu o desfecho dela,
+// reabrir o jogo ainda adota o histórico novo (1V, por
+// exemplo) em vez de segurar as 7 vitórias antigas.
+async function ownerOnlineStatsResetFlag(
+  ctx: Ctx,
+  name: string,
+): Promise<boolean> {
+  if (!isOwnerProfileName(name)) return false;
+  const marks = await ownerRepairMarks(ctx);
+  return (
+    marks.has(OWNER_ONLINE_STATS_RESET_MARK) ||
+    marks.has(OWNER_ACCOUNT_RECOVERY_MARK)
+  );
 }
 async function restoreOwnerProfile(
   ctx: Ctx,
@@ -2540,15 +3563,37 @@ async function restoreOwnerProfile(
   const marks = await ownerRepairMarks(ctx);
   const alreadyRepaired =
     !claimFloor && marks.has(`profile:${profile.profileId}`);
+  // pedido dele de 2026-12-29 (Ranqueada Online em Bronze I,
+  // 1.000): o piso antigo do Ouro IV e o histórico provado
+  // não levantam o online de volta — selo/XP/vitórias ainda
+  // restauram se faltarem, pontos do online ficam no total
+  // atual dele (1.000, ou o que ele jogar depois do ajuste)
+  // recuperação da conta dele (2026-12-29 à noite) vale
+  // igual: online recuperado em Bronze I/1.000 não volta
+  // pro piso do Ouro IV por aqui
+  const onlineResetByOwner =
+    marks.has(OWNER_ONLINE_RANK_MARK) ||
+    marks.has(OWNER_ACCOUNT_RECOVERY_MARK);
+  // pedido dele de 2026-12-29 (estatísticas da Ranqueada
+  // Online zeradas): o piso antigo de 7 vitórias não levanta
+  // o histórico do online de volta — selo/XP ainda restauram
+  // se faltarem, vitórias/derrotas do online ficam no total
+  // atual dele (0, ou o que ele jogar depois do zero). O
+  // histórico da Contra Bot não é tocado aqui nem lá.
+  const onlineStatsResetByOwner =
+    marks.has(OWNER_ONLINE_STATS_RESET_MARK) ||
+    marks.has(OWNER_ACCOUNT_RECOVERY_MARK);
   // já tá como devia (verificado, nível/vitórias no piso ou
   // acima, e pontos no piso ou reparo já aplicado): nada a
   // restaurar. Com a marca, ponto abaixo do piso é derrota
   // de verdade jogada depois do reparo e nunca é desfeita.
   const needsRestore =
     profile.verified !== 1 ||
-    (!alreadyRepaired && normalizePoints(profile.points) < pointsFloor) ||
+    (!alreadyRepaired &&
+      !onlineResetByOwner &&
+      normalizePoints(profile.points) < pointsFloor) ||
     profile.xp < OWNER_RESTORE_XP ||
-    profile.wins < OWNER_RESTORE_WINS;
+    (!onlineStatsResetByOwner && profile.wins < OWNER_RESTORE_WINS);
   if (!needsRestore) {
     // conta dele já certa: grava a marca (se faltar) pra
     // derrota futura valer sem o piso levantar de volta
@@ -2604,9 +3649,11 @@ async function restoreOwnerProfile(
           .map((v) => normalizePoints(v))
       : [];
   // piso + histórico provado só levantam os pontos no reparo
-  // único (sem marca); depois da marca, vale o maior total
-  // atual conhecido dele, sem desfazer derrota jogada
-  const points = alreadyRepaired
+  // único (sem marca); depois da marca — ou depois do pedido
+  // dele de deixar o online em Bronze I — vale o maior total
+  // atual conhecido dele, sem desfazer derrota jogada nem o
+  // ajuste dos 1.000
+  const points = alreadyRepaired || onlineResetByOwner
     ? Math.max(
         ...sameName.map((a) => normalizePoints(a.points)),
         ...playerRows.map((p) => normalizePoints(p.points)),
@@ -2622,13 +3669,23 @@ async function restoreOwnerProfile(
     ...sameName.map((a) => a.xp),
     ...playerRows.map((p) => p.xp),
   );
-  const wins = Math.max(
-    OWNER_RESTORE_WINS,
-    ...sameName.map((a) => a.wins),
-    ...playerRows.map((p) => p.wins),
-  );
+  const wins = onlineStatsResetByOwner
+    ? // estatísticas online zeradas a pedido dele: vale o
+      // maior total atual conhecido, sem o piso de 7
+      Math.max(
+        0,
+        ...sameName.map((a) => a.wins),
+        ...playerRows.map((p) => p.wins),
+      )
+    : Math.max(
+        OWNER_RESTORE_WINS,
+        ...sameName.map((a) => a.wins),
+        ...playerRows.map((p) => p.wins),
+      );
   // derrotas NÃO são apagadas: histórico que ele jogou fica
-  // como está (vale o maior total conhecido dele)
+  // como está (vale o maior total conhecido dele) — depois
+  // do zero pedido por ele, o maior conhecido já é o total
+  // novo a partir do 0
   const losses = Math.max(
     0,
     ...sameName.map((a) => a.losses),
@@ -2801,6 +3858,9 @@ async function repairOwnerMirrorRows(ctx: Ctx): Promise<void> {
           // dele, uma vez, dentro da janela — e aí ela fecha
           passwordHash: null,
           points,
+          pointsBot: points,
+          winsBot: wins,
+          lossesBot: losses,
           xp,
           wins,
           losses,
@@ -2829,10 +3889,15 @@ async function repairOwnerMirrorRows(ctx: Ctx): Promise<void> {
           setRedCharacter: null,
           setSkin: null,
           setDifficulty: null,
+          setRankedKind: null,
           setControlsOpacity: null,
           createdAt: now,
           updatedAt: now,
         };
+        // conta nova/recuperada: o modo bot nasce com os
+        // mesmos pontos/histórico do online, depois separa
+        profile.winsBot = profile.wins;
+        profile.lossesBot = profile.losses;
         await db.insert(schema.profiles).values(profile);
       }
       if (!profile) {
@@ -2915,15 +3980,22 @@ async function repairOwnerMirrorRows(ctx: Ctx): Promise<void> {
       return;
     }
     const marks = await ownerRepairMarks(ctx);
+    // estatísticas online zeradas a pedido dele (2026-12-29):
+    // vitória do online abaixo do piso antigo de 7 não é
+    // conta resetada — é o zero que ele pediu, e o reparo
+    // não levanta o histórico de volta
+    const onlineStatsResetByOwner =
+      marks.has(OWNER_ONLINE_STATS_RESET_MARK) ||
+      marks.has(OWNER_ACCOUNT_RECOVERY_MARK);
     const profileBelowFloor = (a: ProfileRow) =>
       a.verified !== 1 ||
       normalizePoints(a.points) < OWNER_RESTORE_POINTS ||
       a.xp < OWNER_RESTORE_XP ||
-      a.wins < OWNER_RESTORE_WINS;
+      (!onlineStatsResetByOwner && a.wins < OWNER_RESTORE_WINS);
     const playerBelowFloor = (p: (typeof exactPlayers)[number]) =>
       normalizePoints(p.points) < OWNER_RESTORE_POINTS ||
       p.xp < OWNER_RESTORE_XP ||
-      p.wins < OWNER_RESTORE_WINS;
+      (!onlineStatsResetByOwner && p.wins < OWNER_RESTORE_WINS);
     // ID dele (10000001) livre ou já dele: linha exata com ID
     // faltando/errado (atribuído no local parcial durante os
     // deploys de ID/amigos) volta pro ID dele na janela de
@@ -2969,22 +4041,42 @@ async function repairOwnerMirrorRows(ctx: Ctx): Promise<void> {
       )
       .flatMap((r) => [r.pointsBefore, r.pointsAfter ?? 0])
       .map((v) => normalizePoints(v));
-    const points = Math.max(
-      OWNER_RESTORE_POINTS,
-      ...sameName.map((a) => normalizePoints(a.points)),
-      ...playerRows.map((p) => normalizePoints(p.points)),
-      ...provenPoints,
-    );
+    // online em Bronze I a pedido dele / recuperação da
+    // conta dele: o piso do Ouro IV e o histórico provado
+    // não levantam o online de volta por aqui — vale o maior
+    // total atual conhecido dele (1.000, ou o que ele jogar
+    // depois), e a recuperação/ajuste conferem o valor exato
+    const onlineResetByOwner =
+      marks.has(OWNER_ONLINE_RANK_MARK) ||
+      marks.has(OWNER_ACCOUNT_RECOVERY_MARK);
+    const points = onlineResetByOwner
+      ? Math.max(
+          OWNER_ONLINE_RANK_POINTS,
+          ...sameName.map((a) => normalizePoints(a.points)),
+          ...playerRows.map((p) => normalizePoints(p.points)),
+        )
+      : Math.max(
+          OWNER_RESTORE_POINTS,
+          ...sameName.map((a) => normalizePoints(a.points)),
+          ...playerRows.map((p) => normalizePoints(p.points)),
+          ...provenPoints,
+        );
     const xp = Math.max(
       OWNER_RESTORE_XP,
       ...sameName.map((a) => a.xp),
       ...playerRows.map((p) => p.xp),
     );
-    const wins = Math.max(
-      OWNER_RESTORE_WINS,
-      ...sameName.map((a) => a.wins),
-      ...playerRows.map((p) => p.wins),
-    );
+    const wins = onlineStatsResetByOwner
+      ? Math.max(
+          0,
+          ...sameName.map((a) => a.wins),
+          ...playerRows.map((p) => p.wins),
+        )
+      : Math.max(
+          OWNER_RESTORE_WINS,
+          ...sameName.map((a) => a.wins),
+          ...playerRows.map((p) => p.wins),
+        );
     const losses = Math.max(
       0,
       ...sameName.map((a) => a.losses),
@@ -3306,6 +4398,10 @@ const friendCardSchema = z.object({
   avatarUrl: z.string().nullable(),
   wins: z.number(),
   losses: z.number(),
+  // Ranqueada Bot do jogador, separada da Online
+  pointsBot: z.number().optional(),
+  winsBot: z.number().optional(),
+  lossesBot: z.number().optional(),
   country: z.string(),
 });
 type FriendCard = z.infer<typeof friendCardSchema>;
@@ -3359,6 +4455,9 @@ async function friendCardOf(
     ),
     wins: Math.max(0, ...rows.map((a) => a.wins)),
     losses: Math.max(0, ...rows.map((a) => a.losses)),
+    pointsBot: Math.max(...rows.map((a) => pointsOf(a, "bot"))),
+    winsBot: Math.max(0, ...rows.map((a) => winsOf(a, "bot"))),
+    lossesBot: Math.max(0, ...rows.map((a) => lossesOf(a, "bot"))),
     country: first.country,
   };
 }
@@ -3473,6 +4572,7 @@ const characterSettingSchema = z.enum([
   "panda",
   "raposa",
   "robo",
+  "bebe-stive",
   "ninja",
   "dourado",
 ]);
@@ -3500,6 +4600,11 @@ const profileSettingsSchema = z.object({
   redCharacter: characterSettingSchema,
   skin: z.enum(["padrao", "neon", "fogo", "gelo", "sombria", "dourada"]),
   difficulty: z.enum(["facil", "normal", "dificil"]),
+  // modo ranqueado escolhido (patente/pontos do menu e do
+  // perfil); null na leitura = perfil ainda não escolheu
+  // nesta versão, o cliente mantém a cópia do aparelho se
+  // tiver uma e regrava — na gravação sempre vai o modo
+  rankedKind: z.enum(["bot", "online"]).nullable().optional(),
   controlsLayout: controlsLayoutSchema.nullable(),
   controlsOpacity: z.number().min(0.25).max(1),
 });
@@ -3533,6 +4638,7 @@ async function profileSettingsOf(
     profile.setRedCharacter !== null ||
     profile.setSkin !== null ||
     profile.setDifficulty !== null ||
+    profile.setRankedKind !== null ||
     spots.length > 0 ||
     profile.setControlsOpacity !== null;
   if (!saved) return null;
@@ -3590,6 +4696,10 @@ async function profileSettingsOf(
     redCharacter: profile.setRedCharacter ?? "soldado",
     skin: profile.setSkin ?? "padrao",
     difficulty: profile.setDifficulty ?? "normal",
+    // null = nunca escolheu o modo nesta versão (não é o
+    // mesmo que escolher Online): o cliente decide entre a
+    // cópia do aparelho e o padrão
+    rankedKind: profile.setRankedKind,
     controlsLayout,
     // coluna vazia = nunca escolheu opacidade: vale o padrão
     // um pouco transparente (70%); valor salvo volta como tá
@@ -3745,6 +4855,12 @@ const rankedResultSchema = z.object({
   // vitórias e derrotas totais; partidas = wins + losses
   wins: z.number().optional(),
   losses: z.number().optional(),
+  // true só pra conta exata do dono na ranqueada online
+  // depois do zero das estatísticas pedido por ele
+  // (2026-12-29): o celular adota wins/losses como
+  // vieram, sem o cache local somar as vitórias antigas
+  // por cima do histórico que recomeçou do 0
+  onlineStatsReset: z.boolean().optional(),
 });
 type RankedResult = z.infer<typeof rankedResultSchema>;
 type RankedMatchRow = typeof schema.rankedMatches.$inferSelect;
@@ -3769,12 +4885,13 @@ async function serverKnownPoints(
   ctx: Ctx,
   token: string,
   profile: ProfileRow | null,
+  kind: RankedKind = "online",
 ): Promise<number> {
   if (profile) {
     const sameName = await sameNameProfiles(ctx, profile.name);
     return Math.max(
-      normalizePoints(profile.points),
-      ...sameName.map((a) => normalizePoints(a.points)),
+      pointsOf(profile, kind),
+      ...sameName.map((a) => pointsOf(a, kind)),
     );
   }
   const db = ctx.db<typeof schema>();
@@ -3783,7 +4900,8 @@ async function serverKnownPoints(
     .from(schema.players)
     .where(eq(schema.players.token, token))
     .limit(1);
-  return normalizePoints(rows[0]?.points ?? START_POINTS);
+  const row = rows[0];
+  return row ? pointsOf(row, kind) : START_POINTS;
 }
 
 // grava o total novo em todo lugar que o servidor guarda os
@@ -3823,6 +4941,7 @@ async function serverKnownRecord(
   ctx: Ctx,
   token: string,
   profile: ProfileRow | null,
+  kind: RankedKind = "online",
 ): Promise<{ wins: number; losses: number }> {
   const db = ctx.db<typeof schema>();
   const playerRows = await db.select().from(schema.players);
@@ -3833,16 +4952,34 @@ async function serverKnownRecord(
       (profile !== null && nameKey(p.name) === nameKey(profile.name)),
   );
   const sameName = profile ? await sameNameProfiles(ctx, profile.name) : [];
+  // zero das estatísticas online do dono ainda segurando:
+  // a base do histórico dele é 0, mesmo se algum registro
+  // antigo (nome cortado) ainda guardar as vitórias de
+  // antes — o desfecho soma a partir do 0. Só o online da
+  // conta exata dele; Contra Bot segue o maior conhecido.
+  if (
+    kind === "online" &&
+    (profile
+      ? isOwnerProfileName(profile.name)
+      : mine.some(
+          (p) =>
+            isOwnerProfileName(p.name) ||
+            isTruncatedVariant(p.name, OWNER_PROFILE_NAME_KEY),
+        )) &&
+    (await ownerOnlineStatsResetHoldActive(ctx))
+  ) {
+    return { wins: 0, losses: 0 };
+  }
   return {
     wins: Math.max(
       0,
-      ...mine.map((p) => p.wins),
-      ...sameName.map((a) => a.wins),
+      ...mine.map((p) => winsOf(p, kind)),
+      ...sameName.map((a) => winsOf(a, kind)),
     ),
     losses: Math.max(
       0,
-      ...mine.map((p) => p.losses),
-      ...sameName.map((a) => a.losses),
+      ...mine.map((p) => lossesOf(p, kind)),
+      ...sameName.map((a) => lossesOf(a, kind)),
     ),
   };
 }
@@ -3854,7 +4991,24 @@ async function writeServerPoints(
   now: number,
   xpTotal?: number,
   record?: { wins: number; losses: number },
+  kind: RankedKind = "online",
 ): Promise<void> {
+  // só as colunas do modo desta partida mudam: ganhar na
+  // Ranqueada Bot não mexe nos pontos do Online e vice-versa
+  const pointsSet =
+    kind === "bot" ? { pointsBot: total } : { points: total };
+  const recordSet = (row: ModeProgressRow) =>
+    record
+      ? kind === "bot"
+        ? {
+            winsBot: Math.max(winsOf(row, "bot"), record.wins),
+            lossesBot: Math.max(lossesOf(row, "bot"), record.losses),
+          }
+        : {
+            wins: Math.max(row.wins, record.wins),
+            losses: Math.max(row.losses, record.losses),
+          }
+      : {};
   const db = ctx.db<typeof schema>();
   if (who.profile) {
     const sameName = await sameNameProfiles(ctx, who.profile.name);
@@ -3863,14 +5017,9 @@ async function writeServerPoints(
       await db
         .update(schema.profiles)
         .set({
-          points: total,
+          ...pointsSet,
           ...(xpTotal !== undefined ? { xp: Math.max(other.xp, xpTotal) } : {}),
-          ...(record
-            ? {
-                wins: Math.max(other.wins, record.wins),
-                losses: Math.max(other.losses, record.losses),
-              }
-            : {}),
+          ...recordSet(other),
           updatedAt: now,
         })
         .where(eq(schema.profiles.profileId, other.profileId));
@@ -3892,14 +5041,9 @@ async function writeServerPoints(
     await db
       .update(schema.players)
       .set({
-        points: total,
+        ...pointsSet,
         ...(xpTotal !== undefined ? { xp: Math.max(p.xp, xpTotal) } : {}),
-        ...(record
-          ? {
-              wins: Math.max(p.wins, record.wins),
-              losses: Math.max(p.losses, record.losses),
-            }
-          : {}),
+        ...recordSet(p),
         updatedAt: now,
       })
       .where(eq(schema.players.token, p.token));
@@ -3910,10 +5054,13 @@ async function writeServerPoints(
       .values({
         token: who.token,
         name,
-        points: total,
+        points: kind === "online" ? total : START_POINTS,
+        pointsBot: kind === "bot" ? total : START_POINTS,
         xp: xpTotal ?? 0,
-        wins: record?.wins ?? 0,
-        losses: record?.losses ?? 0,
+        wins: kind === "online" ? (record?.wins ?? 0) : 0,
+        losses: kind === "online" ? (record?.losses ?? 0) : 0,
+        winsBot: kind === "bot" ? (record?.wins ?? 0) : 0,
+        lossesBot: kind === "bot" ? (record?.losses ?? 0) : 0,
         country: who.profile?.country ?? "BR",
         createdAt: now,
         updatedAt: now,
@@ -3937,6 +5084,40 @@ async function profileOfRankedMatch(
     .where(eq(schema.profiles.profileId, row.profileId))
     .limit(1);
   return rows[0] ?? null;
+}
+
+// resultado de um registro que já tinha desfecho (aviso
+// repetido, varredura que fechou antes, heartbeat depois do
+// fim): devolve XP/histórico atuais junto, senão o celular
+// adotava só os pontos e o XP da partida nunca aparecia na
+// tela/perfil até um sync posterior — parecia que o XP não
+// contou, mesmo já gravado no servidor. xpGain sai do
+// desfecho gravado (vitória +60, derrota +25, resto 0).
+async function rankedResultOf(
+  ctx: Ctx,
+  row: RankedMatchRow,
+  alreadyResolved: boolean,
+): Promise<RankedResult> {
+  const profile = await profileOfRankedMatch(ctx, row);
+  const xp = await serverKnownXp(ctx, row.token, profile);
+  const record = await serverKnownRecord(ctx, row.token, profile, row.kind);
+  return {
+    ok: true,
+    status: row.status,
+    delta: row.delta,
+    points: normalizePoints(row.pointsAfter ?? row.pointsBefore),
+    alreadyResolved,
+    xp,
+    xpGain: row.status === "won" ? 60 : row.status === "lost" ? 25 : 0,
+    wins: record.wins,
+    losses: record.losses,
+    onlineStatsReset:
+      row.kind === "online" &&
+      (await ownerOnlineStatsResetFlag(
+        ctx,
+        profile?.name ?? row.name ?? "",
+      )),
+  };
 }
 
 // fecha um registro ativo com um desfecho e aplica o ganho/perda
@@ -3964,16 +5145,10 @@ async function settleRankedMatch(
     .returning({ id: schema.rankedMatches.id });
   if (claimed.length === 0) {
     const current = await getRankedMatch(ctx, row.id);
-    return {
-      ok: true,
-      status: current?.status ?? outcome,
-      delta: current?.delta ?? 0,
-      points: normalizePoints(current?.pointsAfter ?? row.pointsBefore),
-      alreadyResolved: true,
-    };
+    return rankedResultOf(ctx, current ?? row, true);
   }
   const profile = await profileOfRankedMatch(ctx, row);
-  const prev = await serverKnownPoints(ctx, row.token, profile);
+  const prev = await serverKnownPoints(ctx, row.token, profile, row.kind);
   const step = rankStep(prev);
   const delta =
     outcome === "won"
@@ -3992,7 +5167,12 @@ async function settleRankedMatch(
   // (cancelled) não conta pra quem ficou. Só quem reivindicou o
   // desfecho (saiu de active) chega aqui, então aviso repetido
   // nunco perfil a mesma partida duas vezes.
-  const knownRecord = await serverKnownRecord(ctx, row.token, profile);
+  const knownRecord = await serverKnownRecord(
+    ctx,
+    row.token,
+    profile,
+    row.kind,
+  );
   const record = {
     wins: knownRecord.wins + (outcome === "won" ? 1 : 0),
     losses:
@@ -4007,6 +5187,7 @@ async function settleRankedMatch(
       now,
       xpTotal,
       record,
+      row.kind,
     );
   }
   await db
@@ -4060,6 +5241,14 @@ async function settleRankedMatch(
     xpGain,
     wins: record.wins,
     losses: record.losses,
+    // dono na online depois do zero pedido por ele: o
+    // celular adota o histórico novo sem somar o antigo
+    onlineStatsReset:
+      row.kind === "online" &&
+      (await ownerOnlineStatsResetFlag(
+        ctx,
+        profile?.name ?? row.name ?? "",
+      )),
   };
 }
 
@@ -4248,7 +5437,12 @@ async function ensureRankedMatch(
       roomCode: args.code ?? null,
       slot: args.slot ?? null,
       status: "active",
-      pointsBefore: await serverKnownPoints(ctx, args.token, profile),
+      pointsBefore: await serverKnownPoints(
+        ctx,
+        args.token,
+        profile,
+        args.kind,
+      ),
       delta: 0,
       pointsAfter: null,
       hiddenAt: null,
@@ -4536,6 +5730,19 @@ export const Actions = {
     response: z.object({ serverNow: z.number() }),
     async handler() {
       return { serverNow: Date.now() };
+    },
+  }),
+  // marcador de build: não toca no banco nem no Neon, só diz
+  // qual código o servidor tá rodando — é assim que se prova
+  // que o deploy do Render pegou a versão nova (comparar com
+  // o código no rodapé da entrada do jogo). Ver BUILD_MARKER.
+  buildInfo: defineAction({
+    description:
+      "Devolve o código interno do build que o servidor tá rodando, pra conferir se o link público já tá na versão nova (a versão mostrada no jogo continua v1.0).",
+    request: z.object({}),
+    response: z.object({ ok: z.boolean(), game: z.string(), build: z.string() }),
+    async handler() {
+      return { ok: true, game: "Rush Strike", build: BUILD_MARKER };
     },
   }),
   createRoom: defineDurableAction({
@@ -4829,8 +6036,13 @@ export const Actions = {
             .from(schema.players)
             .where(eq(schema.players.token, args.token))
             .limit(1);
-          knownPoints = profileRows[0]?.points ?? START_POINTS;
-          knownWins = profileRows[0]?.wins ?? 0;
+          const knownRow = profileRows[0];
+          knownPoints = knownRow
+            ? Math.max(pointsOf(knownRow, "online"), pointsOf(knownRow, "bot"))
+            : START_POINTS;
+          knownWins = knownRow
+            ? Math.max(winsOf(knownRow, "online"), winsOf(knownRow, "bot"))
+            : 0;
           knownPointsCache.set(args.token, {
             points: knownPoints,
             wins: knownWins,
@@ -5272,13 +6484,7 @@ export const Actions = {
         return { ok: false, status: "cancelled", delta: 0, points: START_POINTS, alreadyResolved: true };
       }
       if (row.status !== "active") {
-        return {
-          ok: true,
-          status: row.status,
-          delta: row.delta,
-          points: normalizePoints(row.pointsAfter ?? row.pointsBefore),
-          alreadyResolved: true,
-        };
+        return rankedResultOf(ctx, row, true);
       }
       // começar outra ranqueada com uma antiga ainda aberta:
       // antiga já terminada conta o resultado de verdade dela
@@ -5312,13 +6518,7 @@ export const Actions = {
         await settleRankedMatch(ctx, other, "forfeited", now);
       }
       const current = await getRankedMatch(ctx, row.id);
-      return {
-        ok: true,
-        status: current?.status ?? "active",
-        delta: current?.delta ?? 0,
-        points: normalizePoints(current?.pointsAfter ?? row.pointsBefore),
-        alreadyResolved: current?.status !== "active",
-      };
+      return rankedResultOf(ctx, current ?? row, current?.status !== "active");
     },
   }),
 
@@ -5334,13 +6534,7 @@ export const Actions = {
         return { ok: false, status: "cancelled", delta: 0, points: START_POINTS, alreadyResolved: true };
       }
       if (row.status !== "active") {
-        return {
-          ok: true,
-          status: row.status,
-          delta: row.delta,
-          points: normalizePoints(row.pointsAfter ?? row.pointsBefore),
-          alreadyResolved: true,
-        };
+        return rankedResultOf(ctx, row, true);
       }
       // abandono só conta em partida jogando de verdade:
       // terminada conta o resultado dela; busca/entrada/contagem
@@ -5379,13 +6573,7 @@ export const Actions = {
         return { ok: false, status: "cancelled", delta: 0, points: START_POINTS, alreadyResolved: true };
       }
       if (row.status !== "active") {
-        return {
-          ok: true,
-          status: row.status,
-          delta: row.delta,
-          points: normalizePoints(row.pointsAfter ?? row.pointsBefore),
-          alreadyResolved: true,
-        };
+        return rankedResultOf(ctx, row, true);
       }
       // no online, quem manda no resultado é a sala: partida
       // terminada conta vitória/derrota de verdade mesmo se o
@@ -5484,13 +6672,7 @@ export const Actions = {
         return { ok: false, status: "cancelled", delta: 0, points: START_POINTS, alreadyResolved: true };
       }
       if (row.status !== "active") {
-        return {
-          ok: true,
-          status: row.status,
-          delta: row.delta,
-          points: normalizePoints(row.pointsAfter ?? row.pointsBefore),
-          alreadyResolved: true,
-        };
+        return rankedResultOf(ctx, row, true);
       }
       const db = ctx.db<typeof schema>();
       await db
@@ -5524,6 +6706,11 @@ export const Actions = {
         .min(2, "O nome precisa de pelo menos 2 letras.")
         .max(16, "O nome pode ter no máximo 16 letras."),
       points: z.number().int().min(0).max(100000),
+      // pontos da Ranqueada Bot (separados dos do Online);
+      // celular antigo sem o campo não mexe no modo bot
+      pointsBot: z.number().int().min(0).max(100000).optional(),
+      // qual top devolver: Bot ou Online (pessoas reais)
+      mode: z.enum(["online", "bot"]).optional(),
       // perfil aberto neste aparelho (opcional): prova que os
       // registros repetidos desse nome são do mesmo jogador
       profileKey: profileKeySchema,
@@ -5534,6 +6721,10 @@ export const Actions = {
     response: leaderboardSchema,
     async handler(ctx, args): Promise<Leaderboard> {
       args.points = normalizePoints(args.points);
+      if (args.pointsBot !== undefined) {
+        args.pointsBot = normalizePoints(args.pointsBot);
+      }
+      const boardMode: RankedKind = args.mode ?? "online";
       const db = ctx.db<typeof schema>();
       const now = Date.now();
       // abandono de quem fechou o jogo e sumiu desconta antes da
@@ -5542,7 +6733,7 @@ export const Actions = {
       // anti-spam: sync de perfil legítimo é 1x/min no menu + fim
       // de partida; flood só recebe a tabela, sem gravar nada
       if (!(await hitRateLimit(ctx, "sync_profile", args.token, 40, 60_000, now))) {
-        return buildLeaderboard(ctx, args.token, now, false, args.name);
+        return buildLeaderboard(ctx, args.token, now, false, args.name, boardMode);
       }
       // nome limpo: sem caracteres de controle nem espaços duplicados
       let name = cleanName(args.name);
@@ -5609,7 +6800,7 @@ export const Actions = {
           (truncatedOfSomeone || nameTaken || extendsSomeone) &&
           !mineHasSubmitted
         ) {
-          return buildLeaderboard(ctx, args.token, now, true, name);
+          return buildLeaderboard(ctx, args.token, now, true, name, boardMode);
         }
       }
       // Registros repetidos do mesmo jogador: mesmo nome do perfil
@@ -5666,6 +6857,16 @@ export const Actions = {
       ) {
         points = prevPoints;
       }
+      // ajuste do dono (online em Bronze I, 1.000) ainda
+      // segurando: celular com o total velho do online não
+      // sobe de novo pelo clamp — só o online trava, o modo
+      // bot abaixo segue com o valor dele
+      if (
+        isOwnerProfileName(name) &&
+        (await ownerOnlineRankHoldActive(ctx))
+      ) {
+        points = OWNER_ONLINE_RANK_POINTS;
+      }
       // XP do nível do perfil: fundir registros repetidos DO
       // MESMO nome nunca perde XP — vale o maior entre este
       // aparelho (só se o registro dele já é deste jogador),
@@ -5680,39 +6881,124 @@ export const Actions = {
       );
       // histórico do online e país fundem igual ao XP: maior
       // total conhecido deste jogador, país do perfil manda
-      const wins = Math.max(
+      let wins = Math.max(
         0,
         mineSamePlayer ? (mine?.wins ?? 0) : 0,
         ...duplicates.map((r) => r.wins),
         provenProfile?.wins ?? 0,
       );
-      const losses = Math.max(
+      let losses = Math.max(
         0,
         mineSamePlayer ? (mine?.losses ?? 0) : 0,
         ...duplicates.map((r) => r.losses),
         provenProfile?.losses ?? 0,
       );
+      // zero das estatísticas online do dono ainda
+      // segurando: registro antigo dele (nome cortado deste
+      // aparelho, cópia velha) não ressuscita as vitórias
+      // zeradas pelo "vale o maior" acima — só o histórico
+      // do online trava em 0, o da Contra Bot abaixo segue
+      // com o valor dele
+      if (
+        (isOwnerProfileName(name) ||
+          (provenProfile && isOwnerProfileName(provenProfile.name))) &&
+        (await ownerOnlineStatsResetHoldActive(ctx))
+      ) {
+        wins = 0;
+        losses = 0;
+      }
       const country =
         provenProfile?.country ??
         args.country ??
         (mineSamePlayer ? mine?.country : undefined) ??
         "BR";
+      // Ranqueada Bot: mesma trava de uma partida por vez,
+      // comparada com o total do modo bot que o servidor já
+      // conhece; sem o campo (celular antigo), o total do
+      // servidor fica como está
+      const prevPointsBot = Math.max(
+        mineSamePlayer && mine ? pointsOf(mine, "bot") : START_POINTS,
+        ...duplicates.map((r) => pointsOf(r, "bot")),
+      );
+      const trustedCeilingBot = provenProfile
+        ? Math.max(prevPointsBot, pointsOf(provenProfile, "bot"))
+        : prevPointsBot;
+      let pointsBot =
+        args.pointsBot === undefined
+          ? Math.max(prevPointsBot, trustedCeilingBot)
+          : clampPointsDelta(prevPointsBot, args.pointsBot, trustedCeilingBot);
+      if (
+        pointsBot > prevPointsBot &&
+        pointsBot > trustedCeilingBot &&
+        !(await pointsGainAllowed(
+          ctx,
+          "points_up_profile",
+          `${args.token}:bot`,
+          now,
+        ))
+      ) {
+        pointsBot = Math.max(
+          prevPointsBot,
+          Math.min(pointsBot, trustedCeilingBot),
+        );
+      }
+      if (
+        pointsBot > prevPointsBot &&
+        (await recentForfeitBlocksRaise(ctx, args.token, provenProfile, now))
+      ) {
+        pointsBot = prevPointsBot;
+      }
+      // ajuste/recuperação do dono segurando a Contra Bot em
+      // Platina IV, 2.655: celular com total velho do modo
+      // bot não move o valor recuperado pelo clamp
+      if (
+        isOwnerProfileName(name) &&
+        (await ownerBotRankHoldActive(ctx))
+      ) {
+        pointsBot = OWNER_BOT_RANK_POINTS;
+      }
+      const winsBot = Math.max(
+        0,
+        mineSamePlayer && mine ? winsOf(mine, "bot") : 0,
+        ...duplicates.map((r) => winsOf(r, "bot")),
+        provenProfile ? winsOf(provenProfile, "bot") : 0,
+      );
+      const lossesBot = Math.max(
+        0,
+        mineSamePlayer && mine ? lossesOf(mine, "bot") : 0,
+        ...duplicates.map((r) => lossesOf(r, "bot")),
+        provenProfile ? lossesOf(provenProfile, "bot") : 0,
+      );
       for (const dup of duplicates) {
         await db.delete(schema.players).where(eq(schema.players.token, dup.token));
       }
       if (mine) {
         await db
           .update(schema.players)
-          .set({ name, points, xp, wins, losses, country, updatedAt: now })
+          .set({
+            name,
+            points,
+            pointsBot,
+            xp,
+            wins,
+            losses,
+            winsBot,
+            lossesBot,
+            country,
+            updatedAt: now,
+          })
           .where(eq(schema.players.token, args.token));
       } else {
         await db.insert(schema.players).values({
           token: args.token,
           name,
           points,
+          pointsBot,
           xp,
           wins,
           losses,
+          winsBot,
+          lossesBot,
           country,
           createdAt: now,
           updatedAt: now,
@@ -5721,13 +7007,21 @@ export const Actions = {
       if (provenProfile) {
         const sameName = await sameNameProfiles(ctx, provenProfile.name);
         for (const other of sameName) {
-          if (other.xp < xp || other.wins < wins || other.losses < losses) {
+          if (
+            other.xp < xp ||
+            other.wins < wins ||
+            other.losses < losses ||
+            winsOf(other, "bot") < winsBot ||
+            lossesOf(other, "bot") < lossesBot
+          ) {
             await db
               .update(schema.profiles)
               .set({
                 xp: Math.max(other.xp, xp),
                 wins: Math.max(other.wins, wins),
                 losses: Math.max(other.losses, losses),
+                winsBot: Math.max(winsOf(other, "bot"), winsBot),
+                lossesBot: Math.max(lossesOf(other, "bot"), lossesBot),
                 updatedAt: now,
               })
               .where(eq(schema.profiles.profileId, other.profileId));
@@ -5735,25 +7029,36 @@ export const Actions = {
         }
       }
       ctx.invalidateQueries();
-      return buildLeaderboard(ctx, args.token, now, false, name);
+      return buildLeaderboard(ctx, args.token, now, false, name, boardMode);
     },
   }),
 
   getLeaderboard: defineDurableAction({
     description:
       "Devolve o top global na ordem dos melhores ranks (jogadores reais de qualquer patente, nome, patente e pontos), a posição de quem pediu e quantos estão online agora.",
-    request: z.object({ token: tokenSchema }),
+    request: z.object({
+      token: tokenSchema,
+      mode: z.enum(["online", "bot"]).optional(),
+      name: z.string().trim().max(16).optional(),
+    }),
     response: leaderboardSchema,
     async handler(ctx, args): Promise<Leaderboard> {
       const now = Date.now();
       await sweepStaleRankedMatches(ctx, now);
-      return buildLeaderboard(ctx, args.token, now);
+      return buildLeaderboard(
+        ctx,
+        args.token,
+        now,
+        false,
+        args.name || undefined,
+        args.mode ?? "online",
+      );
     },
   }),
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Em 2026-12-29 à noite só a conta dele sumiu de novo no servidor externo (Entrar = usuário não encontrado, só o registro do ranking sobrou): a pedido dele, a conta exata danielserra é recriada/restaurada no estado que ele confirmou (Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I, 1.000 pontos, estatísticas do online zeradas; verificado; ID 10000001) e a senha dele entra — hash guardado que exista confere normal e nunca é trocado; sem hash, o Entrar define a senha digitada uma vez só com prova do aparelho dele (perfil exato salvo neste celular e token batendo com o registro dele no ranking, chave salva validada dele, ou ele como dono no app), até 2026-12-31 23:59:59 -03, e a marca de fim fecha a recuperação quando ele entra. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -5793,7 +7098,11 @@ export const Actions = {
     onSlowPull: (args) =>
       args.mode === "login" &&
       isOwnerProfileName(cleanName(args.name)) &&
-      Date.now() < OWNER_CLAIM_UNTIL_MS
+      (Date.now() < OWNER_CLAIM_UNTIL_MS ||
+        // recuperação da conta dele (2026-12-29 à noite):
+        // Entrar dele roda no local mesmo com a baixa lenta
+        // e a prova do aparelho é conferida no handler
+        Date.now() < OWNER_ACCOUNT_RECOVERY_UNTIL_MS)
         ? "proceed"
         : "fallback",
     async handler(ctx, args): Promise<Profile> {
@@ -5829,11 +7138,28 @@ export const Actions = {
       // ele recria/restaura a conta, define a senha digitada
       // uma vez e a marca fecha a janela — depois, só senha
       // certa. Nome parecido nunca entra aqui.
+      const ownerMarks = await ownerRepairMarks(ctx);
       const ownerSimpleClaim =
         args.mode === "login" &&
         isOwnerProfileName(name) &&
         now < OWNER_CLAIM_UNTIL_MS &&
-        !(await ownerRepairMarks(ctx)).has(OWNER_SIMPLE_CLAIM_MARK);
+        !ownerMarks.has(OWNER_SIMPLE_CLAIM_MARK);
+      // Recuperação da conta do dono (2026-12-29 à noite,
+      // ver OWNER_ACCOUNT_RECOVERY_UNTIL_MS): só a conta
+      // exata dele sumiu no Render e a linha já foi
+      // recriada/restaurada antes deste handler
+      // (applyOwnerAccountRecovery) — Contra Bot Platina IV
+      // 2.655, Online Bronze I 1.000 com estatísticas
+      // zeradas, verificado, ID 10000001. Aqui a senha dele
+      // entra: hash guardado que exista confere normal; sem
+      // hash, define a senha digitada uma vez SÓ com prova
+      // do aparelho dele (claimDeviceProof/ownerSavedOnDevice
+      // abaixo) ou ele como dono no app. Nome exato sozinho,
+      // de outro aparelho, não define nada.
+      const ownerAccountRecovery =
+        isOwnerProfileName(name) &&
+        now < OWNER_ACCOUNT_RECOVERY_UNTIL_MS &&
+        !ownerMarks.has(OWNER_ACCOUNT_RECOVERY_DONE_MARK);
       // anti força bruta: tentar senha atrás de senha (ou nome
       // atrás de nome) seguidos espera um pouquinho. A
       // recuperação simplificada acima não conta aqui: ele já
@@ -6028,6 +7354,16 @@ export const Actions = {
           (isOwnerProfileName(name) &&
             now < OWNER_CLAIM_UNTIL_MS &&
             claimDeviceProof &&
+            !sameName.some((a) => a.passwordHash)) ||
+          // recuperação de 2026-12-29 à noite: conta exata
+          // recriada sem senha define a senha digitada uma
+          // vez com prova do aparelho dele (perfil salvo
+          // neste celular + token batendo com o registro dele
+          // no ranking, ou chave salva validada dele). Com
+          // hash guardado, esta porta não abre: a senha dele
+          // confere normal abaixo
+          (ownerAccountRecovery &&
+            claimDeviceProof &&
             !sameName.some((a) => a.passwordHash));
         const ownerRecovery =
           isOwnerProfileName(name) &&
@@ -6154,6 +7490,17 @@ export const Actions = {
               now,
             );
           }
+          // recuperação de 2026-12-29 à noite: ele entrou —
+          // senha certa dele, ou senha definida uma vez com
+          // prova do aparelho dele na conta recriada. Marca
+          // de fim grava e espelha no Neon na subida desta
+          // ação, junto com os valores recuperados (Contra
+          // Bot Platina IV 2.655, Online Bronze I 1.000,
+          // estatísticas zeradas, verificado, ID 10000001);
+          // daqui em diante o progresso segue normal
+          if (isOwnerProfileName(profile.name)) {
+            await completeOwnerAccountRecovery(ctx, now);
+          }
           profile = await restoreOwnerProfile(
             ctx,
             profile,
@@ -6166,6 +7513,7 @@ export const Actions = {
             ownerSimpleClaim || (passwordDefined && ownerClaim),
           );
           const points = await mergedProfilePoints(ctx, profile);
+          const pointsBot = await mergedProfilePoints(ctx, profile, "bot");
           const profileKey = await issueSave(ctx, profile);
           ctx.invalidateQueries();
           return {
@@ -6183,6 +7531,19 @@ export const Actions = {
             xp: profile.xp,
             wins: profile.wins,
             losses: profile.losses,
+            onlineStatsReset: await ownerOnlineStatsResetFlag(
+              ctx,
+              profile.name,
+            ),
+            pointsBot,
+            winsBot: Math.max(
+              winsOf(profile, "bot"),
+              ...sameName.map((a) => winsOf(a, "bot")),
+            ),
+            lossesBot: Math.max(
+              lossesOf(profile, "bot"),
+              ...sameName.map((a) => lossesOf(a, "bot")),
+            ),
             country: profile.country,
             avatarUrl: await avatarUrlOf(ctx, profile.avatarBlobKey),
             created: false,
@@ -6352,7 +7713,13 @@ export const Actions = {
         ownerSimpleClaim ||
         (isOwnerProfileName(name) &&
           now < OWNER_CLAIM_UNTIL_MS &&
-          claimDeviceProof);
+          claimDeviceProof) ||
+        // recuperação de 2026-12-29 à noite: se a linha
+        // ainda não foi recriada antes deste handler, o
+        // Entrar dele com prova do aparelho recria a conta
+        // exata nos valores confirmados e define a senha
+        // digitada uma vez — nome sozinho não recria nada
+        (ownerAccountRecovery && claimDeviceProof);
       const ownerSavedRecovery = ownerSavedOnDevice || ownerClaimRecovery;
       // v222: nome ausente no banco local com a baixa do Neon
       // falhada NÃO é "usuário não encontrado" nem conta nova
@@ -6451,6 +7818,18 @@ export const Actions = {
           "rate_limited",
         );
       }
+      // estatísticas online do dono zeradas a pedido dele
+      // (2026-12-29): se a linha da conta dele sumiu e ele
+      // recria/recupera aqui, o piso antigo de 7 vitórias não
+      // volta — o online nasce do total atual dos registros
+      // dele (zerado pelo ajuste) e a Contra Bot mantém o
+      // histórico dela dos mesmos registros
+      const ownerStatsReset =
+        isOwnerProfileName(name) &&
+        (ownerAccountRecovery ||
+          (await ownerRepairMarks(ctx)).has(
+            OWNER_ONLINE_STATS_RESET_MARK,
+          ));
       // conta nova já nasce com a senha guardada só como hash
       const newPasswordHash = await hashPassword(args.password);
       for (let attempt = 0; attempt < 12; attempt++) {
@@ -6489,48 +7868,74 @@ export const Actions = {
         const ownerExactPlayers = ownerCreating
           ? relatedPlayers.filter((pl) => isOwnerProfileName(pl.name))
           : [];
-        const startPoints = ownerCreating
-          ? Math.max(
-              args.points,
-              OWNER_RESTORE_POINTS,
-              ...ownerExactPlayers.map((pl) => normalizePoints(pl.points)),
-            )
-          : args.points;
+        // recuperação de 2026-12-29 à noite: a conta exata
+        // dele recria já no estado confirmado (Online Bronze
+        // I 1.000, Contra Bot Platina IV 2.655, estatísticas
+        // do online zeradas), sem o piso antigo do Ouro IV
+        // nem o total velho do celular/registro levantarem
+        const ownerRecovering = ownerCreating && ownerAccountRecovery;
+        const startPoints = ownerRecovering
+          ? OWNER_RECOVERY_ONLINE_POINTS
+          : ownerCreating
+            ? Math.max(
+                args.points,
+                OWNER_RESTORE_POINTS,
+                ...ownerExactPlayers.map((pl) =>
+                  normalizePoints(pl.points),
+                ),
+              )
+            : args.points;
         const profile: ProfileRow = {
           profileId,
           name,
           passwordHash: newPasswordHash,
           points: startPoints,
+          pointsBot: ownerRecovering
+            ? OWNER_RECOVERY_BOT_POINTS
+            : startPoints,
+          winsBot: 0,
+          lossesBot: 0,
           // nível do perfil nasce do XP que o jogador já tinha
           // neste aparelho (ou dos pontos acima dos 1.000)
           xp: Math.max(
             ownerCreating ? OWNER_RESTORE_XP : 0,
-            args.points - START_POINTS,
+            ownerRecovering ? 0 : args.points - START_POINTS,
             ...(ownerCreating
               ? ownerExactPlayers.map((pl) => pl.xp)
               : ownsRelatedPlayers
                 ? relatedPlayers.map((pl) => pl.xp)
                 : []),
           ),
-          wins: Math.max(
-            ownerCreating ? OWNER_RESTORE_WINS : 0,
-            ...(ownerCreating
-              ? ownerExactPlayers.map((pl) => pl.wins)
-              : ownsRelatedPlayers
-                ? relatedPlayers.map((pl) => pl.wins)
-                : []),
-          ),
-          // derrotas nunca são apagadas (v216) — menos na
-          // recuperação simplificada de hoje (v223), em que
-          // ele confirmou o estado exato da conta: 7 vitórias
-          // e 0 derrotas
-          losses: ownerSimpleClaim
+          wins: ownerRecovering
             ? 0
-            : ownerCreating
-              ? Math.max(0, ...ownerExactPlayers.map((pl) => pl.losses))
-              : ownsRelatedPlayers
-                ? Math.max(0, ...relatedPlayers.map((pl) => pl.losses))
-                : 0,
+            : Math.max(
+                ownerCreating && !ownerStatsReset
+                  ? OWNER_RESTORE_WINS
+                  : 0,
+                ...(ownerCreating
+                  ? ownerExactPlayers.map((pl) => pl.wins)
+                  : ownsRelatedPlayers
+                    ? relatedPlayers.map((pl) => pl.wins)
+                    : []),
+              ),
+          // derrotas nunca são apagadas (v216) — menos nas
+          // recuperações em que ele confirmou o estado exato
+          // da conta (v223: 7 vitórias/0 derrotas; 2026-12-29
+          // à noite: estatísticas do online zeradas)
+          losses:
+            ownerSimpleClaim || ownerRecovering
+              ? 0
+              : ownerCreating
+                ? Math.max(
+                    0,
+                    ...ownerExactPlayers.map((pl) => pl.losses),
+                  )
+                : ownsRelatedPlayers
+                  ? Math.max(
+                      0,
+                      ...relatedPlayers.map((pl) => pl.losses),
+                    )
+                  : 0,
           country:
             (ownerCreating
               ? ownerExactPlayers[0]?.country
@@ -6569,10 +7974,32 @@ export const Actions = {
           setRedCharacter: null,
           setSkin: null,
           setDifficulty: null,
+          // recuperação dele: menu mostrando a patente da
+          // Contra Bot (Platina IV), a que ele tinha colocado
+          setRankedKind: ownerRecovering ? "bot" : null,
           setControlsOpacity: null,
           createdAt: now,
           updatedAt: now,
         };
+        // conta nova: modo bot nasce com o histórico do
+        // online e depois separa. Recuperação do dono depois
+        // do zero das estatísticas online: a Contra Bot
+        // mantém o histórico dela dos registros dele, sem
+        // copiar o online zerado por cima
+        profile.winsBot =
+          ownerCreating && ownerStatsReset
+            ? Math.max(
+                0,
+                ...ownerExactPlayers.map((pl) => winsOf(pl, "bot")),
+              )
+            : profile.wins;
+        profile.lossesBot =
+          ownerCreating && ownerStatsReset
+            ? Math.max(
+                0,
+                ...ownerExactPlayers.map((pl) => lossesOf(pl, "bot")),
+              )
+            : profile.losses;
         await db.insert(schema.profiles).values(profile);
         if (ownerCreating) {
           // conta recuperada já nasce reparada e marcada
@@ -6587,9 +8014,19 @@ export const Actions = {
               // v223: marca de uso único fecha a janela da
               // recuperação simplificada neste Entrar
               ...(ownerSimpleClaim ? [OWNER_SIMPLE_CLAIM_MARK] : []),
+              // recuperação de 2026-12-29 à noite concluída
+              // neste Entrar: marcas sobem pro Neon junto com
+              // a conta recriada e a senha definida
+              ...(ownerRecovering
+                ? [
+                    OWNER_ACCOUNT_RECOVERY_MARK,
+                    OWNER_ACCOUNT_RECOVERY_DONE_MARK,
+                  ]
+                : []),
             ],
             now,
           );
+          if (ownerRecovering) ownerAccountRecoveryDone = true;
           // o registro dele no ranking (resetado no Neon)
           // acompanha a recuperação na mesma ação, pra subir
           // pro Neon junto com o perfil
@@ -6597,17 +8034,33 @@ export const Actions = {
             if (!isOwnerProfileName(pl.name)) continue;
             await db
               .update(schema.players)
-              .set({
-                points: Math.max(startPoints, normalizePoints(pl.points)),
-                xp: Math.max(profile.xp, pl.xp),
-                wins: Math.max(profile.wins, pl.wins),
-                // derrotas preservadas (v216), menos o 0D
-                // confirmado na recuperação de hoje (v223)
-                losses: ownerSimpleClaim
-                  ? 0
-                  : Math.max(profile.losses, pl.losses),
-                updatedAt: now,
-              })
+              .set(
+                ownerRecovering
+                  ? {
+                      points: OWNER_RECOVERY_ONLINE_POINTS,
+                      pointsBot: OWNER_RECOVERY_BOT_POINTS,
+                      xp: Math.max(profile.xp, pl.xp),
+                      wins: 0,
+                      losses: 0,
+                      winsBot: profile.winsBot,
+                      lossesBot: profile.lossesBot,
+                      updatedAt: now,
+                    }
+                  : {
+                      points: Math.max(
+                        startPoints,
+                        normalizePoints(pl.points),
+                      ),
+                      xp: Math.max(profile.xp, pl.xp),
+                      wins: Math.max(profile.wins, pl.wins),
+                      // derrotas preservadas (v216), menos o 0D
+                      // confirmado na recuperação de hoje (v223)
+                      losses: ownerSimpleClaim
+                        ? 0
+                        : Math.max(profile.losses, pl.losses),
+                      updatedAt: now,
+                    },
+              )
               .where(eq(schema.players.token, pl.token));
           }
         }
@@ -6625,6 +8078,10 @@ export const Actions = {
           xp: profile.xp,
           wins: profile.wins,
           losses: profile.losses,
+          onlineStatsReset: await ownerOnlineStatsResetFlag(ctx, name),
+          pointsBot: profile.pointsBot,
+          winsBot: profile.winsBot,
+          lossesBot: profile.lossesBot,
           country: profile.country,
           avatarUrl: null,
           // recuperação do dono (v217/v218) não é conta nova:
@@ -6661,9 +8118,22 @@ export const Actions = {
       );
       if (bySave) {
         const points = await mergedProfilePoints(ctx, bySave);
+        const pointsBot = await mergedProfilePoints(ctx, bySave, "bot");
         // perfil repetido do mesmo nome pode já ter a senha
         // definida numa das linhas: vale qualquer uma
         const sameName = await sameNameProfiles(ctx, bySave.name);
+        // recuperação da conta do dono (2026-12-29 à noite):
+        // perfil salvo dele abrindo já com senha definida
+        // conclui a recuperação (valores restaurados antes
+        // deste handler sobem no push desta ação). Sem senha
+        // ainda, a recuperação segue aberta pro Entrar dele
+        // definir a senha uma vez com prova do aparelho
+        if (
+          isOwnerProfileName(bySave.name) &&
+          sameName.some((a) => a.passwordHash)
+        ) {
+          await completeOwnerAccountRecovery(ctx, Date.now());
+        }
         return {
           ok: true,
           error: null,
@@ -6679,6 +8149,22 @@ export const Actions = {
           xp: Math.max(bySave.xp, ...sameName.map((a) => a.xp)),
           wins: Math.max(bySave.wins, ...sameName.map((a) => a.wins)),
           losses: Math.max(bySave.losses, ...sameName.map((a) => a.losses)),
+          // dono depois do zero das estatísticas online: o
+          // celular adota wins/losses daqui sem ressuscitar
+          // o histórico antigo guardado nele
+          onlineStatsReset: await ownerOnlineStatsResetFlag(
+            ctx,
+            bySave.name,
+          ),
+          pointsBot,
+          winsBot: Math.max(
+            winsOf(bySave, "bot"),
+            ...sameName.map((a) => winsOf(a, "bot")),
+          ),
+          lossesBot: Math.max(
+            lossesOf(bySave, "bot"),
+            ...sameName.map((a) => lossesOf(a, "bot")),
+          ),
           country: bySave.country,
           avatarUrl: await avatarUrlOf(ctx, bySave.avatarBlobKey),
           created: false,
@@ -6747,10 +8233,18 @@ export const Actions = {
     request: z.object({
       profileKey: profileKeySchema,
       points: z.number().int().min(0).max(100000),
+      pointsBot: z.number().int().min(0).max(100000).optional(),
     }),
-    response: z.object({ ok: z.boolean(), points: z.number() }),
+    response: z.object({
+      ok: z.boolean(),
+      points: z.number(),
+      pointsBot: z.number().optional(),
+    }),
     async handler(ctx, args) {
       args.points = normalizePoints(args.points);
+      if (args.pointsBot !== undefined) {
+        args.pointsBot = normalizePoints(args.pointsBot);
+      }
       const db = ctx.db<typeof schema>();
       const profile = await profileByProof(ctx, {
         profileKey: args.profileKey,
@@ -6787,16 +8281,60 @@ export const Actions = {
       ) {
         points = prevPoints;
       }
+      // ajuste do dono (online em Bronze I, 1.000) ainda
+      // segurando: salvar o total velho do online não sobe
+      // de novo pelo clamp — só o online trava, o modo bot
+      // abaixo segue com o valor dele
+      if (
+        isOwnerProfileName(profile.name) &&
+        (await ownerOnlineRankHoldActive(ctx))
+      ) {
+        points = OWNER_ONLINE_RANK_POINTS;
+      }
+      // Ranqueada Bot: mesma trava, total separado; sem o
+      // campo, o total do servidor fica como está
+      const prevPointsBot = Math.max(
+        pointsOf(profile, "bot"),
+        ...sameName.map((a) => pointsOf(a, "bot")),
+      );
+      let pointsBot =
+        args.pointsBot === undefined
+          ? prevPointsBot
+          : clampPointsDelta(prevPointsBot, args.pointsBot);
+      if (pointsBot > prevPointsBot) {
+        const gainOk = await pointsGainAllowed(
+          ctx,
+          "points_up_profile_total",
+          `${profile.profileId}:bot`,
+          now,
+        );
+        if (!gainOk) pointsBot = prevPointsBot;
+      }
+      if (
+        pointsBot > prevPointsBot &&
+        (await recentForfeitBlocksRaise(ctx, "", profile, now))
+      ) {
+        pointsBot = prevPointsBot;
+      }
+      // ajuste/recuperação do dono segurando a Contra Bot em
+      // Platina IV, 2.655: salvar total velho do modo bot
+      // não move o valor recuperado pelo clamp
+      if (
+        isOwnerProfileName(profile.name) &&
+        (await ownerBotRankHoldActive(ctx))
+      ) {
+        pointsBot = OWNER_BOT_RANK_POINTS;
+      }
       // salva em todas os perfis do mesmo nome: entrar com
       // qualquer uma delas mostra a mesma patente/pontos
       for (const other of sameName) {
         await db
           .update(schema.profiles)
-          .set({ points, updatedAt: now })
+          .set({ points, pointsBot, updatedAt: now })
           .where(eq(schema.profiles.profileId, other.profileId));
       }
       ctx.invalidateQueries();
-      return { ok: true, points };
+      return { ok: true, points, pointsBot };
     },
   }),
 
@@ -6857,7 +8395,7 @@ export const Actions = {
 
   getProfileSettings: defineDurableAction({
     description:
-      "Devolve os ajustes salvos no perfil do jogador (arma, arena, FPS, gráficos Baixo/Alto, música, personagem, skin, layout e transparência dos botões), provado pela chave do perfil dele; sem chave do perfil válida ou sem ajuste salvo devolve null.",
+      "Devolve os ajustes salvos no perfil do jogador (arma, arena, FPS, gráficos Baixo/Alto, música, personagem, skin, modo ranqueado escolhido pra patente do menu, layout e transparência dos botões), provado pela chave do perfil dele; sem chave do perfil válida ou sem ajuste salvo devolve null.",
     request: z.object({ profileKey: profileKeySchema }),
     response: z.object({ settings: profileSettingsSchema.nullable() }),
     async handler(ctx, args) {
@@ -6906,6 +8444,9 @@ export const Actions = {
           setRedCharacter: st.redCharacter,
           setSkin: st.skin,
           setDifficulty: st.difficulty,
+          // cliente antigo (sem o campo) ou leitura devolvida
+          // não apaga a escolha já salva na conta
+          setRankedKind: st.rankedKind ?? profile.setRankedKind,
           setControlsOpacity: st.controlsOpacity,
           updatedAt: now,
         })

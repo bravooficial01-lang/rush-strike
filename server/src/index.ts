@@ -332,7 +332,11 @@ const server = Bun.serve({
     const pathname = url.pathname;
 
     if (pathname === "/health" && req.method === "GET") {
-      return Response.json({ ok: true, game: "Rush Strike" });
+      // marcador de build: prova qual código tá no ar no link
+      // público (comparar com o rodapé da entrada do jogo e
+      // com BUILD_MARKER em actions.ts/App.tsx). A versão
+      // mostrada no jogo continua v1.0.
+      return Response.json({ ok: true, game: "Rush Strike", build: "b20261229-1" });
     }
 
     if (pathname === "/actions" && req.method === "POST") {
