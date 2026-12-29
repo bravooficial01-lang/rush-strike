@@ -189,6 +189,14 @@ export const profiles = sqliteTable("profiles", {
   losses: integer("losses").notNull().default(0),
   country: text("country").notNull().default("BR"),
   verified: integer("verified").notNull().default(0),
+  // ID numérico público do jogador (a partir de 10000001):
+  // único por conta, permanente, é ele que o amigo digita pra
+  // adicionar. Null só até a primeira ação durável depois do
+  // deploy atribuir (ensurePlayerIds em actions.ts, depois da
+  // baixa do Neon); perfis repetidos do mesmo nome compartilham
+  // o mesmo ID (são a mesma conta) e ele nunca muda depois —
+  // nem na fusão do Neon. Não é senha nem chave: pode mostrar.
+  playerId: integer("player_id"),
   // foto de perfil pública escolhida pelo jogador (JPEG
   // quadrado comprimido no aparelho, guardado em ctx.blobs;
   // aqui fica só a chave). Aparece pra todo mundo: banner do
@@ -302,6 +310,8 @@ export const actionAttempts = sqliteTable(
         "points_up_profile_total",
         "profile_settings",
         "avatar_photo",
+        "friend_search",
+        "friend_request",
         "music_seed",
       ],
     }).notNull(),
@@ -444,4 +454,26 @@ export const profileControlSpots = sqliteTable(
     scale: real("scale").notNull(),
   },
   (t) => [primaryKey({ columns: [t.profileId, t.control] })],
+);
+
+// Amigos: um pedido/amizade por par de IDs de jogador
+// (requester pediu, addressee recebeu). status pending =
+// pedido esperando resposta; accepted = amigos. Recusar ou
+// remover apaga a linha (e a exclusão espelha no Neon igual
+// às contas). Chave pelo ID numérico público, não pelo
+// profile_id interno: perfil repetido do mesmo nome tem o
+// mesmo ID, então a amizade vale pra conta, não pra uma
+// linha só. Nunca guarda senha nem chave de perfil.
+export const profileFriends = sqliteTable(
+  "profile_friends",
+  {
+    requesterPlayerId: integer("requester_player_id").notNull(),
+    addresseePlayerId: integer("addressee_player_id").notNull(),
+    status: text("status", { enum: ["pending", "accepted"] })
+      .notNull()
+      .default("pending"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.requesterPlayerId, t.addresseePlayerId] })],
 );

@@ -3,7 +3,25 @@
 Jogo de tiro x1 pra celular (React + TypeScript no cliente, ações de
 servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
-Versão do jogo neste pacote: **v218** (rodapé do jogo: v1.0).
+Versão do jogo neste pacote: **v219** (rodapé do jogo: v1.0).
+
+Novidade da v219: ID do jogador + amigos. Cada conta ganha um
+ID numérico único e permanente (a partir de 10000001, na ordem
+de criação; contas existentes inclusive danielserra ganham o
+delas na primeira ação durável depois do deploy, depois da
+baixa do Neon, sem mudar pontos/rank/XP/senha/verificado).
+ID visível no Meu Perfil e na tela Amigos (botão no lobby),
+com copiar. Tela Amigos: meu ID, buscar por ID (nome, patente,
+nível, verificado se tiver), Adicionar, pedidos recebidos
+Aceitar/Recusar, pedidos enviados pendentes e lista de amigos
+com remover. Não adiciona a si mesmo nem duplica pedido/
+amizade. Persistido no servidor (profile_friends, migração
+0041) e espelhado no Neon igual às contas, sem vazar senha/
+chave. Sala X1 continua por código. A janela curta de
+reivindicação da v218 foi fechada de vez depois que o dono
+entrou e definiu a senha: só saber o nome não abre conta
+nenhuma. Testado com duas contas: buscar ID, enviar, aceitar,
+listar, remover, recusar e ID igual ao reentrar.
 
 Novidade da v218: print real do dono no Render às 20:11,
 depois do deploy do commit 6c9f430 já Live — aba ENTRAR,

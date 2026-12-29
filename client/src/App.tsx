@@ -461,6 +461,11 @@ const FIELDS = actionFields<typeof Actions>();
 // novo.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
+// ID do jogador + amigos: cartão público e listas vindas do
+// servidor (nome, patente, XP/nível, selo, foto pública)
+type FriendsData = ApiResponse<typeof api, "getFriends">;
+type FriendCard = FriendsData["friends"][number];
+type FriendSearch = ApiResponse<typeof api, "searchPlayerById">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
 // miniaturas dos cartões de arena embutidas como texto
@@ -526,6 +531,7 @@ type MenuView =
   | "local"
   | "online"
   | "ranking"
+  | "friends"
   | "profile"
   | "characters"
   | "settings";
@@ -3844,6 +3850,42 @@ function LobbyIcon({
   );
 }
 
+// Linha de jogador na tela Amigos (resultado da busca,
+// pedido recebido/enviado e amigo): foto pública ou inicial,
+// nome com selo se tiver, patente, nível e ID — sem emoji.
+function FriendRow({
+  card,
+  children,
+}: {
+  card: FriendCard;
+  children?: ReactNode;
+}) {
+  const rank = rankOf(card.points);
+  const lvl = profileLevel(card.xp);
+  return (
+    <li className="friend-row">
+      <span className="friend-avatar" aria-hidden="true">
+        {card.avatarUrl ? (
+          <img src={card.avatarUrl} alt="" />
+        ) : (
+          <span>{(card.name.trim()[0] ?? "?").toUpperCase()}</span>
+        )}
+      </span>
+      <span className="friend-main">
+        <b className="friend-name">
+          {card.verified && <VerifiedBadge />}
+          <span>{card.name}</span>
+        </b>
+        <small className="friend-sub">
+          <RankEmblem name={rank.name} pips={rank.divIdx + 1} />
+          {card.rank} · Nv. {lvl.level} · ID {card.playerId}
+        </small>
+      </span>
+      {children}
+    </li>
+  );
+}
+
 // Silhueta limpa de cada arma (grade da Ranqueada BR):
 // desenho próprio em vetor, uma forma reconhecível por arma
 // — AK com carregador curvo, escopeta com pump, P40 compacta
@@ -4226,6 +4268,17 @@ function BravoGame() {
   } | null>(null);
   const [rankBusy, setRankBusy] = useState(false);
   const [rankError, setRankError] = useState("");
+  // ID numérico do jogador (permanente, servidor manda ao
+  // entrar e na tela Amigos) + lista de amigos/pedidos
+  const [myPlayerId, setMyPlayerId] = useState<number | null>(null);
+  const [friendsData, setFriendsData] = useState<FriendsData | null>(null);
+  const [friendsBusy, setFriendsBusy] = useState(false);
+  const [friendsError, setFriendsError] = useState("");
+  const [friendsMsg, setFriendsMsg] = useState("");
+  const [friendIdDraft, setFriendIdDraft] = useState("");
+  const [friendSearch, setFriendSearch] = useState<FriendSearch | null>(null);
+  const [friendActionBusy, setFriendActionBusy] = useState(false);
+  const [copiedPlayerId, setCopiedPlayerId] = useState(false);
   // conta do jogador com nome de usuário e senha (sem
   // e-mail), como na v177: Entrar/Criar Conta antes do menu.
   // Ao abrir o jogo, o perfil salvo neste aparelho que já
@@ -5823,6 +5876,142 @@ function BravoGame() {
     [profileProof, applyOnlineRecord, syncProfile],
   );
 
+  // ---------- ID do jogador + amigos ----------
+  // Meu ID, buscar pelo ID do amigo, pedido, aceitar/recusar
+  // e remover: tudo no servidor, provado pela chave do
+  // perfil. Sala X1 continua por código, como sempre.
+  const loadFriends = useCallback(async (quiet = false) => {
+    const proof = profileProof();
+    if (!proof.profileKey) return;
+    if (!quiet) setFriendsBusy(true);
+    try {
+      const res = await api.getFriends({ profileKey: proof.profileKey });
+      if (res.ok) {
+        setFriendsData(res);
+        if (res.myPlayerId) setMyPlayerId(res.myPlayerId);
+        if (!quiet) setFriendsError("");
+      } else if (!quiet) {
+        setFriendsError(res.error ?? "Não consegui carregar teus amigos agora.");
+      }
+    } catch {
+      if (!quiet) {
+        setFriendsError(
+          "Sem conexão com o servidor pra carregar teus amigos. Confere a internet e toca em Atualizar!",
+        );
+      }
+    } finally {
+      if (!quiet) setFriendsBusy(false);
+    }
+  }, [profileProof]);
+
+  // abrir a tela Amigos (ou o perfil, pro ID aparecer) busca
+  // os dados mais novos; entrar na conta já busca em silêncio
+  // pro selo de pedidos no lobby e pro ID no perfil
+  useEffect(() => {
+    if (screen === "menu" && menuView === "friends") void loadFriends();
+    if (screen === "menu" && menuView === "profile" && !viewedProfile) {
+      void loadFriends(true);
+    }
+  }, [screen, menuView, viewedProfile, loadFriends]);
+  useEffect(() => {
+    if (loggedIn && savedProfileKey) void loadFriends(true);
+  }, [loggedIn, savedProfileKey, loadFriends]);
+
+  const copyPlayerId = async () => {
+    if (!myPlayerId) return;
+    unlockAudio();
+    const text = String(myPlayerId);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "0";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    setCopiedPlayerId(ok);
+    setFriendsMsg(
+      ok
+        ? `ID ${text} copiado! Manda pro teu amigo te adicionar.`
+        : `Teu ID é ${text} — anota ele pra mandar pro teu amigo.`,
+    );
+    window.setTimeout(() => setCopiedPlayerId(false), 2500);
+  };
+
+  const searchFriend = async () => {
+    const digits = friendIdDraft.replace(/\D/g, "");
+    if (!digits) {
+      setFriendsError("Digita o ID do teu amigo pra buscar ele.");
+      setFriendSearch(null);
+      return;
+    }
+    const proof = profileProof();
+    if (!proof.profileKey) {
+      setFriendsError("Entra na tua conta pra buscar um amigo pelo ID.");
+      return;
+    }
+    unlockAudio();
+    setFriendActionBusy(true);
+    setFriendsError("");
+    setFriendsMsg("");
+    try {
+      const res = await api.searchPlayerById({
+        profileKey: proof.profileKey,
+        playerId: Number(digits),
+      });
+      setFriendSearch(res.player ? res : null);
+      if (!res.ok) setFriendsError(res.error ?? "Não achei esse ID.");
+    } catch {
+      setFriendSearch(null);
+      setFriendsError("Sem conexão com o servidor. Confere a internet e tenta de novo!");
+    } finally {
+      setFriendActionBusy(false);
+    }
+  };
+
+  const friendAction = async (
+    run: (profileKey: string) => Promise<FriendSearch>,
+    doneMsg: (res: FriendSearch) => string,
+  ) => {
+    const proof = profileProof();
+    if (!proof.profileKey || friendActionBusy) return;
+    unlockAudio();
+    setFriendActionBusy(true);
+    setFriendsError("");
+    setFriendsMsg("");
+    try {
+      const res = await run(proof.profileKey);
+      if (res.ok) {
+        setFriendsMsg(doneMsg(res));
+        if (friendSearch?.player?.playerId === res.player?.playerId) {
+          setFriendSearch(res);
+        }
+        await loadFriends(true);
+      } else {
+        setFriendsError(res.error ?? "Não consegui fazer isso agora. Tenta de novo!");
+        if (res.player) setFriendSearch(res);
+      }
+    } catch {
+      setFriendsError("Sem conexão com o servidor. Confere a internet e tenta de novo!");
+    } finally {
+      setFriendActionBusy(false);
+    }
+  };
+
   // ---------- conta do jogador (nome + senha) ----------
   // o nome vem da conta: não tem campo de nome solto na tela online
   // ajustes guardados no perfil (arma, arena, FPS, gráficos,
@@ -5858,6 +6047,7 @@ function BravoGame() {
         wins?: number;
         losses?: number;
         country?: string;
+        playerId?: number | null;
       },
       // conta que já existia (entrou/reabriu), não conta nova:
       // só nela vale a trava contra snapshot velho abaixo
@@ -5906,6 +6096,12 @@ function BravoGame() {
       setRemoveProfileToken("");
       setProfileRefreshFailed(false);
       applyMyVerified(verified);
+      // ID desta conta (trocar de conta troca o ID mostrado;
+      // sem ID na resposta, a tela Amigos busca no servidor)
+      setMyPlayerId(stats?.playerId ?? null);
+      setFriendsData(null);
+      setFriendSearch(null);
+      setFriendIdDraft("");
       // nível/histórico são DESTA conta: adota os números que o
       // servidor devolveu pra ela (sem número, zera — o sync em
       // seguida confirma), com a trava de snapshot velho
@@ -6025,6 +6221,7 @@ function BravoGame() {
               wins: res.wins,
               losses: res.losses,
               country: res.country,
+              playerId: res.playerId,
             },
             true,
           );
@@ -6255,6 +6452,7 @@ function BravoGame() {
           wins: res.wins,
           losses: res.losses,
           country: res.country,
+          playerId: res.playerId,
         },
         !res.created,
       );
@@ -8127,6 +8325,23 @@ function BravoGame() {
                           <LobbyIcon name="trofeu" />
                           <span>Top Regional</span>
                         </button>
+                        <button
+                          type="button"
+                          className="lobby-side-btn"
+                          aria-label={`Amigos: teu ID, adicionar amigo pelo ID e pedidos de amizade${friendsData && friendsData.incoming.length > 0 ? `. ${friendsData.incoming.length} ${friendsData.incoming.length === 1 ? "pedido esperando" : "pedidos esperando"} resposta` : ""}`}
+                          onClick={() => {
+                            unlockAudio();
+                            setMenuView("friends");
+                          }}
+                        >
+                          <LobbyIcon name="dois" />
+                          <span>Amigos</span>
+                          {friendsData && friendsData.incoming.length > 0 && (
+                            <span className="lobby-side-badge" aria-hidden="true">
+                              {friendsData.incoming.length}
+                            </span>
+                          )}
+                        </button>
                       </div>
 
                       <div className="lobby-spacer" aria-hidden="true" />
@@ -8352,6 +8567,11 @@ function BravoGame() {
               {menuView === "ranking" && (
                 <h1 className="game-title small">
                   ⭐ TOP <span className="a">REGIONAL</span>
+                </h1>
+              )}
+              {menuView === "friends" && (
+                <h1 className="game-title small">
+                  MEUS <span className="a">AMIGOS</span>
                 </h1>
               )}
               {menuView === "profile" && (
@@ -8946,6 +9166,288 @@ function BravoGame() {
                   </section>
                 )}
 
+                {menuView === "friends" && (
+                  <section className="card friends-screen" aria-label="Amigos">
+                    <div className="player-id-panel">
+                      <span className="field-label">MEU ID</span>
+                      <div className="player-id-row">
+                        <b className="player-id-value">
+                          {myPlayerId ?? "—"}
+                        </b>
+                        <button
+                          type="button"
+                          className="ghost player-id-copy"
+                          disabled={!myPlayerId}
+                          aria-label={
+                            myPlayerId
+                              ? `Copiar meu ID ${myPlayerId}`
+                              : "Copiar meu ID"
+                          }
+                          onClick={() => void copyPlayerId()}
+                        >
+                          <LobbyIcon
+                            name={copiedPlayerId ? "check" : "copiar"}
+                          />
+                          {copiedPlayerId ? "COPIADO" : "COPIAR"}
+                        </button>
+                      </div>
+                      <p className="card-note">
+                        Manda teu ID pro teu amigo: ele digita aqui embaixo
+                        e te adiciona. Pra jogar junto, a sala continua por
+                        código na Sala X1.
+                      </p>
+                    </div>
+
+                    <span className="field-label">ADICIONAR AMIGO</span>
+                    <form
+                      className="friend-search-row"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void searchFriend();
+                      }}
+                    >
+                      <input
+                        className="code-input friend-id-input"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        aria-label="ID do amigo"
+                        placeholder="ID do amigo"
+                        value={friendIdDraft}
+                        onChange={(e) => {
+                          setFriendIdDraft(
+                            e.target.value.replace(/\D/g, "").slice(0, 9),
+                          );
+                          setFriendSearch(null);
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        className="big friend-search-btn"
+                        disabled={friendActionBusy}
+                      >
+                        {friendActionBusy ? "BUSCANDO…" : "BUSCAR"}
+                      </button>
+                    </form>
+                    {friendsError && (
+                      <p role="alert" className="menu-error">
+                        {friendsError}
+                      </p>
+                    )}
+                    {friendsMsg && (
+                      <p className="card-note" aria-live="polite">
+                        {friendsMsg}
+                      </p>
+                    )}
+                    {friendSearch?.player && (
+                      <ul className="friend-list" aria-label="Resultado da busca">
+                        <FriendRow card={friendSearch.player}>
+                          {friendSearch.relation === "none" && (
+                            <button
+                              type="button"
+                              className="big friend-act"
+                              disabled={friendActionBusy}
+                              aria-label={`Adicionar ${friendSearch.player.name} como amigo`}
+                              onClick={() =>
+                                void friendAction(
+                                  (profileKey) =>
+                                    api.sendFriendRequest({
+                                      profileKey,
+                                      playerId: friendSearch.player!.playerId,
+                                    }),
+                                  (res) =>
+                                    `Pedido enviado pra ${res.player?.name ?? "teu amigo"}! Quando ele aceitar, ele entra na tua lista.`,
+                                )
+                              }
+                            >
+                              ADICIONAR
+                            </button>
+                          )}
+                          {friendSearch.relation === "pending_out" && (
+                            <span className="friend-state">PEDIDO ENVIADO</span>
+                          )}
+                          {friendSearch.relation === "pending_in" && (
+                            <button
+                              type="button"
+                              className="big friend-act"
+                              disabled={friendActionBusy}
+                              aria-label={`Aceitar o pedido de ${friendSearch.player.name}`}
+                              onClick={() =>
+                                void friendAction(
+                                  (profileKey) =>
+                                    api.respondFriendRequest({
+                                      profileKey,
+                                      playerId: friendSearch.player!.playerId,
+                                      accept: true,
+                                    }),
+                                  (res) =>
+                                    `${res.player?.name ?? "Ele"} agora é teu amigo!`,
+                                )
+                              }
+                            >
+                              ACEITAR
+                            </button>
+                          )}
+                          {friendSearch.relation === "friend" && (
+                            <span className="friend-state">JÁ É TEU AMIGO</span>
+                          )}
+                          {friendSearch.relation === "self" && (
+                            <span className="friend-state">ESSE É VOCÊ</span>
+                          )}
+                        </FriendRow>
+                      </ul>
+                    )}
+
+                    <div className="rank-head">
+                      <span className="field-label">
+                        PEDIDOS RECEBIDOS
+                        {friendsData && friendsData.incoming.length > 0
+                          ? ` (${friendsData.incoming.length})`
+                          : ""}
+                      </span>
+                      <button
+                        type="button"
+                        className="ghost rank-refresh"
+                        disabled={friendsBusy}
+                        aria-label="Atualizar amigos e pedidos"
+                        onClick={() => {
+                          unlockAudio();
+                          void loadFriends();
+                        }}
+                      >
+                        <LobbyIcon name="atualizar" />
+                        {friendsBusy ? "…" : "Atualizar"}
+                      </button>
+                    </div>
+                    {friendsData && friendsData.incoming.length === 0 && (
+                      <p className="card-note">Nenhum pedido esperando.</p>
+                    )}
+                    {friendsData && friendsData.incoming.length > 0 && (
+                      <ul className="friend-list" aria-label="Pedidos de amizade recebidos">
+                        {friendsData.incoming.map((card) => (
+                          <FriendRow key={card.playerId} card={card}>
+                            <span className="friend-actions">
+                              <button
+                                type="button"
+                                className="big friend-act"
+                                disabled={friendActionBusy}
+                                aria-label={`Aceitar o pedido de ${card.name}`}
+                                onClick={() =>
+                                  void friendAction(
+                                    (profileKey) =>
+                                      api.respondFriendRequest({
+                                        profileKey,
+                                        playerId: card.playerId,
+                                        accept: true,
+                                      }),
+                                    (res) =>
+                                      `${res.player?.name ?? card.name} agora é teu amigo!`,
+                                  )
+                                }
+                              >
+                                ACEITAR
+                              </button>
+                              <button
+                                type="button"
+                                className="ghost friend-act"
+                                disabled={friendActionBusy}
+                                aria-label={`Recusar o pedido de ${card.name}`}
+                                onClick={() =>
+                                  void friendAction(
+                                    (profileKey) =>
+                                      api.respondFriendRequest({
+                                        profileKey,
+                                        playerId: card.playerId,
+                                        accept: false,
+                                      }),
+                                    () => `Pedido de ${card.name} recusado.`,
+                                  )
+                                }
+                              >
+                                RECUSAR
+                              </button>
+                            </span>
+                          </FriendRow>
+                        ))}
+                      </ul>
+                    )}
+
+                    <span className="field-label">
+                      MEUS AMIGOS
+                      {friendsData
+                        ? ` (${friendsData.friends.length})`
+                        : ""}
+                    </span>
+                    {!friendsData && (
+                      <p className="card-note">Carregando teus amigos…</p>
+                    )}
+                    {friendsData && friendsData.friends.length === 0 && (
+                      <p className="card-note">
+                        Ainda sem amigos aqui. Pede o ID do teu amigo e
+                        adiciona ele aqui em cima!
+                      </p>
+                    )}
+                    {friendsData && friendsData.friends.length > 0 && (
+                      <ul className="friend-list" aria-label="Meus amigos">
+                        {friendsData.friends.map((card) => (
+                          <FriendRow key={card.playerId} card={card}>
+                            <button
+                              type="button"
+                              className="ghost friend-act"
+                              disabled={friendActionBusy}
+                              aria-label={`Remover ${card.name} dos amigos`}
+                              onClick={() =>
+                                void friendAction(
+                                  (profileKey) =>
+                                    api.removeFriend({
+                                      profileKey,
+                                      playerId: card.playerId,
+                                    }),
+                                  () => `${card.name} saiu da tua lista de amigos.`,
+                                )
+                              }
+                            >
+                              REMOVER
+                            </button>
+                          </FriendRow>
+                        ))}
+                      </ul>
+                    )}
+
+                    {friendsData && friendsData.outgoing.length > 0 && (
+                      <>
+                        <span className="field-label">PEDIDOS ENVIADOS</span>
+                        <ul className="friend-list" aria-label="Pedidos de amizade enviados">
+                          {friendsData.outgoing.map((card) => (
+                            <FriendRow key={card.playerId} card={card}>
+                              <span className="friend-actions">
+                                <span className="friend-state">PENDENTE</span>
+                                <button
+                                  type="button"
+                                  className="ghost friend-act"
+                                  disabled={friendActionBusy}
+                                  aria-label={`Cancelar o pedido pra ${card.name}`}
+                                  onClick={() =>
+                                    void friendAction(
+                                      (profileKey) =>
+                                        api.removeFriend({
+                                          profileKey,
+                                          playerId: card.playerId,
+                                        }),
+                                      () => `Pedido pra ${card.name} cancelado.`,
+                                    )
+                                  }
+                                >
+                                  CANCELAR
+                                </button>
+                              </span>
+                            </FriendRow>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                  </section>
+                )}
+
                 {menuView === "ranking" && (
                   <section className="card ranking" aria-label="Top Regional de jogadores">
                     {(() => {
@@ -9370,6 +9872,47 @@ function BravoGame() {
                             xpNeed={lvl.need}
                             xpToNext={lvl.toNext}
                           />
+                          <div className="player-id-panel profile-id-panel">
+                            <span className="field-label">MEU ID</span>
+                            <div className="player-id-row">
+                              <b className="player-id-value">
+                                {myPlayerId ?? "—"}
+                              </b>
+                              <button
+                                type="button"
+                                className="ghost player-id-copy"
+                                disabled={!myPlayerId}
+                                aria-label={
+                                  myPlayerId
+                                    ? `Copiar meu ID ${myPlayerId}`
+                                    : "Copiar meu ID"
+                                }
+                                onClick={() => void copyPlayerId()}
+                              >
+                                <LobbyIcon
+                                  name={copiedPlayerId ? "check" : "copiar"}
+                                />
+                                {copiedPlayerId ? "COPIADO" : "COPIAR"}
+                              </button>
+                              <button
+                                type="button"
+                                className="ghost player-id-friends"
+                                aria-label="Abrir Amigos pra adicionar pelo ID"
+                                onClick={() => {
+                                  unlockAudio();
+                                  setMenuView("friends");
+                                }}
+                              >
+                                <LobbyIcon name="dois" />
+                                AMIGOS
+                              </button>
+                            </div>
+                            {copiedPlayerId && friendsMsg && (
+                              <p className="card-note" aria-live="polite">
+                                {friendsMsg}
+                              </p>
+                            )}
+                          </div>
                           <span className="field-label profile-stats-label">
                             <LobbyIcon name="globo" />
                             ESTATÍSTICAS · RANQUEADA BR

@@ -228,6 +228,9 @@ const TABLES: DurableTable[] = [
       int("losses"),
       text("country"),
       int("verified"),
+      // ID numérico público do jogador: permanente, a fusão
+      // nunca apaga nem troca um ID já atribuído
+      int("player_id"),
       text("avatar_blob_key"),
       text("set_weapon"),
       text("set_red_weapon"),
@@ -303,6 +306,26 @@ const TABLES: DurableTable[] = [
       real("x"),
       real("y"),
       real("scale"),
+    ],
+  },
+  {
+    // amigos/pedidos pelo ID numérico dos dois lados: espelha
+    // igual às contas; recusar/remover apaga a linha dos dois
+    // lados (exclusão de linha vista na baixa, como o logout)
+    name: "profile_friends",
+    primaryKey: ["requester_player_id", "addressee_player_id"],
+    local: schema.profileFriends,
+    localPk: [
+      schema.profileFriends.requesterPlayerId,
+      schema.profileFriends.addresseePlayerId,
+    ],
+    versioned: true,
+    columns: [
+      int("requester_player_id"),
+      int("addressee_player_id"),
+      text("status"),
+      bigint("created_at"),
+      bigint("updated_at"),
     ],
   },
   {
@@ -520,6 +543,18 @@ export function mergeMirrorRow(
     }
     return base;
   }
+  if (tableName === "profile_friends") {
+    // amizade aceita nunca volta a ser pedido pendente por
+    // cópia velha (recusar/remover é exclusão da linha, não
+    // volta pra pending)
+    if (local.status === "accepted" && remote.status !== "accepted") {
+      return { ...local };
+    }
+    if (remote.status === "accepted" && local.status !== "accepted") {
+      return { ...remote };
+    }
+    return remoteAt > localAt ? { ...remote } : { ...local };
+  }
   if (tableName !== "profiles" && tableName !== "players") {
     // profile_saves: versão mais recente; empate fica com o
     // local (baixar a mesma linha não apaga sessão daqui)
@@ -548,6 +583,13 @@ export function mergeMirrorRow(
     if (!base.password_hash) {
       base.password_hash = local.password_hash ?? remote.password_hash ?? null;
     }
+    // ID do jogador é permanente: cópia sem ID nunca apaga o
+    // ID atribuído, e divergência (dois servidores atribuíram
+    // antes de sincronizar) converge pro menor dos dois
+    const playerIds = [local.player_id, remote.player_id]
+      .map((v) => Number(v ?? 0))
+      .filter((v) => v > 0);
+    base.player_id = playerIds.length > 0 ? Math.min(...playerIds) : null;
   }
   const created = [local.created_at, remote.created_at]
     .map((v) => Number(v ?? 0))
@@ -750,6 +792,9 @@ export async function neonPush(ctx: Ctx): Promise<void> {
             if ((PROGRESS_COLUMNS as readonly string[]).includes(col)) {
               return `"${col}" = CASE WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
             }
+            if (col === "player_id") {
+              return `"${col}" = CASE WHEN ${existing(col)} IS NULL THEN ${incoming(col)} WHEN ${incoming(col)} IS NULL THEN ${existing(col)} ELSE LEAST(${existing(col)}, ${incoming(col)}) END`;
+            }
             if (col === "verified") {
               return `"${col}" = GREATEST(COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0))`;
             }
@@ -769,7 +814,9 @@ export async function neonPush(ctx: Ctx): Promise<void> {
           ? ` WHERE ${existing("status")} = 'active' AND ${incomingNewer}`
           : table.name === "profile_saves"
             ? ` WHERE ${incomingNewer}`
-            : "";
+            : table.name === "profile_friends"
+              ? ` WHERE (${existing("status")} = 'pending' AND ${incoming("status")} = 'accepted') OR (${incomingNewer} AND NOT (${existing("status")} = 'accepted' AND ${incoming("status")} = 'pending'))`
+              : "";
       const conflict = table.primaryKey.map((c) => `"${c}"`).join(", ");
       for (let i = 0; i < changed.length; i += 50) {
         const batch = changed.slice(i, i + 50);

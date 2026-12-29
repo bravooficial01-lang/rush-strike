@@ -72,6 +72,12 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
       // ela sem senha e sobe pro Neon aqui também; o Entrar
       // define a senha uma vez e fecha a janela.
       await repairOwnerMirrorRows(ctx);
+      // ID do jogador: conta que já existia (inclusive a do
+      // dono) ganha o ID numérico permanente aqui, depois da
+      // baixa do Neon e antes da ação responder — migração
+      // local sozinha pegaria zero linhas no servidor externo,
+      // igual ao reparo acima. Quem já tem ID não muda nunca.
+      await ensurePlayerIds(ctx);
       const result = await spec.handler(ctx, args);
       await neonPush(ctx);
       return result;
@@ -1771,6 +1777,9 @@ const profileSchema = z.object({
   rank: z.string(),
   // selo de verificado de influenciador do perfil (só o do dono)
   verified: z.boolean(),
+  // ID numérico público do jogador (permanente, pra amigo
+  // adicionar): null só se a atribuição falhar nesta chamada
+  playerId: z.number().nullable().optional(),
   // XP/nível, histórico e país DESTA conta: o menu já abre com
   // os números dela, nunca com os da conta anterior neste
   // celular (trocar de conta não herda nível de ninguém)
@@ -2121,7 +2130,12 @@ const OWNER_RESTORE_WINS = 7; // 2 que ele já tinha + 5 da subida
 // e fecha antes disso assim que a senha dele for definida
 // no Entrar; depois, só senha certa/chave válida, como
 // qualquer conta
-const OWNER_CLAIM_UNTIL_MS = 1798513200000; // 2026-12-29 00:00 -03
+// JANELA FECHADA (2026-12-28, depois que o dono entrou e
+// confirmou a conta recuperada com a senha definida): só
+// saber o nome exato não reivindica nem define senha de
+// conta nenhuma — vale senha certa, chave salva validada ou
+// dono dentro do app, como qualquer conta.
+const OWNER_CLAIM_UNTIL_MS = 0;
 // janela da restauração pro Ouro IV: 7 dias a partir do
 // relato (2026-12-28 19:16 -03), tempo de publicar no
 // Render/Fly e ele entrar de novo; vencida, o piso volta pro
@@ -2465,6 +2479,7 @@ async function repairOwnerMirrorRows(ctx: Ctx): Promise<void> {
           losses,
           country: exactPlayers[0]?.country ?? "BR",
           verified: 1,
+          playerId: null,
           avatarBlobKey: null,
           setWeapon: null,
           setRedWeapon: null,
@@ -2785,6 +2800,246 @@ async function profileByKey(
   profileKey: string | undefined,
 ): Promise<ProfileRow | null> {
   return profileByKeyRaw(ctx, profileKey);
+}
+
+// ---------- ID do jogador + amigos ----------
+// Cada conta tem um ID numérico público, único e permanente
+// (a partir de 10000001, na ordem em que as contas foram
+// criadas): é ele que aparece no Meu Perfil e na tela Amigos,
+// e é ele que o amigo digita pra buscar e adicionar. Conta
+// que já existia ganha o ID na primeira ação durável depois
+// do deploy (ensurePlayerIds, entre a baixa do Neon e a
+// ação, igual ao reparo do dono) sem mudar pontos, patente,
+// XP, senha nem selo. Perfis repetidos do mesmo nome são a
+// mesma conta e compartilham o mesmo ID. O ID espelha no
+// Neon junto com o perfil e a fusão nunca apaga nem troca um
+// ID já atribuído (server/src/neon.ts). ID não é senha nem
+// chave de perfil: mostrar/buscar por ele não abre conta de
+// ninguém — toda ação de amigo exige a chave do perfil de
+// quem pede, e a resposta só leva nome, patente, nível/XP,
+// selo e foto pública.
+const PLAYER_ID_START = 10_000_001;
+
+async function ensurePlayerIds(ctx: Ctx): Promise<void> {
+  try {
+    const db = ctx.db<typeof schema>();
+    const rows = await db.select().from(schema.profiles);
+    if (rows.length === 0) return;
+    // uma conta = um nome (maiúscula/minúscula não separa)
+    const groups = new Map<string, ProfileRow[]>();
+    for (const row of rows) {
+      const key = nameKey(row.name);
+      const group = groups.get(key) ?? [];
+      group.push(row);
+      groups.set(key, group);
+    }
+    const ordered = [...groups.values()].sort(
+      (a, b) =>
+        Math.min(...a.map((r) => r.createdAt)) -
+        Math.min(...b.map((r) => r.createdAt)),
+    );
+    // ID que cada conta já tem (o menor, se linhas repetidas
+    // divergirem) e quem é dono de cada ID: se dois servidores
+    // atribuíram o mesmo ID pra contas diferentes antes de
+    // sincronizar, a conta mais antiga fica com ele e a outra
+    // ganha um novo — unicidade vale mais que o número que
+    // ela mostrou por instantes sem sincronizar
+    const claimed = new Map<number, ProfileRow[]>();
+    for (const group of ordered) {
+      const ids = group
+        .map((r) => r.playerId)
+        .filter((v): v is number => v !== null && v >= PLAYER_ID_START);
+      if (ids.length > 0 && !claimed.has(Math.min(...ids))) {
+        claimed.set(Math.min(...ids), group);
+      }
+    }
+    let next =
+      Math.max(
+        PLAYER_ID_START - 1,
+        ...rows.map((r) => r.playerId ?? 0),
+      ) + 1;
+    const now = Date.now();
+    for (const group of ordered) {
+      const ids = group
+        .map((r) => r.playerId)
+        .filter((v): v is number => v !== null && v >= PLAYER_ID_START);
+      let playerId = ids.length > 0 ? Math.min(...ids) : null;
+      if (playerId === null || claimed.get(playerId) !== group) {
+        playerId = next;
+        next += 1;
+        claimed.set(playerId, group);
+      }
+      for (const row of group) {
+        if (row.playerId !== playerId) {
+          await db
+            .update(schema.profiles)
+            .set({ playerId, updatedAt: now })
+            .where(eq(schema.profiles.profileId, row.profileId));
+          row.playerId = playerId;
+        }
+      }
+    }
+  } catch (error) {
+    // ID não pode derrubar entrar/jogar: tenta de novo na
+    // próxima ação durável
+    console.warn(
+      "ID do jogador: não consegui atribuir agora, tento de novo na próxima ação.",
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+
+// cartão público de um jogador pelo ID: só o que qualquer um
+// já vê no Top Regional (nome, patente, pontos, XP/nível,
+// selo, foto pública) — nunca senha, chave ou profile_id
+const friendCardSchema = z.object({
+  playerId: z.number(),
+  name: z.string(),
+  points: z.number(),
+  rank: z.string(),
+  xp: z.number(),
+  verified: z.boolean(),
+  avatarUrl: z.string().nullable(),
+});
+type FriendCard = z.infer<typeof friendCardSchema>;
+
+const friendRelationSchema = z.enum([
+  "none",
+  "self",
+  "friend",
+  "pending_out",
+  "pending_in",
+]);
+type FriendRelation = z.infer<typeof friendRelationSchema>;
+
+const friendsSchema = z.object({
+  ok: z.boolean(),
+  error: z.string().nullable(),
+  myPlayerId: z.number().nullable(),
+  friends: z.array(friendCardSchema),
+  incoming: z.array(friendCardSchema),
+  outgoing: z.array(friendCardSchema),
+});
+type Friends = z.infer<typeof friendsSchema>;
+
+const friendActionSchema = z.object({
+  ok: z.boolean(),
+  error: z.string().nullable(),
+  relation: friendRelationSchema,
+  player: friendCardSchema.nullable(),
+});
+type FriendAction = z.infer<typeof friendActionSchema>;
+
+async function friendCardOf(
+  ctx: Ctx,
+  playerId: number,
+  allProfiles: ProfileRow[],
+): Promise<FriendCard | null> {
+  const rows = allProfiles.filter((a) => a.playerId === playerId);
+  const first = rows[0];
+  if (!first) return null;
+  const points = Math.max(...rows.map((a) => normalizePoints(a.points)));
+  return {
+    playerId,
+    name: first.name,
+    points,
+    rank: rankName(points),
+    xp: Math.max(0, ...rows.map((a) => a.xp)),
+    verified: rows.some((a) => a.verified === 1),
+    avatarUrl: await avatarUrlOf(
+      ctx,
+      rows.find((a) => a.avatarBlobKey)?.avatarBlobKey,
+    ),
+  };
+}
+
+function friendRelationOf(
+  rows: (typeof schema.profileFriends.$inferSelect)[],
+  myPlayerId: number,
+  otherPlayerId: number,
+): FriendRelation {
+  if (myPlayerId === otherPlayerId) return "self";
+  const row = rows.find(
+    (r) =>
+      (r.requesterPlayerId === myPlayerId &&
+        r.addresseePlayerId === otherPlayerId) ||
+      (r.requesterPlayerId === otherPlayerId &&
+        r.addresseePlayerId === myPlayerId),
+  );
+  if (!row) return "none";
+  if (row.status === "accepted") return "friend";
+  return row.requesterPlayerId === myPlayerId
+    ? "pending_out"
+    : "pending_in";
+}
+
+// quem tá pedindo, provado pela chave do perfil, com o ID dele
+async function friendActor(
+  ctx: Ctx,
+  profileKey: string | undefined,
+): Promise<{ profile: ProfileRow; myPlayerId: number } | null> {
+  const profile = await profileByKey(ctx, profileKey);
+  if (!profile) return null;
+  await ensurePlayerIds(ctx);
+  const sameName = await sameNameProfiles(ctx, profile.name);
+  const myPlayerId =
+    profile.playerId ??
+    sameName.find((a) => a.playerId !== null)?.playerId ??
+    null;
+  if (myPlayerId === null) return null;
+  return { profile, myPlayerId };
+}
+
+async function buildFriends(
+  ctx: Ctx,
+  myPlayerId: number,
+): Promise<Friends> {
+  const db = ctx.db<typeof schema>();
+  const allProfiles = await db.select().from(schema.profiles);
+  const rows = await db.select().from(schema.profileFriends);
+  const mine = rows.filter(
+    (r) =>
+      r.requesterPlayerId === myPlayerId ||
+      r.addresseePlayerId === myPlayerId,
+  );
+  const cards = async (ids: number[]): Promise<FriendCard[]> => {
+    const out: FriendCard[] = [];
+    for (const id of [...new Set(ids)]) {
+      const card = await friendCardOf(ctx, id, allProfiles);
+      if (card) out.push(card);
+    }
+    return out.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+  };
+  return {
+    ok: true,
+    error: null,
+    myPlayerId,
+    friends: await cards(
+      mine
+        .filter((r) => r.status === "accepted")
+        .map((r) =>
+          r.requesterPlayerId === myPlayerId
+            ? r.addresseePlayerId
+            : r.requesterPlayerId,
+        ),
+    ),
+    incoming: await cards(
+      mine
+        .filter(
+          (r) =>
+            r.status === "pending" && r.addresseePlayerId === myPlayerId,
+        )
+        .map((r) => r.requesterPlayerId),
+    ),
+    outgoing: await cards(
+      mine
+        .filter(
+          (r) =>
+            r.status === "pending" && r.requesterPlayerId === myPlayerId,
+        )
+        .map((r) => r.addresseePlayerId),
+    ),
+  };
 }
 
 // Ajustes do jogador em colunas próprias do perfil (set_*):
@@ -5088,7 +5343,7 @@ export const Actions = {
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a linha da conta e a chave registrada dela sumiram do servidor externo, a pedido explícito dele há uma janela curta de reivindicação só pro nome exato danielserra e só enquanto não houver senha definida (até 2026-12-28 23:59 -03, fechando assim que a senha for definida): a primeira ação durável recria/restaura a conta dele no mínimo coerente Ouro IV 2.135/verificado/1.200 XP/7 vitórias e o Entrar define a senha digitada uma vez e cai no lobby, sem Criar Conta, sem repetir senha e sem sugerir nome parecido. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono, e conta com senha definida nunca é redefinida pela janela. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a linha da conta e a chave registrada dela sumiram do servidor externo, a pedido explícito dele a janela curta de reivindicação da conta apagada já fechou (o dono entrou e definiu a senha em 2026-12-28): só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono, e conta com senha definida nunca é redefinida pela janela. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -5357,6 +5612,10 @@ export const Actions = {
             points,
             rank: rankName(points),
             verified: profile.verified === 1,
+            playerId:
+              profile.playerId ??
+              sameName.find((a) => a.playerId !== null)?.playerId ??
+              null,
             xp: profile.xp,
             wins: profile.wins,
             losses: profile.losses,
@@ -5673,6 +5932,15 @@ export const Actions = {
                 ? relatedPlayers[0]?.country
                 : undefined) ?? "BR",
           verified: ownerCreating ? 1 : 0,
+          // ID do jogador já nasce com a conta nova: próximo
+          // número livre depois dos IDs que já existem (as
+          // contas antigas ganharam o delas no ensurePlayerIds
+          // antes deste handler) e nunca muda depois
+          playerId:
+            Math.max(
+              PLAYER_ID_START - 1,
+              ...allProfiles.map((a) => a.playerId ?? 0),
+            ) + 1,
           avatarBlobKey: null,
           setWeapon: null,
           setRedWeapon: null,
@@ -5731,6 +5999,7 @@ export const Actions = {
           points: startPoints,
           rank: rankName(startPoints),
           verified: ownerCreating,
+          playerId: profile.playerId,
           xp: profile.xp,
           wins: profile.wins,
           losses: profile.losses,
@@ -5779,6 +6048,10 @@ export const Actions = {
           points,
           rank: rankName(points),
           verified: bySave.verified === 1,
+          playerId:
+            bySave.playerId ??
+            sameName.find((a) => a.playerId !== null)?.playerId ??
+            null,
           xp: Math.max(bySave.xp, ...sameName.map((a) => a.xp)),
           wins: Math.max(bySave.wins, ...sameName.map((a) => a.wins)),
           losses: Math.max(bySave.losses, ...sameName.map((a) => a.losses)),
@@ -6120,6 +6393,331 @@ export const Actions = {
       }
       ctx.invalidateQueries();
       return { ok: true, error: null };
+    },
+  }),
+
+  // ---------- ID do jogador + amigos ----------
+  // Tela Amigos: meu ID, buscar pelo ID do amigo, pedido,
+  // aceitar/recusar e lista de amigos. Tudo provado pela
+  // chave do perfil de quem pede e persistido no servidor
+  // (profile_friends, espelhado no Neon igual às contas).
+  // Sala X1 continua por código, como sempre.
+  getFriends: defineDurableAction({
+    description:
+      "Devolve o ID numérico do jogador e a lista de amigos dele (amigos, pedidos recebidos e pedidos enviados), provado pela chave do perfil.",
+    request: z.object({ profileKey: profileKeySchema }),
+    response: friendsSchema,
+    async handler(ctx, args): Promise<Friends> {
+      const actor = await friendActor(ctx, args.profileKey);
+      if (!actor) {
+        return {
+          ok: false,
+          error: "Entra na tua conta pra ver teus amigos.",
+          myPlayerId: null,
+          friends: [],
+          incoming: [],
+          outgoing: [],
+        };
+      }
+      return buildFriends(ctx, actor.myPlayerId);
+    },
+  }),
+
+  searchPlayerById: defineDurableAction({
+    description:
+      "Busca um jogador pelo ID numérico dele pra adicionar como amigo: devolve nome, patente, nível/XP, selo de verificado se tiver e a relação atual (amigo, pedido pendente ou nenhuma).",
+    request: z.object({
+      profileKey: profileKeySchema,
+      playerId: z.number().int().min(1).max(999_999_999),
+    }),
+    response: friendActionSchema,
+    async handler(ctx, args): Promise<FriendAction> {
+      const actor = await friendActor(ctx, args.profileKey);
+      if (!actor) {
+        return {
+          ok: false,
+          error: "Entra na tua conta pra buscar um amigo pelo ID.",
+          relation: "none",
+          player: null,
+        };
+      }
+      const now = Date.now();
+      if (
+        !(await hitRateLimit(
+          ctx,
+          "friend_search",
+          String(actor.myPlayerId),
+          60,
+          60_000,
+          now,
+        ))
+      ) {
+        return {
+          ok: false,
+          error: "Muitas buscas seguidas. Espera um pouquinho e tenta de novo!",
+          relation: "none",
+          player: null,
+        };
+      }
+      const db = ctx.db<typeof schema>();
+      const allProfiles = await db.select().from(schema.profiles);
+      const player = await friendCardOf(ctx, args.playerId, allProfiles);
+      if (!player) {
+        return {
+          ok: false,
+          error: `Nenhum jogador com o ID ${args.playerId}. Confere o número com teu amigo e tenta de novo!`,
+          relation: "none",
+          player: null,
+        };
+      }
+      const rows = await db.select().from(schema.profileFriends);
+      return {
+        ok: true,
+        error: null,
+        relation: friendRelationOf(rows, actor.myPlayerId, args.playerId),
+        player,
+      };
+    },
+  }),
+
+  sendFriendRequest: defineDurableAction({
+    description:
+      "Manda pedido de amizade pro jogador do ID informado: não adiciona a si mesmo, não duplica pedido nem amizade, e pedido já pendente continua pendente.",
+    request: z.object({
+      profileKey: profileKeySchema,
+      playerId: z.number().int().min(1).max(999_999_999),
+    }),
+    response: friendActionSchema,
+    async handler(ctx, args): Promise<FriendAction> {
+      const actor = await friendActor(ctx, args.profileKey);
+      if (!actor) {
+        return {
+          ok: false,
+          error: "Entra na tua conta pra adicionar um amigo.",
+          relation: "none",
+          player: null,
+        };
+      }
+      const db = ctx.db<typeof schema>();
+      const allProfiles = await db.select().from(schema.profiles);
+      const player = await friendCardOf(ctx, args.playerId, allProfiles);
+      if (!player) {
+        return {
+          ok: false,
+          error: `Nenhum jogador com o ID ${args.playerId}. Confere o número com teu amigo e tenta de novo!`,
+          relation: "none",
+          player: null,
+        };
+      }
+      if (args.playerId === actor.myPlayerId) {
+        return {
+          ok: false,
+          error: "Esse ID é o teu! Pede o ID do teu amigo pra adicionar ele.",
+          relation: "self",
+          player,
+        };
+      }
+      const rows = await db.select().from(schema.profileFriends);
+      const relation = friendRelationOf(
+        rows,
+        actor.myPlayerId,
+        args.playerId,
+      );
+      if (relation === "friend") {
+        return {
+          ok: true,
+          error: null,
+          relation,
+          player,
+        };
+      }
+      if (relation === "pending_out") {
+        return { ok: true, error: null, relation, player };
+      }
+      if (relation === "pending_in") {
+        // ele já te pediu: adicionar de volta aceita o pedido
+        const now = Date.now();
+        await db
+          .update(schema.profileFriends)
+          .set({ status: "accepted", updatedAt: now })
+          .where(
+            and(
+              eq(schema.profileFriends.requesterPlayerId, args.playerId),
+              eq(
+                schema.profileFriends.addresseePlayerId,
+                actor.myPlayerId,
+              ),
+            ),
+          );
+        ctx.invalidateQueries();
+        return { ok: true, error: null, relation: "friend", player };
+      }
+      const now = Date.now();
+      if (
+        !(await hitRateLimit(
+          ctx,
+          "friend_request",
+          String(actor.myPlayerId),
+          30,
+          3_600_000,
+          now,
+        ))
+      ) {
+        return {
+          ok: false,
+          error: "Muitos pedidos seguidos. Espera um pouquinho e tenta de novo!",
+          relation: "none",
+          player,
+        };
+      }
+      await db.insert(schema.profileFriends).values({
+        requesterPlayerId: actor.myPlayerId,
+        addresseePlayerId: args.playerId,
+        status: "pending",
+        createdAt: now,
+        updatedAt: now,
+      });
+      ctx.invalidateQueries();
+      return { ok: true, error: null, relation: "pending_out", player };
+    },
+  }),
+
+  respondFriendRequest: defineDurableAction({
+    description:
+      "Aceita ou recusa um pedido de amizade recebido, pelo ID de quem pediu: aceitar vira amigo na lista dos dois, recusar apaga o pedido.",
+    request: z.object({
+      profileKey: profileKeySchema,
+      playerId: z.number().int().min(1).max(999_999_999),
+      accept: z.boolean(),
+    }),
+    response: friendActionSchema,
+    async handler(ctx, args): Promise<FriendAction> {
+      const actor = await friendActor(ctx, args.profileKey);
+      if (!actor) {
+        return {
+          ok: false,
+          error: "Entra na tua conta pra responder o pedido.",
+          relation: "none",
+          player: null,
+        };
+      }
+      const db = ctx.db<typeof schema>();
+      const allProfiles = await db.select().from(schema.profiles);
+      const player = await friendCardOf(ctx, args.playerId, allProfiles);
+      const rows = await db.select().from(schema.profileFriends);
+      const relation = friendRelationOf(
+        rows,
+        actor.myPlayerId,
+        args.playerId,
+      );
+      if (relation !== "pending_in") {
+        return {
+          ok: false,
+          error:
+            relation === "friend"
+              ? "Vocês já são amigos!"
+              : "Esse pedido não tá mais esperando resposta.",
+          relation,
+          player,
+        };
+      }
+      const now = Date.now();
+      if (args.accept) {
+        await db
+          .update(schema.profileFriends)
+          .set({ status: "accepted", updatedAt: now })
+          .where(
+            and(
+              eq(schema.profileFriends.requesterPlayerId, args.playerId),
+              eq(
+                schema.profileFriends.addresseePlayerId,
+                actor.myPlayerId,
+              ),
+            ),
+          );
+      } else {
+        await db
+          .delete(schema.profileFriends)
+          .where(
+            and(
+              eq(schema.profileFriends.requesterPlayerId, args.playerId),
+              eq(
+                schema.profileFriends.addresseePlayerId,
+                actor.myPlayerId,
+              ),
+            ),
+          );
+      }
+      ctx.invalidateQueries();
+      return {
+        ok: true,
+        error: null,
+        relation: args.accept ? "friend" : "none",
+        player,
+      };
+    },
+  }),
+
+  removeFriend: defineDurableAction({
+    description:
+      "Remove um amigo (ou cancela um pedido enviado) pelo ID dele: some da lista dos dois lados.",
+    request: z.object({
+      profileKey: profileKeySchema,
+      playerId: z.number().int().min(1).max(999_999_999),
+    }),
+    response: friendActionSchema,
+    async handler(ctx, args): Promise<FriendAction> {
+      const actor = await friendActor(ctx, args.profileKey);
+      if (!actor) {
+        return {
+          ok: false,
+          error: "Entra na tua conta pra remover um amigo.",
+          relation: "none",
+          player: null,
+        };
+      }
+      const db = ctx.db<typeof schema>();
+      const allProfiles = await db.select().from(schema.profiles);
+      const player = await friendCardOf(ctx, args.playerId, allProfiles);
+      const rows = await db.select().from(schema.profileFriends);
+      const relation = friendRelationOf(
+        rows,
+        actor.myPlayerId,
+        args.playerId,
+      );
+      if (relation !== "friend" && relation !== "pending_out") {
+        return {
+          ok: false,
+          error: "Esse jogador não tá na tua lista de amigos.",
+          relation,
+          player,
+        };
+      }
+      const row = rows.find(
+        (r) =>
+          (r.requesterPlayerId === actor.myPlayerId &&
+            r.addresseePlayerId === args.playerId) ||
+          (r.requesterPlayerId === args.playerId &&
+            r.addresseePlayerId === actor.myPlayerId),
+      );
+      if (row) {
+        await db
+          .delete(schema.profileFriends)
+          .where(
+            and(
+              eq(
+                schema.profileFriends.requesterPlayerId,
+                row.requesterPlayerId,
+              ),
+              eq(
+                schema.profileFriends.addresseePlayerId,
+                row.addresseePlayerId,
+              ),
+            ),
+          );
+      }
+      ctx.invalidateQueries();
+      return { ok: true, error: null, relation: "none", player };
     },
   }),
 
