@@ -313,6 +313,23 @@ const countrySchema = z
   .toUpperCase()
   .refine((c) => COUNTRY_CODES.has(c), "País não reconhecido.");
 
+// Nível público a partir do XP (mesma curva do cliente,
+// profileLevel em App.tsx): do 1 pro 2 são 100 de XP, depois
+// +20 por nível. Só o nível sai pra outro jogador; o XP em
+// si fica no servidor e só o dono da conta vê o dele.
+function levelOfXp(rawXp: number): number {
+  const xp = Math.max(0, Math.floor(rawXp) || 0);
+  let level = 1;
+  let floor = 0;
+  let need = 100;
+  while (xp >= floor + need) {
+    floor += need;
+    level += 1;
+    need = 100 + (level - 1) * 20;
+  }
+  return level;
+}
+
 const leaderboardSchema = z.object({
   players: z.array(
     z.object({
@@ -323,13 +340,15 @@ const leaderboardSchema = z.object({
       // selo de verificado de influenciador: só o perfil do dono
       // do jogo (o nick do dono) tem; nome parecido nunca tem
       verified: z.boolean(),
-      // histórico do online + país + XP: tocar no jogador no
-      // Top Regional abre o perfil dele (adversário vê
-      // partidas jogadas, vitórias e derrotas)
+      // histórico do online + país + nível: tocar no jogador
+      // no Top Regional abre o perfil dele (adversário vê
+      // partidas jogadas, vitórias e derrotas). XP de outro
+      // jogador não sai do servidor (v221, pedido do dono):
+      // só o Nv. público, o XP é só do dono da conta
       wins: z.number(),
       losses: z.number(),
       country: z.string(),
-      xp: z.number(),
+      level: z.number(),
       // ID numérico público do jogador (v220): tocar nele no
       // Top Regional abre o perfil com o ID dele e copiar.
       // Null só pra registro antigo do ranking ainda sem
@@ -657,7 +676,7 @@ async function buildLeaderboard(
         wins: e.wins,
         losses: e.losses,
         country: e.country,
-        xp: e.xp,
+        level: levelOfXp(e.xp),
         playerId: playerIdByName.get(nameKey(e.name)) ?? null,
         avatarUrl: await avatarUrlOf(
           ctx,
@@ -2834,7 +2853,7 @@ async function profileByKey(
 // ID já atribuído (server/src/neon.ts). ID não é senha nem
 // chave de perfil: mostrar/buscar por ele não abre conta de
 // ninguém — toda ação de amigo exige a chave do perfil de
-// quem pede, e a resposta só leva nome, patente, nível/XP,
+// quem pede, e a resposta só leva nome, patente, nível (sem XP),
 // selo e foto pública.
 const PLAYER_ID_START = 10_000_001;
 
@@ -2908,16 +2927,16 @@ async function ensurePlayerIds(ctx: Ctx): Promise<void> {
 }
 
 // cartão público de um jogador pelo ID: só o que qualquer um
-// já vê no Top Regional (nome, patente, pontos, XP/nível,
-// selo, foto pública, vitórias/derrotas e país pro perfil
-// aberto tocando nele em Amigos/busca, v220) — nunca senha,
-// chave ou profile_id
+// já vê no Top Regional (nome, patente, pontos, nível — sem
+// XP, que é só do dono da conta, v221 — selo, foto pública,
+// vitórias/derrotas e país pro perfil aberto tocando nele em
+// Amigos/busca, v220) — nunca senha, chave ou profile_id
 const friendCardSchema = z.object({
   playerId: z.number(),
   name: z.string(),
   points: z.number(),
   rank: z.string(),
-  xp: z.number(),
+  level: z.number(),
   verified: z.boolean(),
   avatarUrl: z.string().nullable(),
   wins: z.number(),
@@ -2967,7 +2986,7 @@ async function friendCardOf(
     name: first.name,
     points,
     rank: rankName(points),
-    xp: Math.max(0, ...rows.map((a) => a.xp)),
+    level: levelOfXp(Math.max(0, ...rows.map((a) => a.xp))),
     verified: rows.some((a) => a.verified === 1),
     avatarUrl: await avatarUrlOf(
       ctx,
@@ -6451,7 +6470,7 @@ export const Actions = {
 
   searchPlayerById: defineDurableAction({
     description:
-      "Busca um jogador pelo ID numérico dele pra adicionar como amigo: devolve nome, patente, nível/XP, selo de verificado se tiver e a relação atual (amigo, pedido pendente ou nenhuma).",
+      "Busca um jogador pelo ID numérico dele pra adicionar como amigo: devolve nome, patente, nível (sem XP), selo de verificado se tiver e a relação atual (amigo, pedido pendente ou nenhuma).",
     request: z.object({
       profileKey: profileKeySchema,
       playerId: z.number().int().min(1).max(999_999_999),

@@ -3,7 +3,25 @@
 Jogo de tiro x1 pra celular (React + TypeScript no cliente, ações de
 servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
-Versão do jogo neste pacote: **v220** (rodapé do jogo: v1.0).
+Versão do jogo neste pacote: **v221** (rodapé do jogo: v1.0).
+
+Novidade da v221: XP só do dono da conta. Pedido do dono
+("Não era pra eu olha o XP DO usuário", print do perfil do
+Gabriel): no perfil de OUTRO jogador sai a barra azul de XP
+e o texto "0 / 100 XP · Faltam 100 pro Nv. 2". Fica nome,
+patente, Brasil, Nv., pontos (barra dourada e quanto falta
+pra próxima patente), ID do jogador com COPIAR, posição no
+Top Regional e estatísticas. No Meu Perfil próprio o XP
+continua igual. O servidor também parou de mandar o XP de
+outro jogador no Top Regional e nos cartões de Amigos
+(leaderboardSchema/friendCardSchema): sai só o Nv. público
+(levelOfXp), o XP em si fica no servidor. Rodapé continua
+v1.0, músicas e gemido intactos, nenhum binário novo,
+nenhuma migração nova. Testado: getLeaderboard devolve
+level sem xp pros outros; no jogo, perfil do Gabriel sem
+barra/texto de XP e Meu Perfil com "0 / 100 XP". Arquivos
+alterados nesta versão: `client/src/App.tsx`,
+`server/src/actions.ts` e este `README.md`.
 
 Novidade da v220: ID no perfil do outro jogador. Print do
 dono às 21:03: tocou no perfil do amigo (Gabriel, Bronze I,

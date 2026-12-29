@@ -450,10 +450,23 @@ const FIELDS = actionFields<typeof Actions>();
 // copiar, buscar por ID e Adicionar. Pontos/conta intactos,
 // versão mostrada continua v1.0, músicas e gemido intactos,
 // nenhum binário novo, nenhuma migração nova.
+// v221: pedido do dono ("Não era pra eu olha o XP DO
+// usuário", print do perfil do Gabriel) — no perfil de
+// OUTRO jogador sai a barra azul de XP e o texto
+// "0 / 100 XP · Faltam 100 pro Nv. 2": XP é só do dono da
+// conta. Fica nome, patente, país, Nv., pontos (com a
+// barra dourada e quanto falta pra próxima patente), ID
+// com copiar, posição no Top Regional e estatísticas. No
+// Meu Perfil próprio o XP continua igual. O servidor
+// também parou de mandar o XP de outro jogador no Top
+// Regional e nos cartões de Amigos: sai só o Nv. público.
+// Versão mostrada
+// continua v1.0, músicas e gemido intactos, nenhum
+// binário novo, nenhuma migração nova.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
-// servidor (nome, patente, XP/nível, selo, foto pública)
+// servidor (nome, patente, nível sem XP, selo, foto)
 type FriendsData = ApiResponse<typeof api, "getFriends">;
 type FriendCard = FriendsData["friends"][number];
 type FriendSearch = ApiResponse<typeof api, "searchPlayerById">;
@@ -2201,6 +2214,7 @@ function ProfileBanner({
   xpNeed,
   avatarId,
   country,
+  showXp = true,
 }: {
   name: string;
   points: number;
@@ -2208,6 +2222,10 @@ function ProfileBanner({
   level: number;
   xpInto: number;
   xpNeed: number;
+  // false no perfil de outro jogador: XP é só do dono da
+  // conta (sem barrinha nem número no aria-label); o Nv.
+  // continua aparecendo
+  showXp?: boolean;
   // skin/personagem equipado; sem ele (perfil de outro
   // jogador, que não manda a skin) vai o emblema da patente
   avatarId?: CharacterId;
@@ -2223,7 +2241,7 @@ function ProfileBanner({
       className={`profile-banner tier-${rank.tier}${verified ? " verified" : " plain"}`}
       style={{ "--profile-rank-color": rank.color } as CSSProperties}
       role="img"
-      aria-label={`Banner de ${name}${verified ? ", verificado de influenciador" : ""}: patente ${rank.label}, nível ${level}, ${xpInto} de ${xpNeed} XP`}
+      aria-label={`Banner de ${name}${verified ? ", verificado de influenciador" : ""}: patente ${rank.label}, nível ${level}${showXp ? `, ${xpInto} de ${xpNeed} XP` : ""}`}
     >
       {/* asa branca só no banner do verificado */}
       {verified && <ProfileWing />}
@@ -2261,12 +2279,15 @@ function ProfileBanner({
           <span className="profile-banner-country">{country}</span>
         )}
         {/* só a barrinha fina: os números do XP ficam no
-            perfil, pra não cair em cima das penas da asa */}
-        <span className="profile-banner-xp" aria-hidden="true">
-          <span className="profile-banner-xp-bar">
-            <span style={{ width: `${xpPct}%` }} />
+            perfil, pra não cair em cima das penas da asa;
+            no perfil de outro jogador nem a barrinha vai */}
+        {showXp && (
+          <span className="profile-banner-xp" aria-hidden="true">
+            <span className="profile-banner-xp-bar">
+              <span style={{ width: `${xpPct}%` }} />
+            </span>
           </span>
-        </span>
+        )}
       </span>
       <span className="profile-banner-level">
         <small>Nv.</small>
@@ -2815,19 +2836,23 @@ function ProfileRecord({
 
 // Bloco de progresso do perfil: barra dourada de pontos
 // dentro da divisão atual e barra azul-gelo de XP do nível,
-// com os números reais do rankOf/profileLevel.
+// com os números reais do rankOf/profileLevel. No perfil de
+// outro jogador (showXp=false) ficam só os pontos: XP é só
+// do dono da conta, sem barra nem texto de XP.
 function ProfileProgress({
   points,
   level,
   xpInto,
   xpNeed,
   xpToNext,
+  showXp = true,
 }: {
   points: number;
   level: number;
   xpInto: number;
   xpNeed: number;
   xpToNext: number;
+  showXp?: boolean;
 }) {
   const rank = rankOf(points);
   const span =
@@ -2857,17 +2882,21 @@ function ProfileProgress({
       <span className="profile-progress-bar points" aria-hidden="true">
         <span style={{ width: `${pointsPct}%` }} />
       </span>
-      <span className="profile-progress-bar xp" aria-hidden="true">
-        <span style={{ width: `${xpPct}%` }} />
-      </span>
-      <div className="profile-progress-row xp-row">
-        <span>
-          {fmtPoints(xpInto)} / {fmtPoints(xpNeed)} XP
-        </span>
-        <span>
-          Faltam {fmtPoints(xpToNext)} pro Nv. {level + 1}
-        </span>
-      </div>
+      {showXp && (
+        <>
+          <span className="profile-progress-bar xp" aria-hidden="true">
+            <span style={{ width: `${xpPct}%` }} />
+          </span>
+          <div className="profile-progress-row xp-row">
+            <span>
+              {fmtPoints(xpInto)} / {fmtPoints(xpNeed)} XP
+            </span>
+            <span>
+              Faltam {fmtPoints(xpToNext)} pro Nv. {level + 1}
+            </span>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -3856,7 +3885,8 @@ function FriendRow({
   children?: ReactNode;
 }) {
   const rank = rankOf(card.points);
-  const lvl = profileLevel(card.xp);
+  // servidor manda só o Nv. público, sem XP do outro (v221)
+  const lvl = { level: card.level };
   const main = (
     <>
       <span className="friend-avatar" aria-hidden="true">
@@ -4276,7 +4306,9 @@ function BravoGame() {
     wins: number;
     losses: number;
     country: string;
-    xp: number;
+    // só o Nv. público: XP de outro jogador não vem do
+    // servidor nem aparece no perfil dele (v221)
+    level: number;
     playerId: number | null;
     position: number | null;
     returnTo: "ranking" | "friends";
@@ -5989,7 +6021,7 @@ function BravoGame() {
         wins: card.wins,
         losses: card.losses,
         country: card.country,
-        xp: card.xp,
+        level: card.level,
         playerId: card.playerId,
         position: null,
         returnTo: "friends",
@@ -9637,7 +9669,7 @@ function BravoGame() {
                                       wins: p.wins,
                                       losses: p.losses,
                                       country: p.country,
-                                      xp: p.xp,
+                                      level: p.level,
                                       playerId: p.playerId,
                                       position: i + 1,
                                       returnTo: "ranking",
@@ -9834,7 +9866,13 @@ function BravoGame() {
                     aria-label={`Perfil de ${viewedProfile.name}`}
                   >
                     {(() => {
-                      const lvl = profileLevel(viewedProfile.xp);
+                      // sem XP do outro: só o Nv. público
+                      const lvl = {
+                        level: viewedProfile.level,
+                        into: 0,
+                        need: 100,
+                        toNext: 0,
+                      };
                       return (
                         <>
                           {/* cartão de jogador: moldura na cor
@@ -9850,6 +9888,7 @@ function BravoGame() {
                             xpInto={lvl.into}
                             xpNeed={lvl.need}
                             country={`${countryFlag(viewedProfile.country)} ${countryName(viewedProfile.country)}`}
+                            showXp={false}
                           />
                           <ProfileProgress
                             points={viewedProfile.points}
@@ -9857,6 +9896,7 @@ function BravoGame() {
                             xpInto={lvl.into}
                             xpNeed={lvl.need}
                             xpToNext={lvl.toNext}
+                            showXp={false}
                           />
                           <div className="player-id-panel profile-id-panel">
                             <span className="field-label">
