@@ -39,6 +39,32 @@ Manual Deploy no Render redeployava esse código velho: a conta
 `danielserra` continuava "usuário não encontrado" e as estatísticas
 não zeravam, mesmo com a correção pronta aqui na Muse.
 
+## O que quebrou de novo em 2026-12-29 às 23:30 (conta antiga voltou)
+
+Mesmo com a regra abaixo já escrita, o commit `ea191b8`
+("volta platina bot", 23:30 UTC) subiu **código velho por cima do
+completo** do commit `1582078` (23:20 UTC): no repo,
+`server/src/actions.ts` voltou pra 290.113 bytes (o completo tem
+358 mil+), `neon.ts` pra 52.318 (completo: 73 mil+), `game.ts`
+pra 453.645 (completo: 528 mil+) e `drizzle/` ficou sem a
+migração `0048`. O deploy desse código velho ressuscitou a conta
+antiga do dono no Neon (Bronze I/1.000, 7V/0D, sem verificado,
+Entrar = "usuário não encontrado", prints das 23:32-23:35),
+mesmo com a conta certa minutos antes (Platina IV/2.655). Prova
+rápida de código velho no ar: `POST /actions` com
+`{"action":"buildInfo","args":{}}` respondeu "Ação desconhecida"
+— o `/health` dizia `b20261229-1` porque o marcador do
+`server/src/index.ts` tinha subido, mas o `actions.ts` não.
+**`/health` sozinho não prova nada: conferir também o
+`buildInfo` e o tamanho/SHA de cada arquivo no repo.**
+
+Correção: rodada nova de recuperação com marcas
+`-restore-3`/`-zero-3` (as anteriores já tinham fechado quando
+ele entrou com a conta certa), marcador `b20261229-3` nos três
+lugares e envio do código inteiro num commit só, com
+conferência arquivo a arquivo (tamanho no repo = tamanho local)
+antes de pedir Manual Deploy.
+
 ## Regra pra próximos envios pro GitHub
 
 **Enviar sempre o código inteiro, num commit só**, nunca só os

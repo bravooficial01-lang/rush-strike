@@ -330,6 +330,20 @@
       "when": 1798585005194,
       "tag": "0047_recupera_conta_danielserra_platina_iv_bot_bronze_i_online",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1798586901745,
+      "tag": "0048_danielserra_ranqueada_bot_platina_iv_restaura",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1798587614769,
+      "tag": "0049_recupera_conta_danielserra_restore_3_codigo_velho_render",
+      "breakpoints": true
     }
   ]
 }
