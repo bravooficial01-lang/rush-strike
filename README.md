@@ -3,7 +3,31 @@
 Jogo de tiro x1 pra celular (React + TypeScript no cliente, ações de
 servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
-Versão do jogo neste pacote: **v221** (rodapé do jogo: v1.0).
+Versão do jogo neste pacote: **v223** (rodapé do jogo: v1.0).
+
+Novidade da v223: recuperação simplificada da conta do dono.
+Print do Render às 21:49 de 2026-12-28: aba sem perfil salvo,
+ENTRAR com danielserra e "usuário não encontrado" de novo — a
+prova de aparelho da v222 (perfil salvo + token) era o que ele
+não tinha naquela aba. A pedido explícito do dono, só até
+2026-12-28 23:59:59 -03, ENTRAR com o nome exato danielserra
+recria/restaura só a conta dele (Ouro IV, 2.135 pontos,
+verificado, 1.200 XP = Nv. 7, 7 vitórias/0 derrotas, ID
+10000001), define a senha digitada uma vez mesmo sem perfil
+salvo/token, espelha pro Neon na mesma ação durável e cai no
+lobby. A marca de uso único (owner_repairs, espelhada no Neon)
+fecha a janela nesse Entrar: depois, só a senha certa abre.
+Nome parecido não ganha nada. A correção de persistência da
+v222 continua valendo (conta append-only no Neon, baixa que
+falhou não vira "não existe", ações duráveis em fila).
+Rodapé continua v1.0, músicas e gemido intactos, nenhum
+binário novo, nenhuma migração nova. Testado no servidor
+(sandbox): ENTRAR danielserra sem perfil salvo/token devolveu
+2.135/Ouro IV/verificado/1.200 XP/7V-0D/ID 10000001 com a
+senha definida; senha errada depois foi recusada, a senha
+definida entrou, e danielserra1 continuou "usuário não
+encontrado". Arquivos alterados nesta versão:
+`server/src/actions.ts` e este `README.md`.
 
 Novidade da v221: XP só do dono da conta. Pedido do dono
 ("Não era pra eu olha o XP DO usuário", print do perfil do
