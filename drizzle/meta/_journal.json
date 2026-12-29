@@ -281,6 +281,13 @@
       "when": 1798497551830,
       "tag": "0040_reparo_dono_pos_pull_neon",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1798501833203,
+      "tag": "0041_id_do_jogador_e_amigos",
+      "breakpoints": true
     }
   ]
 }
