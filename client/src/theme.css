@@ -9971,6 +9971,24 @@ button.ghost.player-id-friends .lobby-icon {
   object-fit: cover;
   display: block;
 }
+/* tocar no jogador em Amigos abre o perfil dele (v220):
+   botão sem cara de botão, ocupando avatar + nome/ID */
+button.friend-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
 .friend-main {
   flex: 1 1 auto;
   min-width: 0;

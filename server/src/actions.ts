@@ -330,6 +330,11 @@ const leaderboardSchema = z.object({
       losses: z.number(),
       country: z.string(),
       xp: z.number(),
+      // ID numérico público do jogador (v220): tocar nele no
+      // Top Regional abre o perfil com o ID dele e copiar.
+      // Null só pra registro antigo do ranking ainda sem
+      // conta/perfil (ID é da conta, ensurePlayerIds atribui).
+      playerId: z.number().nullable(),
       // foto de perfil pública do jogador (null = sem foto,
       // vale o emblema/visual como antes)
       avatarUrl: z.string().nullable(),
@@ -621,6 +626,18 @@ async function buildLeaderboard(
       e.country = mine[0]?.country ?? e.country;
     }
   }
+  // ID público sai do perfil do nome (perfil repetido do
+  // mesmo nome compartilha o mesmo ID; vale o menor válido)
+  const playerIdByName = new Map<string, number>();
+  for (const a of profileRows) {
+    if (a.playerId !== null && a.playerId > 0) {
+      const key = nameKey(a.name);
+      const cur = playerIdByName.get(key);
+      if (cur === undefined || a.playerId < cur) {
+        playerIdByName.set(key, a.playerId);
+      }
+    }
+  }
   // foto de perfil pública sai do perfil do nome (perfil repetida
   // do mesmo nome: vale a primeira com foto)
   const avatarKeyByName = new Map<string, string>();
@@ -641,6 +658,7 @@ async function buildLeaderboard(
         losses: e.losses,
         country: e.country,
         xp: e.xp,
+        playerId: playerIdByName.get(nameKey(e.name)) ?? null,
         avatarUrl: await avatarUrlOf(
           ctx,
           avatarKeyByName.get(nameKey(e.name)),
@@ -2891,7 +2909,9 @@ async function ensurePlayerIds(ctx: Ctx): Promise<void> {
 
 // cartão público de um jogador pelo ID: só o que qualquer um
 // já vê no Top Regional (nome, patente, pontos, XP/nível,
-// selo, foto pública) — nunca senha, chave ou profile_id
+// selo, foto pública, vitórias/derrotas e país pro perfil
+// aberto tocando nele em Amigos/busca, v220) — nunca senha,
+// chave ou profile_id
 const friendCardSchema = z.object({
   playerId: z.number(),
   name: z.string(),
@@ -2900,6 +2920,9 @@ const friendCardSchema = z.object({
   xp: z.number(),
   verified: z.boolean(),
   avatarUrl: z.string().nullable(),
+  wins: z.number(),
+  losses: z.number(),
+  country: z.string(),
 });
 type FriendCard = z.infer<typeof friendCardSchema>;
 
@@ -2950,6 +2973,9 @@ async function friendCardOf(
       ctx,
       rows.find((a) => a.avatarBlobKey)?.avatarBlobKey,
     ),
+    wins: Math.max(0, ...rows.map((a) => a.wins)),
+    losses: Math.max(0, ...rows.map((a) => a.losses)),
+    country: first.country,
   };
 }
 

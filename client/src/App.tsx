@@ -437,28 +437,19 @@ const FIELDS = actionFields<typeof Actions>();
 // ficou com o nome sugerido (salvo + números) volta pro nome
 // salvo no Entrar. Versão mostrada continua v1.0; músicas e
 // gemido intactos, nenhum binário novo.
-// v218: print real do Render às 20:11, deploy 6c9f430 já
-// Live — aba ENTRAR, perfil salvo danielserra, nome e senha
-// preenchidos, e "Usuário não encontrado": a linha da conta
-// E o registro da chave salva sumiram do Render/Neon, limite
-// honesto da prova da v217. A pedido explícito e urgente do
-// dono, janela curta de reivindicação só pro nome exato
-// danielserra e só enquanto não houver senha definida (até
-// 2026-12-28 23:59:59 -03, fechando assim que a senha for
-// definida; ele entra imediatamente depois do deploy e não
-// compartilha o link antes): a primeira ação durável recria/
-// restaura só a linha dele, espelha no Neon, e o Entrar
-// define a senha digitada uma vez e cai no lobby — sem Criar
-// Conta, sem 1234, sem repetir senha. Mínimo coerente
-// corrigido por ele: Ouro I 1.785 com 2V/0D, vitória no Ouro
-// +70, subida até Ouro IV = pelo menos mais 5 vitórias:
-// 2.135 pontos, 7 vitórias, 0 derrotas inventadas, XP
-// 900 + 5×60 = 1.200 (maior valor comprovado vale, derrota
-// conhecida não é apagada). Nome parecido não ganha nada e
-// conta com senha definida nunca é redefinida pela janela.
-// Só servidor + este comentário: cliente, músicas e gemido
-// intactos, versão mostrada continua v1.0, nenhum binário
-// novo.
+// v220: print do dono às 21:03 — tocou no perfil do amigo
+// (Gabriel, Bronze I, Nv. 1) aberto pelo Top Regional e o ID
+// dele não aparecia: o Top Regional não mandava o ID do
+// jogador pro perfil aberto. Agora o servidor manda o ID
+// público de cada jogador da tabela e o perfil de outro
+// jogador mostra "ID DO JOGADOR" com copiar, igual ao Meu
+// Perfil. Tocar num jogador em Amigos (busca, pedidos e
+// lista) também abre o perfil dele com o ID e copiar, e
+// voltar retorna pra Amigos. Texto explicativo sem sentido
+// da tela Amigos removido a pedido dele: fica só Meu ID,
+// copiar, buscar por ID e Adicionar. Pontos/conta intactos,
+// versão mostrada continua v1.0, músicas e gemido intactos,
+// nenhum binário novo, nenhuma migração nova.
 const GAME_VERSION = "v1.0";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
@@ -3853,17 +3844,21 @@ function LobbyIcon({
 // Linha de jogador na tela Amigos (resultado da busca,
 // pedido recebido/enviado e amigo): foto pública ou inicial,
 // nome com selo se tiver, patente, nível e ID — sem emoji.
+// Tocar no jogador abre o perfil dele (com o ID e copiar,
+// v220); os botões de ação ficam fora desse toque.
 function FriendRow({
   card,
+  onOpenProfile,
   children,
 }: {
   card: FriendCard;
+  onOpenProfile?: (card: FriendCard) => void;
   children?: ReactNode;
 }) {
   const rank = rankOf(card.points);
   const lvl = profileLevel(card.xp);
-  return (
-    <li className="friend-row">
+  const main = (
+    <>
       <span className="friend-avatar" aria-hidden="true">
         {card.avatarUrl ? (
           <img src={card.avatarUrl} alt="" />
@@ -3881,6 +3876,22 @@ function FriendRow({
           {card.rank} · Nv. {lvl.level} · ID {card.playerId}
         </small>
       </span>
+    </>
+  );
+  return (
+    <li className="friend-row">
+      {onOpenProfile ? (
+        <button
+          type="button"
+          className="friend-open"
+          aria-label={`Ver o perfil de ${card.name}: ${card.rank}, Nv. ${lvl.level}, ID ${card.playerId}. Toca pra abrir.`}
+          onClick={() => onOpenProfile(card)}
+        >
+          {main}
+        </button>
+      ) : (
+        main
+      )}
       {children}
     </li>
   );
@@ -4253,9 +4264,11 @@ function BravoGame() {
   playerNameRef.current = playerName;
   const [nameDraft, setNameDraft] = useState<string>(() => loadPlayerName());
   const [leaderboard, setLeaderboard] = useState<Leaderboard | null>(null);
-  // perfil de outro jogador aberto tocando nele no Top Regional
-  // (null = o perfil aberto é o teu): o adversário vê banner,
-  // país, patente, nível, partidas, vitórias e derrotas dele
+  // perfil de outro jogador aberto tocando nele no Top
+  // Regional ou em Amigos/busca (null = o perfil aberto é o
+  // teu): banner, país, patente, nível, ID dele com copiar
+  // (v220), partidas, vitórias e derrotas. position só vem
+  // do Top Regional; returnTo diz pra onde o Voltar leva.
   const [viewedProfile, setViewedProfile] = useState<{
     name: string;
     points: number;
@@ -4264,7 +4277,9 @@ function BravoGame() {
     losses: number;
     country: string;
     xp: number;
-    position: number;
+    playerId: number | null;
+    position: number | null;
+    returnTo: "ranking" | "friends";
   } | null>(null);
   const [rankBusy, setRankBusy] = useState(false);
   const [rankError, setRankError] = useState("");
@@ -4278,7 +4293,7 @@ function BravoGame() {
   const [friendIdDraft, setFriendIdDraft] = useState("");
   const [friendSearch, setFriendSearch] = useState<FriendSearch | null>(null);
   const [friendActionBusy, setFriendActionBusy] = useState(false);
-  const [copiedPlayerId, setCopiedPlayerId] = useState(false);
+  const [copiedPlayerId, setCopiedPlayerId] = useState<number | null>(null);
   // conta do jogador com nome de usuário e senha (sem
   // e-mail), como na v177: Entrar/Criar Conta antes do menu.
   // Ao abrir o jogo, o perfil salvo neste aparelho que já
@@ -5917,10 +5932,12 @@ function BravoGame() {
     if (loggedIn && savedProfileKey) void loadFriends(true);
   }, [loggedIn, savedProfileKey, loadFriends]);
 
-  const copyPlayerId = async () => {
-    if (!myPlayerId) return;
+  // copiar ID: o teu (Meu Perfil/Amigos) ou o do jogador do
+  // perfil aberto (v220) — mesmo botão, mesma confirmação
+  const copyPlayerId = async (id: number | null = myPlayerId) => {
+    if (!id) return;
     unlockAudio();
-    const text = String(myPlayerId);
+    const text = String(id);
     let ok = false;
     try {
       await navigator.clipboard.writeText(text);
@@ -5943,13 +5960,42 @@ function BravoGame() {
         ok = false;
       }
     }
-    setCopiedPlayerId(ok);
+    setCopiedPlayerId(ok ? id : null);
     setFriendsMsg(
       ok
-        ? `ID ${text} copiado! Manda pro teu amigo te adicionar.`
-        : `Teu ID é ${text} — anota ele pra mandar pro teu amigo.`,
+        ? id === myPlayerId
+          ? `ID ${text} copiado! Manda pro teu amigo te adicionar.`
+          : `ID ${text} copiado!`
+        : id === myPlayerId
+          ? `Teu ID é ${text} — anota ele pra mandar pro teu amigo.`
+          : `O ID dele é ${text} — anota aí.`,
     );
-    window.setTimeout(() => setCopiedPlayerId(false), 2500);
+    window.setTimeout(() => setCopiedPlayerId(null), 2500);
+  };
+
+  // tocar num jogador em Amigos (busca, pedidos, lista) abre
+  // o perfil dele com o ID e copiar (v220); tocar em você
+  // mesmo abre o teu perfil
+  const openFriendProfile = (card: FriendCard) => {
+    unlockAudio();
+    setFriendsMsg("");
+    if (card.playerId === myPlayerId) {
+      setViewedProfile(null);
+    } else {
+      setViewedProfile({
+        name: card.name,
+        points: card.points,
+        verified: card.verified,
+        wins: card.wins,
+        losses: card.losses,
+        country: card.country,
+        xp: card.xp,
+        playerId: card.playerId,
+        position: null,
+        returnTo: "friends",
+      });
+    }
+    setMenuView("profile");
   };
 
   const searchFriend = async () => {
@@ -8196,6 +8242,7 @@ function BravoGame() {
                           aria-label={`Perfil de ${playerName || "Bravo"}${myVerified ? ", verificado de influenciador" : ""}. Patente ${rank.label}${rank.nextLabel ? `, faltam ${fmtPoints(rank.toNext)} pontos pra ${rank.nextLabel}` : ", patente máxima"}. Nível ${lvl.level}, ${lvl.into} de ${lvl.need} XP. Toca pra abrir teu perfil.`}
                           onClick={() => {
                             unlockAudio();
+                            setViewedProfile(null);
                             setMenuView("profile");
                           }}
                         >
@@ -8514,15 +8561,17 @@ function BravoGame() {
                   className="back-btn"
                   aria-label={
                     menuView === "profile" && viewedProfile
-                      ? "Voltar ao Top Regional"
+                      ? viewedProfile.returnTo === "friends"
+                        ? "Voltar aos Amigos"
+                        : "Voltar ao Top Regional"
                       : "Voltar ao menu"
                   }
                   onClick={() => {
                     unlockAudio();
                     if (searching) cancelMatchmaking();
                     if (menuView === "profile" && viewedProfile) {
+                      setMenuView(viewedProfile.returnTo);
                       setViewedProfile(null);
-                      setMenuView("ranking");
                     } else {
                       setViewedProfile(null);
                       setMenuView("home");
@@ -9186,16 +9235,11 @@ function BravoGame() {
                           onClick={() => void copyPlayerId()}
                         >
                           <LobbyIcon
-                            name={copiedPlayerId ? "check" : "copiar"}
+                            name={copiedPlayerId === myPlayerId && myPlayerId ? "check" : "copiar"}
                           />
-                          {copiedPlayerId ? "COPIADO" : "COPIAR"}
+                          {copiedPlayerId === myPlayerId && myPlayerId ? "COPIADO" : "COPIAR"}
                         </button>
                       </div>
-                      <p className="card-note">
-                        Manda teu ID pro teu amigo: ele digita aqui embaixo
-                        e te adiciona. Pra jogar junto, a sala continua por
-                        código na Sala X1.
-                      </p>
                     </div>
 
                     <span className="field-label">ADICIONAR AMIGO</span>
@@ -9240,7 +9284,7 @@ function BravoGame() {
                     )}
                     {friendSearch?.player && (
                       <ul className="friend-list" aria-label="Resultado da busca">
-                        <FriendRow card={friendSearch.player}>
+                        <FriendRow card={friendSearch.player} onOpenProfile={openFriendProfile}>
                           {friendSearch.relation === "none" && (
                             <button
                               type="button"
@@ -9324,7 +9368,7 @@ function BravoGame() {
                     {friendsData && friendsData.incoming.length > 0 && (
                       <ul className="friend-list" aria-label="Pedidos de amizade recebidos">
                         {friendsData.incoming.map((card) => (
-                          <FriendRow key={card.playerId} card={card}>
+                          <FriendRow key={card.playerId} card={card} onOpenProfile={openFriendProfile}>
                             <span className="friend-actions">
                               <button
                                 type="button"
@@ -9389,7 +9433,7 @@ function BravoGame() {
                     {friendsData && friendsData.friends.length > 0 && (
                       <ul className="friend-list" aria-label="Meus amigos">
                         {friendsData.friends.map((card) => (
-                          <FriendRow key={card.playerId} card={card}>
+                          <FriendRow key={card.playerId} card={card} onOpenProfile={openFriendProfile}>
                             <button
                               type="button"
                               className="ghost friend-act"
@@ -9418,7 +9462,7 @@ function BravoGame() {
                         <span className="field-label">PEDIDOS ENVIADOS</span>
                         <ul className="friend-list" aria-label="Pedidos de amizade enviados">
                           {friendsData.outgoing.map((card) => (
-                            <FriendRow key={card.playerId} card={card}>
+                            <FriendRow key={card.playerId} card={card} onOpenProfile={openFriendProfile}>
                               <span className="friend-actions">
                                 <span className="friend-state">PENDENTE</span>
                                 <button
@@ -9568,8 +9612,8 @@ function BravoGame() {
                       <>
                       <p className="card-note">
                         👆 Toca num jogador pra ver o perfil dele:
-                        partidas jogadas, vitórias e derrotas no
-                        online.
+                        ID, partidas jogadas, vitórias e derrotas
+                        no online.
                       </p>
                       <ol className="rank-list">
                         {leaderboard.players.map((p, i) => {
@@ -9579,9 +9623,10 @@ function BravoGame() {
                               <button
                                 type="button"
                                 className="rank-row-btn"
-                                aria-label={`Ver o perfil de ${p.name}${p.me ? " (você)" : ""}: posição ${i + 1}, ${p.rank}, ${fmtPoints(p.points)} pontos, ${countryName(p.country)}, ${played} partidas jogadas no online, ${p.wins} vitórias e ${p.losses} derrotas. Toca pra abrir.`}
+                                aria-label={`Ver o perfil de ${p.name}${p.me ? " (você)" : ""}: posição ${i + 1}, ${p.rank}, ${fmtPoints(p.points)} pontos${p.playerId ? `, ID ${p.playerId}` : ""}, ${countryName(p.country)}, ${played} partidas jogadas no online, ${p.wins} vitórias e ${p.losses} derrotas. Toca pra abrir.`}
                                 onClick={() => {
                                   unlockAudio();
+                                  setFriendsMsg("");
                                   if (p.me) {
                                     setViewedProfile(null);
                                   } else {
@@ -9593,7 +9638,9 @@ function BravoGame() {
                                       losses: p.losses,
                                       country: p.country,
                                       xp: p.xp,
+                                      playerId: p.playerId,
                                       position: i + 1,
+                                      returnTo: "ranking",
                                     });
                                   }
                                   setMenuView("profile");
@@ -9811,9 +9858,55 @@ function BravoGame() {
                             xpNeed={lvl.need}
                             xpToNext={lvl.toNext}
                           />
-                          <p className="card-note profile-position">
-                            Posição #{viewedProfile.position} no Top Regional
-                          </p>
+                          <div className="player-id-panel profile-id-panel">
+                            <span className="field-label">
+                              ID DO JOGADOR
+                            </span>
+                            <div className="player-id-row">
+                              <b className="player-id-value">
+                                {viewedProfile.playerId ?? "—"}
+                              </b>
+                              <button
+                                type="button"
+                                className="ghost player-id-copy"
+                                disabled={!viewedProfile.playerId}
+                                aria-label={
+                                  viewedProfile.playerId
+                                    ? `Copiar o ID de ${viewedProfile.name}: ${viewedProfile.playerId}`
+                                    : `ID de ${viewedProfile.name}`
+                                }
+                                onClick={() =>
+                                  void copyPlayerId(viewedProfile.playerId)
+                                }
+                              >
+                                <LobbyIcon
+                                  name={
+                                    copiedPlayerId ===
+                                      viewedProfile.playerId &&
+                                    viewedProfile.playerId
+                                      ? "check"
+                                      : "copiar"
+                                  }
+                                />
+                                {copiedPlayerId ===
+                                  viewedProfile.playerId &&
+                                viewedProfile.playerId
+                                  ? "COPIADO"
+                                  : "COPIAR"}
+                              </button>
+                            </div>
+                            {friendsMsg && (
+                              <p className="card-note" aria-live="polite">
+                                {friendsMsg}
+                              </p>
+                            )}
+                          </div>
+                          {viewedProfile.position !== null && (
+                            <p className="card-note profile-position">
+                              Posição #{viewedProfile.position} no Top
+                              Regional
+                            </p>
+                          )}
                           <span className="field-label profile-stats-label">
                             <LobbyIcon name="globo" />
                             ESTATÍSTICAS · RANQUEADA BR
@@ -9832,11 +9925,13 @@ function BravoGame() {
                             className="ghost wide profile-back-ranking"
                             onClick={() => {
                               unlockAudio();
+                              setMenuView(viewedProfile.returnTo);
                               setViewedProfile(null);
-                              setMenuView("ranking");
                             }}
                           >
-                            Voltar pro Top Regional
+                            {viewedProfile.returnTo === "friends"
+                              ? "Voltar pros Amigos"
+                              : "Voltar pro Top Regional"}
                           </button>
                         </>
                       );
@@ -9890,9 +9985,9 @@ function BravoGame() {
                                 onClick={() => void copyPlayerId()}
                               >
                                 <LobbyIcon
-                                  name={copiedPlayerId ? "check" : "copiar"}
+                                  name={copiedPlayerId === myPlayerId && myPlayerId ? "check" : "copiar"}
                                 />
-                                {copiedPlayerId ? "COPIADO" : "COPIAR"}
+                                {copiedPlayerId === myPlayerId && myPlayerId ? "COPIADO" : "COPIAR"}
                               </button>
                               <button
                                 type="button"
@@ -9907,7 +10002,7 @@ function BravoGame() {
                                 AMIGOS
                               </button>
                             </div>
-                            {copiedPlayerId && friendsMsg && (
+                            {copiedPlayerId === myPlayerId && friendsMsg && (
                               <p className="card-note" aria-live="polite">
                                 {friendsMsg}
                               </p>

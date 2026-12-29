@@ -3,7 +3,31 @@
 Jogo de tiro x1 pra celular (React + TypeScript no cliente, ações de
 servidor em TypeScript, SQLite via Drizzle). Criado por Daniel Serra.
 
-Versão do jogo neste pacote: **v219** (rodapé do jogo: v1.0).
+Versão do jogo neste pacote: **v220** (rodapé do jogo: v1.0).
+
+Novidade da v220: ID no perfil do outro jogador. Print do
+dono às 21:03: tocou no perfil do amigo (Gabriel, Bronze I,
+Nv. 1) aberto pelo Top Regional e o ID dele não aparecia —
+o Top Regional não mandava o ID pro perfil aberto. Agora o
+servidor manda o ID público de cada jogador da tabela
+(leaderboardSchema/buildLeaderboard) e o perfil de outro
+jogador mostra "ID DO JOGADOR" com botão COPIAR, igual ao
+Meu Perfil. Tocar num jogador em Amigos (resultado da
+busca, pedidos recebidos/enviados e lista de amigos) também
+abre o perfil dele com ID e copiar (cartão de amigo agora
+leva vitórias/derrotas/país públicos), e o Voltar retorna
+pra Amigos. Texto explicativo da tela Amigos removido a
+pedido do dono ("Manda teu ID pro teu amigo... Pra jogar
+junto, a sala continua por código na Sala X1"): fica só
+Meu ID, copiar, buscar por ID e Adicionar. Pontos/conta
+intactos, rodapé continua v1.0, músicas e gemido intactos,
+nenhum binário novo, nenhuma migração nova. Testado no
+servidor: Top Regional devolve playerId de cada jogador
+(Gabrielferreira com ID) e a busca por ID devolve o cartão
+com vitórias/derrotas/país pro perfil aberto por Amigos.
+Arquivos alterados nesta versão: `client/src/App.tsx`,
+`client/src/theme.css`, `server/src/actions.ts` e este
+`README.md`.
 
 Novidade da v219: ID do jogador + amigos. Cada conta ganha um
 ID numérico único e permanente (a partir de 10000001, na ordem
