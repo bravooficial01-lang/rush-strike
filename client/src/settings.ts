@@ -1,6 +1,5 @@
 // Ajustes do jogador: arma, arena, FPS, gráficos (Baixo/Alto), música,
-// personagem, skin, modo ranqueado escolhido (a patente que
-// o menu mostra), layout e transparência dos botões.
+// personagem, skin, layout e transparência dos botões.
 //
 // Com o perfil aberto, os ajustes moram nas colunas do perfil
 // no servidor do jogo: ao entrar, attachProfileSettings
@@ -59,11 +58,6 @@ export interface PlayerSettings {
   // nível do Bot do treino/Duo (Fácil/Normal/Difícil),
   // escolhido no menu e salvo no perfil
   difficulty: "facil" | "normal" | "dificil";
-  // modo ranqueado escolhido no lobby/perfil: decide qual
-  // patente e quantos pontos o menu mostra (Contra Bot ou
-  // Online). Salvo no perfil: sair e reabrir mantém a
-  // patente que o jogador colocou no menu
-  rankedKind: "bot" | "online";
   controlsLayout: ControlsLayout | null;
   controlsOpacity: number;
 }
@@ -83,7 +77,6 @@ const DEFAULT_SETTINGS: PlayerSettings = {
   redCharacter: "soldado",
   skin: "padrao",
   difficulty: "normal",
-  rankedKind: "online",
   controlsLayout: null,
   // HUD novo/sem opacidade escolhida: 70% visível (ver layout.ts);
   // opacidade já escolhida e salva no perfil nunca é sobrescrita
@@ -155,76 +148,17 @@ function writeHudCache() {
   }
 }
 
-// ---------- cópia do modo ranqueado neste aparelho, uma por perfil ----------
-// A patente do menu tem que voltar certa já na abertura, sem
-// esperar o servidor — e mesmo se o jogador sair do jogo
-// logo depois de tocar no modo, antes do salvamento chegar
-// na conta. `pending` = a escolha ainda não foi confirmada
-// pelo servidor: ao reabrir, ela ganha do valor velho da
-// conta e é regravada. Confirmada, quem manda é a conta
-// (trocar num outro aparelho vale aqui na próxima abertura).
-interface RankedKindCache {
-  kind: "bot" | "online";
-  pending: boolean;
-}
-
-function rankedKindCacheKey(name: string): string {
-  return `rankedKind_${name.trim().toLowerCase()}`;
-}
-
-function readRankedKindCache(name: string | null): RankedKindCache | null {
-  if (!name) return null;
-  try {
-    const raw = window.localStorage.getItem(rankedKindCacheKey(name));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<RankedKindCache>;
-    if (parsed.kind !== "bot" && parsed.kind !== "online") return null;
-    return { kind: parsed.kind, pending: parsed.pending === true };
-  } catch {
-    return null;
-  }
-}
-
-function writeRankedKindCache(kind: "bot" | "online", pending: boolean) {
-  if (!profileName) return;
-  try {
-    const cache: RankedKindCache = { kind, pending };
-    window.localStorage.setItem(
-      rankedKindCacheKey(profileName),
-      JSON.stringify(cache),
-    );
-  } catch {
-    /* sem espaço/permissão: a conta continua sendo a fonte */
-  }
-}
-
-// salvamento confirmado pelo servidor: a cópia deste
-// aparelho deixa de ser "pendente" (só se o modo gravado é
-// o que continua valendo — trocar no meio do salvamento
-// mantém a escolha nova pendente até ela gravar)
-function confirmRankedKindCache(savedKind: "bot" | "online") {
-  if (settings.rankedKind !== savedKind) return;
-  const cache = readRankedKindCache(profileName);
-  if (cache?.kind === savedKind && cache.pending) {
-    writeRankedKindCache(savedKind, false);
-  }
-}
-
 async function save() {
   if (!savedProfileKey || !dirty || saving || attaching) return;
   const profileKey = savedProfileKey;
-  const snapshot = { ...settings };
   saving = true;
   dirty = false;
   try {
     const res = await api.saveProfileSettings({
       profileKey,
-      settings: snapshot,
+      settings: { ...settings },
     });
     if (!res.ok) dirty = true;
-    else if (savedProfileKey === profileKey) {
-      confirmRankedKindCache(snapshot.rankedKind);
-    }
   } catch {
     // sem rede agora: tenta de novo na próxima mudança
     dirty = true;
@@ -260,12 +194,6 @@ export function updateSettings(change: Partial<PlayerSettings>) {
     if ("controlsLayout" in change || "controlsOpacity" in change) {
       writeHudCache();
     }
-    if ("rankedKind" in change) {
-      // cópia do aparelho na hora, pendente até o servidor
-      // confirmar: sair do jogo logo depois de escolher o
-      // modo não perde a patente colocada no menu
-      writeRankedKindCache(settings.rankedKind, true);
-    }
     dirty = true;
     scheduleSave();
   }
@@ -297,12 +225,6 @@ export async function attachProfileSettings(
     settings.controlsLayout = null;
     settings.controlsOpacity = 0.7;
   }
-  // patente do menu: a cópia desto perfil neste aparelho
-  // vale na hora (reabrir já mostra o modo escolhido, sem
-  // esperar o servidor); sem cópia, o modo do perfil
-  // anterior sai de cena e vale o padrão até a conta mandar
-  const rankedCache = readRankedKindCache(profileName);
-  settings.rankedKind = rankedCache?.kind ?? DEFAULT_SETTINGS.rankedKind;
   try {
     const result = await api.getProfileSettings({ profileKey });
     if (savedProfileKey !== profileKey) return;
@@ -322,47 +244,18 @@ export async function attachProfileSettings(
         ) {
           continue;
         }
-        // modo ranqueado da cópia desto perfil também fica
-        // (e sobe pra conta logo abaixo)
-        if (key === "rankedKind" && rankedCache) continue;
         Object.assign(settings, { [key]: DEFAULT_SETTINGS[key] });
       }
       if (cache?.layout && !changed.has("controlsLayout")) dirty = true;
-      if (rankedCache && !changed.has("rankedKind")) dirty = true;
       return;
     }
     for (const key of Object.keys(saved) as (keyof PlayerSettings)[]) {
-      if (
-        key === "controlsLayout" ||
-        key === "controlsOpacity" ||
-        key === "rankedKind"
-      ) {
-        continue;
-      }
+      if (key === "controlsLayout" || key === "controlsOpacity") continue;
       if (!changed.has(key)) {
         // arena salva com o id antigo ("faroeste", arena que
         // saiu na v208) cai na Porto Pirata que ocupou o lugar
         const value = key === "arena" ? normalizeArenaId(saved.arena) : saved[key];
         Object.assign(settings, { [key]: value });
-      }
-    }
-    if (!changed.has("rankedKind")) {
-      if (saved.rankedKind == null) {
-        // conta ainda sem modo salvo (escolheu antes desta
-        // versão, ou a gravação se perdeu): a cópia do
-        // aparelho fica e sobe pra conta; sem cópia, padrão
-        if (rankedCache) dirty = true;
-      } else if (rankedCache?.pending && rankedCache.kind !== saved.rankedKind) {
-        // escolheu o modo e saiu do jogo antes da gravação
-        // chegar na conta: a escolha deste aparelho ganha do
-        // valor velho e é regravada agora
-        settings.rankedKind = rankedCache.kind;
-        dirty = true;
-      } else {
-        // conta manda (inclusive troca feita em outro
-        // aparelho) e a cópia daqui espelha confirmada
-        settings.rankedKind = saved.rankedKind;
-        writeRankedKindCache(saved.rankedKind, false);
       }
     }
     if (!changed.has("controlsLayout")) {
@@ -425,9 +318,6 @@ export async function flushProfileSettings(): Promise<void> {
       settings: snapshot,
     });
     if (!res.ok) dirty = true;
-    else if (savedProfileKey === profileKey) {
-      confirmRankedKindCache(snapshot.rankedKind);
-    }
   } catch {
     // sem rede: a cópia do HUD no aparelho segura o layout e
     // ele regrava no servidor na próxima abertura do perfil
