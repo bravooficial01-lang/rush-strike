@@ -84,6 +84,7 @@ export const roomPlayers = sqliteTable(
         "panda",
         "raposa",
         "robo",
+        "bebe-stive",
         "ninja",
         "dourado",
       ],
@@ -109,7 +110,12 @@ export const roomPlayers = sqliteTable(
 export const players = sqliteTable("players", {
   token: text("token").primaryKey(),
   name: text("name").notNull(),
+  // pontos da Ranqueada Online (pessoas reais); os da
+  // Ranqueada Bot moram em points_bot — tops separados
   points: integer("points").notNull().default(1000),
+  pointsBot: integer("points_bot").notNull().default(1000),
+  winsBot: integer("wins_bot").notNull().default(0),
+  lossesBot: integer("losses_bot").notNull().default(0),
   // XP do nível do perfil: só sobe (vitória ranqueada +60,
   // derrota +25; abandono não ganha), nunca cai com os pontos
   xp: integer("xp").notNull().default(0),
@@ -179,7 +185,13 @@ export const profiles = sqliteTable("profiles", {
   // Criar Conta com o mesmo nome, provando a posse pela
   // sessão salva no aparelho dele
   passwordHash: text("password_hash"),
+  // pontos da Ranqueada Online (pessoas reais); os da
+  // Ranqueada Bot moram em points_bot — tops separados,
+  // XP/nível continuam da conta inteira
   points: integer("points").notNull().default(1000),
+  pointsBot: integer("points_bot").notNull().default(1000),
+  winsBot: integer("wins_bot").notNull().default(0),
+  lossesBot: integer("losses_bot").notNull().default(0),
   // XP do nível do perfil (mesma regra do ranking): só sobe
   // jogando ranqueada, o nível sai dele no cliente
   xp: integer("xp").notNull().default(0),
@@ -208,7 +220,8 @@ export const profiles = sqliteTable("profiles", {
   // nunca mexeu, vale o padrão do jogo): arma dele e do
   // vermelho do X1 Local, FPS, gráficos (Baixo/Alto), contador de FPS,
   // música, arena da 1ª rodada, personagem dele e do
-  // vermelho, skin do Mestre, layout e transparência dos
+  // vermelho, skin do Mestre, modo ranqueado escolhido
+  // (patente do menu), layout e transparência dos
   // botões. Lidos e gravados só com a chave do perfil
   // (getProfileSettings/saveProfileSettings).
   setWeapon: text("set_weapon", {
@@ -240,6 +253,7 @@ export const profiles = sqliteTable("profiles", {
       "panda",
       "raposa",
       "robo",
+      "bebe-stive",
       "ninja",
       "dourado",
     ],
@@ -253,6 +267,7 @@ export const profiles = sqliteTable("profiles", {
       "panda",
       "raposa",
       "robo",
+      "bebe-stive",
       "ninja",
       "dourado",
     ],
@@ -264,6 +279,12 @@ export const profiles = sqliteTable("profiles", {
   // Ranqueada continua automática pela patente)
   setDifficulty: text("set_difficulty", {
     enum: ["facil", "normal", "dificil"],
+  }),
+  // modo ranqueado escolhido (Contra Bot ou Online): decide
+  // qual patente/pontos o menu e o perfil mostram; salvo na
+  // conta pra reabrir o jogo com a patente que ele colocou
+  setRankedKind: text("set_ranked_kind", {
+    enum: ["bot", "online"],
   }),
   // o layout dos botões (posição/tamanho de cada um) mora na
   // tabela profile_control_spots, uma linha por botão

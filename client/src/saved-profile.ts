@@ -201,6 +201,11 @@ export interface ProgressCache {
   xp: number;
   wins: number;
   losses: number;
+  // Ranqueada Bot (pontos/histórico separados do Online);
+  // cache antigo sem os campos copia os do online
+  pointsBot?: number;
+  winsBot?: number;
+  lossesBot?: number;
 }
 
 const PROGRESS_CACHE_PREFIX = "rush-strike-progress-";
@@ -224,7 +229,15 @@ export function loadProgressCache(name: string): ProgressCache | null {
     if (points === null || xp === null || wins === null || losses === null) {
       return null;
     }
-    return { points, xp, wins, losses };
+    return {
+      points,
+      xp,
+      wins,
+      losses,
+      pointsBot: num(parsed.pointsBot) ?? points,
+      winsBot: num(parsed.winsBot) ?? wins,
+      lossesBot: num(parsed.lossesBot) ?? losses,
+    };
   } catch {
     return null;
   }
@@ -236,19 +249,37 @@ export function progressIsStaleCopy(
   next: ProgressCache,
   prev: ProgressCache,
 ): boolean {
-  const cols = ["points", "xp", "wins", "losses"] as const;
+  const cols = [
+    "points",
+    "xp",
+    "wins",
+    "losses",
+    "pointsBot",
+    "winsBot",
+    "lossesBot",
+  ] as const;
+  const val = (cache: ProgressCache, c: (typeof cols)[number]) =>
+    cache[c] ?? cache.points;
   return (
-    cols.every((c) => next[c] <= prev[c]) &&
-    cols.some((c) => next[c] < prev[c])
+    cols.every((c) => val(next, c) <= val(prev, c)) &&
+    cols.some((c) => val(next, c) < val(prev, c))
   );
 }
 
-export function saveProgressCache(name: string, progress: ProgressCache) {
+export function saveProgressCache(
+  name: string,
+  progress: ProgressCache,
+  // ajuste pedido pelo dono (estatísticas online zeradas):
+  // o progresso novo está atrás do cache só no histórico
+  // zerado, e o cache precisa acompanhar o zero em vez de
+  // guardar o histórico antigo pra sempre
+  force = false,
+) {
   if (!name.trim()) return;
   const prev = loadProgressCache(name);
   // nunca rebaixa o cache com cópia velha: só grava progresso
   // que não esteja atrás em tudo do que já foi provado aqui
-  if (prev && progressIsStaleCopy(progress, prev)) return;
+  if (!force && prev && progressIsStaleCopy(progress, prev)) return;
   storageSet(progressCacheKey(name), JSON.stringify(progress));
 }
 
@@ -256,9 +287,12 @@ export const savedGame: {
   token: string | null;
   playerName: string | null;
   points: number | null;
+  pointsBot: number | null;
   xp: number | null;
   wins: number | null;
   losses: number | null;
+  winsBot: number | null;
+  lossesBot: number | null;
   country: string | null;
   verified: boolean;
   savedProfileKey: string | null;
@@ -268,9 +302,12 @@ export const savedGame: {
   token: null,
   playerName: null,
   points: null,
+  pointsBot: null,
   xp: null,
   wins: null,
   losses: null,
+  winsBot: null,
+  lossesBot: null,
   country: null,
   verified: false,
   savedProfileKey: loadSavedProfileKey(),
