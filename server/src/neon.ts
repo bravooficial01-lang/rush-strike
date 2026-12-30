@@ -269,9 +269,6 @@ const TABLES: DurableTable[] = [
       text("name"),
       text("password_hash"),
       int("points"),
-      int("points_bot"),
-      int("wins_bot"),
-      int("losses_bot"),
       int("xp"),
       int("wins"),
       int("losses"),
@@ -292,10 +289,6 @@ const TABLES: DurableTable[] = [
       text("set_red_character"),
       text("set_skin"),
       text("set_difficulty"),
-      // modo ranqueado escolhido (patente mostrada no menu):
-      // espelha junto pra reabrir em qualquer servidor com a
-      // patente que o jogador colocou
-      text("set_ranked_kind"),
       real("set_controls_opacity"),
       bigint("created_at"),
       bigint("updated_at"),
@@ -311,9 +304,6 @@ const TABLES: DurableTable[] = [
       text("token"),
       text("name"),
       int("points"),
-      int("points_bot"),
-      int("wins_bot"),
-      int("losses_bot"),
       int("xp"),
       int("wins"),
       int("losses"),
@@ -640,205 +630,6 @@ function snakeRowOf(
   return out;
 }
 
-// Marca do ajuste pedido pelo dono em 2026-12-29: só a
-// conta exata dele (danielserra) fica com as estatísticas da
-// Ranqueada Online zeradas (vitórias/derrotas do online em
-// 0; Contra Bot, pontos e XP intactos). A marca mora em
-// owner_repairs (espelhada no Neon) e é gravada pelo ajuste
-// em actions.ts (applyOwnerOnlineStatsReset). Ela precisa
-// ser conhecida aqui porque a fusão abaixo trata
-// vitórias/derrotas como "só sobem" (vale o maior): sem a
-// exceção, a cópia velha do Neon com o histórico antigo
-// (8 vitórias/1 derrota) ressuscitaria o histórico zerado
-// na primeira baixa depois de ele jogar uma online. Com a
-// marca, só nas linhas do nome exato dele, vitórias/derrotas
-// do online seguem a cópia do progresso (dominância sem
-// essas duas colunas, depois a mais recente) em vez do
-// maior — igual aos pontos, que derrota derruba de verdade.
-// Nenhuma outra conta muda de regra.
-// A marca é a "-zero-2": a primeira ("-zero") zerou só as
-// linhas do nome exato, mas o registro antigo dele com o
-// nome cortado ("danielser") continuou com as 7 vitórias e
-// ressuscitava o histórico em todo sync/tabela (vale o
-// maior), então no Render continuou 7V/0D mesmo com os
-// pontos já em Bronze I. A marca nova recomeça o zero
-// cobrindo também o nome cortado dele (actions.ts) e a
-// fusão abaixo reconhece o cortado como linha dele.
-// Rodada nova ("-zero-3", prints das 23:32-23:35 de
-// 2026-12-29): um envio parcial pro GitHub subiu código
-// VELHO por cima do completo (actions/neon/game antigos,
-// sem a migração 0048) e o deploy desse código velho
-// ressuscitou a conta antiga dele (Bronze I, 7V/0D no
-// online, sem verificado, Entrar = "usuário não
-// encontrado"). As marcas da rodada anterior já tinham
-// fechado (ele entrou e a conta estava certa, Platina IV),
-// então sem marca nova nenhuma trava segurava o estado
-// certo. Esta rodada recomeça zero/recuperação/restauração
-// do bot com marcas novas; a causa raiz (envio parcial) tá
-// documentada em DEPLOY-RENDER.md e o envio desta correção
-// é o código inteiro num commit só, conferido arquivo a
-// arquivo contra o repo.
-export const OWNER_ONLINE_STATS_RESET_MARK =
-  "online-stats:danielserra:2026-12-29-zero-3";
-
-// Marcas da recuperação da conta do dono pedida em
-// 2026-12-29 à noite (print do Render: ENTRAR danielserra =
-// "usuário não encontrado", CRIAR CONTA = nome igual ao do
-// ranking — a linha da conta sumiu de novo, só o registro
-// dele no ranking sobrou). A recuperação em actions.ts
-// (applyOwnerAccountRecovery) recria/restaura SÓ a conta
-// exata dele no estado que ele confirmou — Ranqueada Contra
-// Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I,
-// 1.000 pontos, estatísticas do online zeradas; verificado,
-// ID 10000001 — e a senha dele entra (hash guardado que
-// ainda exista é preservado; sem hash, o Entrar no aparelho
-// dele, com o perfil salvo e o token batendo com o registro
-// dele no ranking, define a senha digitada uma vez). As
-// marcas moram aqui porque a fusão precisa delas: os
-// valores restaurados são MENORES que os da cópia velha do
-// Neon (online 1.000/0V contra 2.135/7V), então a cópia
-// velha "domina" o progresso e, sem exceção, a baixa/subida
-// desfaria a recuperação na hora. Com a marca de
-// recuperação ativa, só nas linhas dele (nome exato ou
-// cortado), pontos dos dois modos e vitórias/derrotas do
-// online seguem a cópia MAIS RECENTE (a restaurada, e
-// depois o que ele jogar), e a senha definida no Entrar da
-// recuperação sobe por cima do hash velho. A marca de fim
-// grava quando ele entra (senha certa ou definida) e a
-// exceção continua valendo por uma graça curta depois dela
-// pra subida dessa mesma ação gravar os valores restaurados
-// no Neon; passado isso, volta a regra normal pra todo
-// mundo, inclusive pra ele. Nenhuma outra conta muda.
-// Rodada "-restore-3": ver o bloco do "-zero-3" acima —
-// código velho deployado por cima derrubou a conta de novo
-// depois que a recuperação anterior já tinha fechado.
-export const OWNER_ACCOUNT_RECOVERY_MARK =
-  "account-recovery:danielserra:2026-12-29-restore-3";
-export const OWNER_ACCOUNT_RECOVERY_DONE_MARK =
-  `${OWNER_ACCOUNT_RECOVERY_MARK}:done`;
-const OWNER_ACCOUNT_RECOVERY_GRACE_MS = 15 * 60_000;
-
-// Restauração da Ranqueada Contra Bot do dono pedida de novo
-// em 2026-12-29 à noite (print do Meu Perfil no Render, depois
-// da recuperação da conta dar certo): ele entrou, a Online
-// ficou Bronze I/1.000 com estatísticas zeradas como pedido,
-// mas a Contra Bot voltou pra Bronze I/1.000 em vez de Platina
-// IV/2.655. Causa: as marcas anteriores já tinham fechado —
-// o ajuste do modo bot gravou a marca de fim quando ele jogou
-// e subiu de Platina III pra IV, e a recuperação gravou a
-// marca de fim quando ele entrou — então nenhuma trava
-// segurava mais os 2.655, e a cópia velha do espelho (1.000,
-// escrita depois pela instância antiga do deploy) venceu a
-// fusão pelo relógio. Esta marca NOVA ("-restore-2") recomeça
-// a restauração SÓ do modo bot da conta exata dele: o ajuste
-// em actions.ts (applyOwnerBotRankAdjustment) volta os
-// points_bot pra 2.655 depois de cada baixa e segura o valor
-// no sync/salvamento até ele terminar uma ranqueada contra
-// bot depois desta marca; a fusão abaixo e a subida pro Neon
-// também respeitam a marca nas linhas dele (nome exato ou
-// cortado), pra cópia velha com relógio na frente não
-// derrubar os 2.655 de novo. Online (pontos e estatísticas),
-// XP e histórico dos dois modos não são tocados aqui, e
-// nenhuma outra conta muda de regra. Terminou uma contra
-// bot, a marca de fim grava e vale a regra normal: o
-// desfecho já moveu os pontos a partir dos 2.655.
-// Rodada "-restore-3": ver o bloco do "-zero-3" acima.
-export const OWNER_BOT_RANK_RESTORE_MARK =
-  "bot-rank:danielserra:2026-12-29-platina-iv-2655-restore-3";
-export const OWNER_BOT_RANK_RESTORE_DONE_MARK =
-  `${OWNER_BOT_RANK_RESTORE_MARK}:done`;
-export const OWNER_BOT_RANK_RESTORE_POINTS = 2655; // Platina IV
-
-// restauração do modo bot ativa pra fusão: marca presente e
-// sem marca de fim (a de fim só grava depois que ele termina
-// uma ranqueada contra bot já a partir dos 2.655)
-function ownerBotRankRestoreActiveFromMarks(
-  marks: { subject: string }[],
-): boolean {
-  return (
-    marks.some((m) => m.subject === OWNER_BOT_RANK_RESTORE_MARK) &&
-    !marks.some((m) => m.subject === OWNER_BOT_RANK_RESTORE_DONE_MARK)
-  );
-}
-
-async function ownerBotRankRestoreMarked(ctx: Ctx): Promise<boolean> {
-  try {
-    const db = ctx.db<typeof schema>();
-    const rows = await db.select().from(schema.ownerRepairs);
-    return ownerBotRankRestoreActiveFromMarks(rows);
-  } catch {
-    return false;
-  }
-}
-
-// recuperação ativa pra fusão: marca presente e (sem marca
-// de fim, ou fim gravado há pouco — a subida da ação que
-// concluiu a recuperação ainda precisa gravar os valores
-// restaurados e a senha definida no Neon)
-function ownerAccountRecoveryActiveFromMarks(
-  marks: { subject: string; repairedAt: number }[],
-  now: number,
-): boolean {
-  if (!marks.some((m) => m.subject === OWNER_ACCOUNT_RECOVERY_MARK)) {
-    return false;
-  }
-  const doneAt = Math.max(
-    0,
-    ...marks
-      .filter((m) => m.subject === OWNER_ACCOUNT_RECOVERY_DONE_MARK)
-      .map((m) => m.repairedAt),
-  );
-  return doneAt === 0 || now - doneAt < OWNER_ACCOUNT_RECOVERY_GRACE_MS;
-}
-
-async function ownerAccountRecoveryMarked(ctx: Ctx): Promise<boolean> {
-  try {
-    const db = ctx.db<typeof schema>();
-    const rows = await db.select().from(schema.ownerRepairs);
-    return ownerAccountRecoveryActiveFromMarks(rows, Date.now());
-  } catch {
-    return false;
-  }
-}
-
-function isOwnerRowName(name: unknown): boolean {
-  if (typeof name !== "string") return false;
-  const key = name
-    .trim()
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-  // nome exato dele, ou o nome cortado dele de aparelho
-  // antigo (começo do nome completo, faltando 1-3 letras —
-  // mesma regra do isTruncatedVariant em actions.ts): o
-  // registro cortado é o mesmo jogador e funde no grupo
-  // dele na tabela, então a exceção do zero vale pra ele
-  // também, senão a cópia velha dele ressuscita as vitórias
-  return (
-    key === "danielserra" ||
-    (key.length >= 6 &&
-      "danielserra".length - key.length >= 1 &&
-      "danielserra".length - key.length <= 3 &&
-      "danielserra".startsWith(key))
-  );
-}
-
-// a marca do zero das estatísticas online do dono já existe
-// neste banco local? (na baixa, a marca que veio do Neon
-// nesta mesma baixa também conta — ver neonPullOnce)
-async function ownerOnlineStatsResetMarked(ctx: Ctx): Promise<boolean> {
-  try {
-    const db = ctx.db<typeof schema>();
-    const rows = await db.select().from(schema.ownerRepairs);
-    return rows.some((r) => r.subject === OWNER_ONLINE_STATS_RESET_MARK);
-  } catch {
-    // tabela de marcas ausente/ilegível no local: sem marca
-    // legível, vale a regra normal (maior histórico) e o
-    // ajuste em actions.ts tenta de novo na próxima ação
-    return false;
-  }
-}
-
 // ---------- fusão segura local x Neon (v215) ----------
 // Progresso do jogador nas tabelas profiles/players. Cópia
 // que está atrás (ou igual) em TODOS eles e atrás em pelo
@@ -850,15 +641,7 @@ async function ownerOnlineStatsResetMarked(ctx: Ctx): Promise<boolean> {
 // pontos mas sobe derrotas e XP, abandono sobe derrotas, e
 // ajuste/país/foto/senha não mexem no progresso (empate em
 // tudo = vale a versão mais recente).
-const PROGRESS_COLUMNS = [
-  "points",
-  "points_bot",
-  "xp",
-  "wins",
-  "losses",
-  "wins_bot",
-  "losses_bot",
-] as const;
+const PROGRESS_COLUMNS = ["points", "xp", "wins", "losses"] as const;
 
 function isProgressTable(table: DurableTable): boolean {
   return table.name === "profiles" || table.name === "players";
@@ -870,45 +653,19 @@ function progressNum(row: Record<string, unknown>, col: string): number {
 }
 
 // `a` está na frente de `b` no progresso (nada atrás, algo na
-// frente): `b` é cópia velha de `a`. `cols` permite ignorar
-// vitórias/derrotas do online na conta do dono depois do
-// zero pedido por ele (ver OWNER_ONLINE_STATS_RESET_MARK):
-// cópia com o histórico antigo maior não domina a zerada
-// só por causa dele
+// frente): `b` é cópia velha de `a`
 function progressDominates(
   a: Record<string, unknown>,
   b: Record<string, unknown>,
-  cols: readonly string[] = PROGRESS_COLUMNS,
 ): boolean {
   let ahead = false;
-  for (const col of cols) {
+  for (const col of PROGRESS_COLUMNS) {
     const av = progressNum(a, col);
     const bv = progressNum(b, col);
     if (av < bv) return false;
     if (av > bv) ahead = true;
   }
   return ahead;
-}
-
-// Linha antiga (antes da separação Ranqueada Bot x Online):
-// points_bot vazio/zero copia os pontos que a conta já tinha,
-// pra patente atual valer nos dois modos e ninguém resetar.
-// Idem histórico do bot. Valor de verdade nunca é zero:
-// pontos têm piso de 1.000.
-function normalizeModeProgress(
-  row: Record<string, unknown>,
-): Record<string, unknown> {
-  const out = { ...row };
-  if (!(Number(out.points_bot ?? 0) > 0)) {
-    out.points_bot = Number(out.points ?? 1000) || 1000;
-  }
-  if (out.wins_bot === null || out.wins_bot === undefined) {
-    out.wins_bot = Number(out.wins ?? 0) || 0;
-  }
-  if (out.losses_bot === null || out.losses_bot === undefined) {
-    out.losses_bot = Number(out.losses ?? 0) || 0;
-  }
-  return out;
 }
 
 // Funde a linha local com a do Neon (as duas em snake_case,
@@ -930,24 +687,6 @@ export function mergeMirrorRow(
   tableName: string,
   local: Record<string, unknown>,
   remote: Record<string, unknown>,
-  // marca do zero das estatísticas online do dono já existe
-  // (local ou vinda do Neon nesta baixa): só a linha exata
-  // dele funde vitórias/derrotas do online pela cópia do
-  // progresso, sem o maior ressuscitar o histórico zerado
-  ownerOnlineStatsReset = false,
-  // recuperação da conta do dono ativa (2026-12-29, ver
-  // OWNER_ACCOUNT_RECOVERY_MARK): só nas linhas dele,
-  // pontos dos dois modos e vitórias/derrotas do online
-  // seguem a cópia mais recente — os valores restaurados
-  // (online 1.000/0V) são menores que os da cópia velha e a
-  // dominância de progresso desfaria a recuperação
-  ownerAccountRecovery = false,
-  // restauração da Ranqueada Contra Bot do dono ativa
-  // (2026-12-29 à noite, ver OWNER_BOT_RANK_RESTORE_MARK):
-  // só nas linhas dele, points_bot volta pra Platina IV,
-  // 2.655 — a cópia velha de 1.000 com relógio na frente
-  // não derruba a patente restaurada de novo
-  ownerBotRankRestore = false,
 ): Record<string, unknown> {
   const localAt = progressNum(local, "updated_at");
   const remoteAt = progressNum(remote, "updated_at");
@@ -982,83 +721,18 @@ export function mergeMirrorRow(
     // local (baixar a mesma linha não apaga sessão daqui)
     return remoteAt > localAt ? { ...remote } : { ...local };
   }
-  local = normalizeModeProgress(local);
-  remote = normalizeModeProgress(remote);
-  // zero das estatísticas online do dono (2026-12-29): na
-  // linha exata dele, vitórias/derrotas do online saem da
-  // dominância e do maior — a cópia velha com 8V/1D não
-  // domina nem ressuscita o histórico zerado; vale a cópia
-  // do progresso (pontos/XP/modo bot) ou a mais recente.
-  // Contra Bot (wins_bot/losses_bot) continua só subindo.
-  const ownerRow = isOwnerRowName(local.name) || isOwnerRowName(remote.name);
-  const ownerStatsReset = ownerOnlineStatsReset && ownerRow;
-  const ownerRecovery = ownerAccountRecovery && ownerRow;
-  const dominanceCols = ownerStatsReset
-    ? PROGRESS_COLUMNS.filter((c) => c !== "wins" && c !== "losses")
-    : PROGRESS_COLUMNS;
-  const localDominates = progressDominates(local, remote, dominanceCols);
-  const remoteDominates = progressDominates(remote, local, dominanceCols);
-  // recuperação do dono ativa: a cópia mais recente manda no
-  // progresso da linha dele (a restaurada é a mais nova; o
-  // que ele jogar depois dela também), sem a cópia velha
-  // maior dominar e desfazer os valores que ele confirmou
-  const progressSource = ownerRecovery
-    ? remoteAt > localAt
+  const localDominates = progressDominates(local, remote);
+  const remoteDominates = progressDominates(remote, local);
+  const progressSource = localDominates
+    ? local
+    : remoteDominates
       ? remote
-      : local
-    : localDominates
-      ? local
-      : remoteDominates
+      : remoteAt > localAt
         ? remote
-        : remoteAt > localAt
-          ? remote
-          : local;
+        : local;
   const base =
-    remoteAt > localAt && (!localDominates || ownerRecovery)
-      ? { ...remote }
-      : { ...local };
+    remoteAt > localAt && !localDominates ? { ...remote } : { ...local };
   for (const col of PROGRESS_COLUMNS) base[col] = progressSource[col] ?? 0;
-  // restauração do modo bot do dono ativa: points_bot da
-  // linha dele é Platina IV, 2.655, mesmo se a cópia velha
-  // (1.000) tiver relógio na frente — era ela que zerava a
-  // patente depois de ele entrar. Guarda do histórico: se
-  // uma cópia já tem MAIS partidas contra bot que a outra
-  // (ele terminou uma depois da restauração e o desfecho já
-  // moveu os pontos a partir dos 2.655), vale o total dessa
-  // cópia jogada, sem a restauração desfazer vitória/derrota.
-  // Online, XP e histórico não mudam aqui.
-  if (ownerBotRankRestore && ownerRow) {
-    const localBotGames =
-      progressNum(local, "wins_bot") + progressNum(local, "losses_bot");
-    const remoteBotGames =
-      progressNum(remote, "wins_bot") + progressNum(remote, "losses_bot");
-    base.points_bot =
-      localBotGames === remoteBotGames
-        ? OWNER_BOT_RANK_RESTORE_POINTS
-        : progressNum(
-            localBotGames > remoteBotGames ? local : remote,
-            "points_bot",
-          ) || OWNER_BOT_RANK_RESTORE_POINTS;
-  }
-  // XP/vitórias/derrotas só sobem: cópia com pontos mais
-  // novos mas XP velho (sync do menu gravando o total antes
-  // de o desfecho fechar, outra instância atrasada) nunca
-  // reverte o XP já ganho — vale o maior de cada um, dos
-  // dois lados. Só os pontos seguem a cópia do progresso
-  // (derrota derruba ponto de verdade).
-  for (const col of ["xp", "wins", "losses", "wins_bot", "losses_bot"] as const) {
-    // estatísticas online do dono zeradas a pedido dele (ou
-    // recuperação da conta dele ativa): o maior não vale pra
-    // wins/losses da linha dele — fica o valor da cópia do
-    // progresso (já gravado acima)
-    if (
-      (ownerStatsReset || ownerRecovery) &&
-      (col === "wins" || col === "losses")
-    ) {
-      continue;
-    }
-    base[col] = Math.max(progressNum(local, col), progressNum(remote, col));
-  }
   if (tableName === "profiles") {
     base.verified = Math.max(
       progressNum(local, "verified"),
@@ -1066,17 +740,8 @@ export function mergeMirrorRow(
     );
     // cópia sem senha nunca apaga a senha guardada (era isso
     // que fazia o Entrar dizer que a conta não tinha senha e
-    // obrigava a redefinir em Criar Conta). Na recuperação da
-    // conta do dono, a senha definida no Entrar dele (cópia
-    // mais recente) vale por cima do hash velho que sobrou
-    // no Neon — senão a senha que ele acabou de usar pra
-    // entrar não entraria na próxima vez
-    if (ownerRecovery) {
-      const newer = remoteAt > localAt ? remote : local;
-      const older = remoteAt > localAt ? local : remote;
-      base.password_hash =
-        newer.password_hash ?? older.password_hash ?? null;
-    } else if (!base.password_hash) {
+    // obrigava a redefinir em Criar Conta)
+    if (!base.password_hash) {
       base.password_hash = local.password_hash ?? remote.password_hash ?? null;
     }
     // ID do jogador é permanente: cópia sem ID nunca apaga o
@@ -1106,9 +771,6 @@ export function mergeMirrorRow(
 // subida seguinte grava o padrão fundido de volta.
 const PULL_COLUMN_DEFAULTS: Record<string, unknown> = {
   points: 1000,
-  points_bot: 1000,
-  wins_bot: 0,
-  losses_bot: 0,
   xp: 0,
   wins: 0,
   losses: 0,
@@ -1215,37 +877,6 @@ async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
     }
     const db = ctx.db<typeof schema>();
     const now = Date.now();
-    // marca do zero das estatísticas online do dono: vale a
-    // que já tá neste banco OU a que veio do Neon nesta
-    // mesma baixa (servidor novo: a marca baixa junto com as
-    // contas e a fusão já respeita o zero, sem esperar a
-    // próxima ação) — ver OWNER_ONLINE_STATS_RESET_MARK
-    const ownerRepairsIdx = TABLES.findIndex(
-      (t) => t.name === "owner_repairs",
-    );
-    const ownerOnlineStatsReset =
-      (await ownerOnlineStatsResetMarked(ctx)) ||
-      (ownerRepairsIdx >= 0 &&
-        (results[ownerRepairsIdx] ?? []).some(
-          (r) => r.subject === OWNER_ONLINE_STATS_RESET_MARK,
-        ));
-    // recuperação da conta do dono ativa: marca local ou a
-    // que veio do Neon nesta baixa (servidor novo baixa a
-    // marca junto com as contas e a fusão já respeita os
-    // valores restaurados) — ver OWNER_ACCOUNT_RECOVERY_MARK
-    const remoteMarks = (results[ownerRepairsIdx] ?? []).map((r) => ({
-      subject: String(r.subject ?? ""),
-      repairedAt: Number(r.repaired_at ?? 0) || 0,
-    }));
-    const ownerAccountRecovery =
-      (await ownerAccountRecoveryMarked(ctx)) ||
-      ownerAccountRecoveryActiveFromMarks(remoteMarks, now);
-    // restauração do modo bot do dono ativa: marca local ou a
-    // que veio do Neon nesta baixa — a fusão já segura os
-    // 2.655 da Contra Bot dele (ver OWNER_BOT_RANK_RESTORE_MARK)
-    const ownerBotRankRestore =
-      (await ownerBotRankRestoreMarked(ctx)) ||
-      ownerBotRankRestoreActiveFromMarks(remoteMarks);
     const seen = new Map<string, Set<string>>();
     for (let t = 0; t < TABLES.length; t++) {
       const table = TABLES[t];
@@ -1300,17 +931,8 @@ async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
         // valendo a cópia do Neon, como antes.
         let merged =
           local && table.versioned
-            ? mergeMirrorRow(
-                table.name,
-                snakeRowOf(table, local),
-                remote,
-                ownerOnlineStatsReset,
-                ownerAccountRecovery,
-                ownerBotRankRestore,
-              )
-            : isProgressTable(table)
-              ? normalizeModeProgress(remote)
-              : remote;
+            ? mergeMirrorRow(table.name, snakeRowOf(table, local), remote)
+            : remote;
         if (
           local &&
           versionOf(table, merged) === versionOf(table, snakeRowOf(table, local))
@@ -1348,9 +970,6 @@ async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
                 table.name,
                 snakeRowOf(table, current),
                 remote,
-                ownerOnlineStatsReset,
-                ownerAccountRecovery,
-                ownerBotRankRestore,
               );
               if (
                 versionOf(table, merged) ===
@@ -1551,23 +1170,6 @@ export async function neonPush(
   // com baixa ou sem (MIRROR_DELETABLE_TABLES acima).
   const canDelete =
     pull !== undefined && (pull.status === "ok" || pull.status === "fresh");
-  // marca do zero das estatísticas online do dono neste
-  // banco: com ela, a subida de wins/losses da linha exata
-  // dele segue a cópia mais recente em vez do GREATEST —
-  // senão o histórico antigo guardado no Neon (8V/1D) nunca
-  // zerava lá e voltava na baixa seguinte
-  const ownerOnlineStatsReset = await ownerOnlineStatsResetMarked(ctx);
-  // recuperação da conta do dono ativa neste banco: a subida
-  // dos valores restaurados (menores que os da cópia velha
-  // do Neon) e da senha definida no Entrar dele segue a
-  // cópia mais recente só nas linhas dele — ver
-  // OWNER_ACCOUNT_RECOVERY_MARK
-  const ownerAccountRecovery = await ownerAccountRecoveryMarked(ctx);
-  // restauração do modo bot do dono ativa neste banco: a
-  // subida dos points_bot dele grava Platina IV, 2.655 no
-  // Neon mesmo se a cópia velha de lá (1.000) tiver relógio
-  // na frente — ver OWNER_BOT_RANK_RESTORE_MARK
-  const ownerBotRankRestore = await ownerBotRankRestoreMarked(ctx);
   for (const table of TABLES) {
     try {
       const localRows = (await db
@@ -1604,9 +1206,6 @@ export async function neonPush(
       const existingDominates = dominatesSql(existing, incoming);
       const incomingDominates = dominatesSql(incoming, existing);
       const incomingNewer = `${incoming("updated_at")} >= ${existing("updated_at")}`;
-      // linha do dono (nome exato ou cortado dele): na
-      // recuperação ativa, ela segue a cópia mais recente
-      const ownerRowSql = `lower(COALESCE(${incoming("name")}, '')) IN ('danielserra', 'danielserr', 'danielser', 'danielse')`;
       const updates = table.columns
         .filter((c) => !table.primaryKey.includes(c.name))
         .map((c) => {
@@ -1619,49 +1218,7 @@ export async function neonPush(
             return `"${col}" = GREATEST(${existing(col)}, ${incoming(col)})`;
           }
           if (isProgressTable(table)) {
-            // XP/vitórias/derrotas só sobem (igual mergeMirrorRow):
-            // subida com pontos novos e XP velho não reverte o
-            // XP já gravado no Neon
-            if (col === "xp" || col === "wins" || col === "losses") {
-              // estatísticas online do dono zeradas a pedido
-              // dele (marca em owner_repairs): só na linha do
-              // nome exato dele, wins/losses seguem a cópia
-              // mais recente — o zero sobe pro Neon e o
-              // histórico antigo de lá não volta. XP e todas
-              // as outras contas continuam no maior.
-              if (ownerOnlineStatsReset && col !== "xp") {
-                return `"${col}" = CASE WHEN lower(COALESCE(${incoming("name")}, '')) = 'danielserra' AND ${incomingNewer} THEN COALESCE(${incoming(col)}, 0) ELSE GREATEST(COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0)) END`;
-              }
-              // recuperação da conta do dono ativa: vitórias/
-              // derrotas do online restauradas (0/0) sobem
-              // pela cópia mais recente, sem o maior da cópia
-              // velha ressuscitar o histórico
-              if (ownerAccountRecovery && col !== "xp") {
-                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${incomingNewer} THEN COALESCE(${incoming(col)}, 0) WHEN ${ownerRowSql} THEN COALESCE(${existing(col)}, 0) ELSE GREATEST(COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0)) END`;
-              }
-              return `"${col}" = GREATEST(COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0))`;
-            }
             if ((PROGRESS_COLUMNS as readonly string[]).includes(col)) {
-              // restauração do modo bot do dono ativa: só
-              // points_bot, só nas linhas dele, sobe Platina
-              // IV, 2.655 — mesma guarda de histórico da
-              // baixa (mergeMirrorRow): cópia com mais
-              // partidas contra bot já jogou depois da
-              // restauração e o total dela vale. As outras
-              // colunas (online incluso) seguem a regra de
-              // sempre, sem esta exceção.
-              if (ownerBotRankRestore && col === "points_bot") {
-                const existingBotGames = `(COALESCE(${existing("wins_bot")}, 0) + COALESCE(${existing("losses_bot")}, 0))`;
-                const incomingBotGames = `(COALESCE(${incoming("wins_bot")}, 0) + COALESCE(${incoming("losses_bot")}, 0))`;
-                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${existingBotGames} = ${incomingBotGames} THEN ${OWNER_BOT_RANK_RESTORE_POINTS} WHEN ${ownerRowSql} AND ${incomingBotGames} > ${existingBotGames} THEN ${incoming(col)} WHEN ${ownerRowSql} THEN ${existing(col)} WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
-              }
-              // recuperação da conta do dono ativa: pontos
-              // restaurados (online 1.000, bot 2.655) sobem
-              // pela cópia mais recente só nas linhas dele —
-              // a cópia velha maior no Neon não bloqueia
-              if (ownerAccountRecovery) {
-                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${incomingNewer} THEN ${incoming(col)} WHEN ${ownerRowSql} THEN ${existing(col)} WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
-              }
               return `"${col}" = CASE WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
             }
             if (col === "player_id") {
@@ -1671,13 +1228,6 @@ export async function neonPush(
               return `"${col}" = GREATEST(COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0))`;
             }
             if (col === "password_hash") {
-              // recuperação do dono ativa: a senha definida
-              // no Entrar dele (cópia mais recente) sobe por
-              // cima do hash velho, sem a dominância da cópia
-              // antiga segurar a senha que ele acabou de usar
-              if (ownerAccountRecovery) {
-                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${incomingNewer} THEN COALESCE(${incoming(col)}, ${existing(col)}) WHEN ${ownerRowSql} THEN COALESCE(${existing(col)}, ${incoming(col)}) WHEN ${existingDominates} THEN COALESCE(${existing(col)}, ${incoming(col)}) WHEN ${incomingNewer} THEN COALESCE(${incoming(col)}, ${existing(col)}) ELSE COALESCE(${existing(col)}, ${incoming(col)}) END`;
-              }
               return `"${col}" = CASE WHEN ${existingDominates} THEN COALESCE(${existing(col)}, ${incoming(col)}) WHEN ${incomingNewer} THEN COALESCE(${incoming(col)}, ${existing(col)}) ELSE COALESCE(${existing(col)}, ${incoming(col)}) END`;
             }
             return `"${col}" = CASE WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;

@@ -64,10 +64,7 @@ export function isWeaponId(v: unknown): v is WeaponId {
 // amarelos, orelha rosa, cara de bravo), a Gatinha Branca, o
 // Panda, a Raposa Brava (laranjinha de rabo peludo com ponta
 // branca), o Robô Neon (metal com visor e luzes ciano
-// brilhando), o Bebê Stive (bebê inventor de cabeça
-// oval, macacão vermelho, mochila azul de engenhocas e
-// pistola de raios retrô, desenhado de cima pelo código
-// que o dono mandou), o Ninja Yoru (skin de quem chega no
+// brilhando), o Ninja Yoru (skin de quem chega no
 // Diamante, 2.900+: roupa preta, faixa azul com gema e
 // katana nas costas) e a Dourada do Mestre. "dourado" é só a
 // prévia da Dourada; na partida ela usa a base "soldado". O
@@ -81,7 +78,6 @@ export type CharacterId =
   | "panda"
   | "raposa"
   | "robo"
-  | "bebe-stive"
   | "ninja"
   | "dourado";
 export const CHARACTER_IDS: CharacterId[] = [
@@ -92,7 +88,6 @@ export const CHARACTER_IDS: CharacterId[] = [
   "panda",
   "raposa",
   "robo",
-  "bebe-stive",
   "ninja",
   "dourado",
 ];
@@ -117,7 +112,6 @@ export function isCharacterId(v: unknown): v is CharacterId {
     v === "panda" ||
     v === "raposa" ||
     v === "robo" ||
-    v === "bebe-stive" ||
     v === "ninja" ||
     v === "dourado"
   );
@@ -172,20 +166,12 @@ export const SKIN_FX: Record<
 // (arma azul brilhante), 2 = Mestre (personagem dourado com coroa
 // + arma dourada). Vale enquanto estiver na patente ou acima.
 export type RewardTier = 0 | 1 | 2;
-// quatro arenas: a base no deserto (no lugar da antiga Arena
-// Neon, a pedido do dono com imagem de referência: metade
-// deserto e metade asfalto, heliponto com H no centro,
-// caminhão militar atravessado, sacos de areia, caixas
-// verdes, pneus, tendas, tambores e ruínas nos cantos), o
-// ferro-velho (carcaças de carros velhos), o pós-apocalipse
-// (cidade destruída: prédios quebrados, escombros e carros
-// queimados) e o porto pirata (v208, no lugar do faroeste a
-// pedido do dono: navio atravessado no centro, plataformas
-// de madeira, canhões, barris e caixotes como cobertura,
-// azul/dourado). O id interno da base continua "classica"
-// (o mesmo da arena antiga): sala salva, ajuste salvo no
-// perfil e servidor na versão anterior caem nela sem quebrar
-// nada nem perder a escolha.
+// quatro arenas: a clássica (paredes/caixas), o ferro-velho
+// (carcaças de carros velhos), o pós-apocalipse (cidade destruída:
+// prédios quebrados, escombros e carros queimados) e o porto
+// pirata (v208, no lugar do faroeste a pedido do dono: navio
+// atravessado no centro, plataformas de madeira, canhões,
+// barris e caixotes como cobertura, azul/dourado)
 export type ArenaId = "classica" | "ferro-velho" | "pos-apocalipse" | "porto-pirata";
 // id antigo da arena que saiu: sala salva, ajuste salvo no
 // perfil ou servidor ainda na versão anterior mandando
@@ -213,7 +199,7 @@ export const ARENA_ROTATION: ArenaId[] = [
   "porto-pirata",
 ];
 export const ARENA_NAME: Record<ArenaId, string> = {
-  classica: "Base no Deserto",
+  classica: "Arena Neon",
   "ferro-velho": "Ferro-Velho",
   "pos-apocalipse": "Pós-Apocalipse",
   "porto-pirata": "Porto Pirata",
@@ -319,19 +305,11 @@ interface Obstacle {
   y: number;
   w: number;
   h: number;
-  type?: "brick" | "sand" | "concrete" | "car" | "tires" | "ruin" | "rubble" | "ship" | "platform" | "cannon" | "crate" | "barrel" | "truck" | "post" | "barricade" | "cluster" | "tent" | "checkpoint" | "corner";
-  // carro velho: cor da pintura, frente virada e se é a van do centro.
-  // Base no Deserto: paint guarda o espelho da peça (bit 1 = espelho
-  // horizontal, bit 2 = espelho vertical) pras peças dos quatro
-  // cantos olharem pro centro igual na imagem de referência
+  type?: "brick" | "sand" | "concrete" | "car" | "tires" | "ruin" | "rubble" | "ship" | "platform" | "cannon" | "crate" | "barrel";
+  // carro velho: cor da pintura, frente virada e se é a van do centro
   paint?: number;
   flip?: boolean;
   van?: boolean;
-  // peça girada (barricada diagonal da Base no Deserto): o desenho
-  // gira junto e a colisão/tiro/visão/bot giram o ponto pro
-  // quadro da peça (ver obstacleLocal) — o que se vê é o que
-  // bloqueia, sem canto invisível travando a passagem
-  rot?: number;
   hp: number;
   maxHp: number;
   dead: boolean;
@@ -484,6 +462,7 @@ interface Player {
 
 export const AW = 720;
 export const AH = 1280;
+const U = 411; // unidade de medida das coberturas (proporção do original)
 const WIN_SCORE = 4; // partida é primeiro a 4 rodadas
 // faixa reservada no topo (e espelhada embaixo) só pra barrinha de
 // nomes/placar/vidas: a arena encolhe pra nunca entrar nela, então
@@ -508,21 +487,21 @@ const WEAPONS: Record<
     soundRate: number;
   }
 > = {
-  fuzil: { cool: 0.12, dmg: 7, wdmg: 12, speed: 1200, pellets: 1, spread: 0, life: 1.8, muzzle: 46, botPref: 540, botRange: 1150, soundRate: 1 },
+  fuzil: { cool: 0.12, dmg: 7, wdmg: 12, speed: 1200, pellets: 1, spread: 0, life: 1.8, muzzle: 54, botPref: 540, botRange: 1150, soundRate: 1 },
   // escopeta: alcance de ~580 — o robô mantém ~540 de distância
   // atirando de fuzil, e com o alcance antigo (~450) os bagos
   // morriam antes de chegar nele: o robô não tomava dano nenhum
   // de escopeta. De longe o espalhamento já deixa o dano fraco;
   // de perto continua devastadora.
-  escopeta: { cool: 0.85, dmg: 8, wdmg: 7, speed: 1000, pellets: 7, spread: 0.26, life: 0.58, muzzle: 40, botPref: 245, botRange: 430, soundRate: 1 },
+  escopeta: { cool: 0.85, dmg: 8, wdmg: 7, speed: 1000, pellets: 7, spread: 0.26, life: 0.58, muzzle: 46, botPref: 245, botRange: 430, soundRate: 1 },
   // P40: rajada firme e controlada, dano médio, boa de média distância
-  p40: { cool: 0.1, dmg: 5, wdmg: 9, speed: 1150, pellets: 1, spread: 0.035, life: 1.5, muzzle: 43, botPref: 430, botRange: 950, soundRate: 1.15 },
+  p40: { cool: 0.1, dmg: 5, wdmg: 9, speed: 1150, pellets: 1, spread: 0.035, life: 1.5, muzzle: 50, botPref: 430, botRange: 950, soundRate: 1.15 },
   // MP5: a mais rápida e precisa das submetralhadoras
-  mp5: { cool: 0.085, dmg: 5, wdmg: 10, speed: 1250, pellets: 1, spread: 0.02, life: 1.6, muzzle: 43, botPref: 460, botRange: 1000, soundRate: 1.25 },
+  mp5: { cool: 0.085, dmg: 5, wdmg: 10, speed: 1250, pellets: 1, spread: 0.02, life: 1.6, muzzle: 50, botPref: 460, botRange: 1000, soundRate: 1.25 },
   // P90: spray veloz de perto, espalha mais e perde de longe
-  p90: { cool: 0.065, dmg: 4, wdmg: 8, speed: 1200, pellets: 1, spread: 0.055, life: 1.35, muzzle: 41, botPref: 370, botRange: 850, soundRate: 1.35 },
+  p90: { cool: 0.065, dmg: 4, wdmg: 8, speed: 1200, pellets: 1, spread: 0.055, life: 1.35, muzzle: 48, botPref: 370, botRange: 850, soundRate: 1.35 },
   // Thompson: tiro pesado, dano alto por bala, cadência mais lenta
-  thompson: { cool: 0.11, dmg: 7, wdmg: 11, speed: 1100, pellets: 1, spread: 0.045, life: 1.45, muzzle: 45, botPref: 410, botRange: 900, soundRate: 0.9 },
+  thompson: { cool: 0.11, dmg: 7, wdmg: 11, speed: 1100, pellets: 1, spread: 0.045, life: 1.45, muzzle: 52, botPref: 410, botRange: 900, soundRate: 0.9 },
 };
 
 // Perfil dos bots do jeito que o dono passou (2026-12-27): a
@@ -547,29 +526,25 @@ const WEAPONS: Record<
 const PERFIL_BOT = {
   // v213 (pedido do dono: Bronze/Prata/Ouro no fácil, mas
   // "nem tão fácil nem tão difícil, não deixa muito bobo que
-  // fica chato") e v228 (print do dono parado na frente dele:
-  // "no fácil quando eu tô aqui o bot não acerta os tiros" +
-  // "bot fácil mais inteligente e rápido, sem apelar" — só o
-  // fácil muda, normal e difícil intactos): reação, mira,
-  // cadência e chances sobem de novo, mas cada número continua
-  // abaixo do normal (reação 0,5s, erro 8°, pausa 0,65s,
-  // chances 0,4–0,6) e ele segue ingênuo no que importa: não
-  // prevê movimento, cura exposto e não recua sem escudo. Com
-  // erro de 10,5° (era 14°) quem fica parado exposto na frente
-  // dele apanha de verdade, sem virar meio-termo. Dano e vida
-  // iguais em todos os níveis, como sempre.
+  // fica chato"): o fácil sobe um pouco em relação ao perfil
+  // antigo (reação 0,9s, erro 18°, pausa 1,0s, chances
+  // 0,15–0,25) sem virar meio-termo — cada número continua
+  // claramente abaixo do normal (reação 0,5s, erro 8°, pausa
+  // 0,65s, chances 0,4–0,6) e ele segue ingênuo: não prevê
+  // movimento, cura exposto e não recua sem escudo. Dano e
+  // vida iguais em todos os níveis, como sempre.
   facil: {
-    tempoReacao: 0.6,
-    erroMiraGraus: 10.5,
+    tempoReacao: 0.75,
+    erroMiraGraus: 14,
     preverMovimento: false,
-    cadenciaTiro: 0.72, // segundos entre rajadas/tiros
-    chanceStrafe: 0.5,
-    chanceUsarEscudo: 0.5,
-    chanceUsarGranada: 0.33,
-    vidaParaCurar: 0.38, // 38%
+    cadenciaTiro: 0.85, // segundos entre rajadas/tiros
+    chanceStrafe: 0.38,
+    chanceUsarEscudo: 0.38,
+    chanceUsarGranada: 0.25,
+    vidaParaCurar: 0.32, // 32%
     buscaCoberturaParaCurar: false,
     recuaSemEscudo: false,
-    chanceUsarCobertura: 0.42,
+    chanceUsarCobertura: 0.32,
   },
   normal: {
     tempoReacao: 0.5,
@@ -627,11 +602,10 @@ const DIFF: Record<
   }
 > = {
   facil: {
-    // v228: anda, desvia e curva a bala melhor que o fácil da
-    // v213 (speed 0,72, burst 0,85, home 0,55, strafe
-    // 1,65/0,55), ainda abaixo do normal (0,92 / 1,0 / 1,1 /
-    // 1,1 / 0,8) em tudo — mais rápido e esperto, sem apelar
-    speed: 0.82, burst: 0.92, home: 0.85, strafe: 1.35, strafeAmp: 0.68,
+    // v213: anda e desvia um pouco melhor que o fácil antigo
+    // (speed 0,62, home 0,35, strafe 1,9/0,45), ainda bem
+    // abaixo do normal (0,92 / 1,1 / 1,1 / 0,8)
+    speed: 0.72, burst: 0.85, home: 0.55, strafe: 1.65, strafeAmp: 0.55,
     react: PERFIL_BOT.facil.tempoReacao,
     err: (PERFIL_BOT.facil.erroMiraGraus * Math.PI) / 180,
     lead: PERFIL_BOT.facil.preverMovimento ? 0.95 : 0,
@@ -2129,86 +2103,20 @@ export function playPointsCountSound(
 }
 
 // ---------- geometria / física ----------
-// ponto do mundo no quadro da cobertura: peça girada (rot)
-// gira o ponto de volta em volta do centro dela, e aí toda a
-// geometria de retângulo reto vale igual pra ela
-function obstacleLocal(o: Obstacle, x: number, y: number): { x: number; y: number } {
-  if (!o.rot) return { x, y };
-  const cx = o.x + o.w / 2;
-  const cy = o.y + o.h / 2;
-  const cos = Math.cos(-o.rot);
-  const sin = Math.sin(-o.rot);
-  const dx = x - cx;
-  const dy = y - cy;
-  return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
-}
-function obstacleWorld(o: Obstacle, x: number, y: number): { x: number; y: number } {
-  if (!o.rot) return { x, y };
-  const cx = o.x + o.w / 2;
-  const cy = o.y + o.h / 2;
-  const cos = Math.cos(o.rot);
-  const sin = Math.sin(o.rot);
-  const dx = x - cx;
-  const dy = y - cy;
-  return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
-}
-
 function collideCircleRect(p: Player, r: Obstacle) {
-  // peça girada: resolve no quadro dela e volta pro mundo
-  if (r.rot) {
-    const local = obstacleLocal(r, p.x, p.y);
-    const ghost = { ...p, x: local.x, y: local.y };
-    collideCircleRect(ghost, { ...r, rot: undefined });
-    const back = obstacleWorld(r, ghost.x, ghost.y);
-    p.x = back.x;
-    p.y = back.y;
-    return;
-  }
-  // Carro e pilha de pneus têm canto REDONDO no desenho
-  // (raio 15 na lataria): a colisão acompanha esse canto
-  // em vez de tratar a carcaça como caixa quadrada — era o
-  // canto invisível que travava a passagem entre dois
-  // carros no Ferro-Velho. Parede/caixa continua quadrada.
-  // Tiro e visão seguem no retângulo inteiro (cover igual).
-  const rad =
-    r.type === "car" ? (r.van ? 9 : 15) : r.type === "tires" ? 16 : 0;
-  const ix0 = r.x + rad;
-  const iy0 = r.y + rad;
-  const ix1 = r.x + r.w - rad;
-  const iy1 = r.y + r.h - rad;
-  const nx = Math.max(ix0, Math.min(p.x, ix1));
-  const ny = Math.max(iy0, Math.min(p.y, iy1));
+  const nx = Math.max(r.x, Math.min(p.x, r.x + r.w));
+  const ny = Math.max(r.y, Math.min(p.y, r.y + r.h));
   const dx = p.x - nx;
   const dy = p.y - ny;
-  const reach = p.r + rad;
   const d2 = dx * dx + dy * dy;
-  if (d2 >= reach * reach) return;
-  if (d2 > 0) {
+  if (d2 < p.r * p.r) {
+    if (d2 === 0) {
+      p.y = r.y - p.r;
+      return;
+    }
     const d = Math.sqrt(d2);
-    p.x = nx + (dx / d) * reach;
-    p.y = ny + (dy / d) * reach;
-    return;
-  }
-  // centro dentro do cover: sai pelo lado mais perto
-  // (antes jogava sempre pra cima, atravessando o carro)
-  const left = p.x - r.x;
-  const right = r.x + r.w - p.x;
-  const top = p.y - r.y;
-  const bottom = r.y + r.h - p.y;
-  const min = Math.min(left, right, top, bottom);
-  if (min === left) p.x = r.x - p.r;
-  else if (min === right) p.x = r.x + r.w + p.r;
-  else if (min === top) p.y = r.y - p.r;
-  else p.y = r.y + r.h + p.r;
-}
-
-// Resolve a colisão com todos os covers em passadas: sair
-// de um carro pode empurrar pra dentro do vizinho no vão
-// entre eles, e uma passada só deixava o corpo preso no
-// gargalo. Três passadas assentam sem atravessar nada.
-function collideWithObstacles(p: Player, obstacles: Obstacle[]) {
-  for (let pass = 0; pass < 3; pass++) {
-    for (const o of obstacles) if (!o.dead) collideCircleRect(p, o);
+    p.x = nx + (dx / d) * p.r;
+    p.y = ny + (dy / d) * p.r;
   }
 }
 function pointInRect(x: number, y: number, r: { x: number; y: number; w: number; h: number }): boolean {
@@ -2242,22 +2150,6 @@ function segHitsRect(
   }
   return true;
 }
-// versões que respeitam peça girada (barricada diagonal):
-// giram o ponto/segmento pro quadro da cobertura e reusam a
-// geometria reta — tiro, visão e laser batem no desenho
-function pointInObstacle(x: number, y: number, o: Obstacle): boolean {
-  const l = obstacleLocal(o, x, y);
-  return pointInRect(l.x, l.y, o);
-}
-function segHitsObstacle(
-  x1: number, y1: number, x2: number, y2: number, o: Obstacle, grow = 0,
-): boolean {
-  const a = obstacleLocal(o, x1, y1);
-  const b = obstacleLocal(o, x2, y2);
-  return segHitsRect(a.x, a.y, b.x, b.y, {
-    x: o.x - grow, y: o.y - grow, w: o.w + grow * 2, h: o.h + grow * 2,
-  });
-}
 function rayRectDist(x: number, y: number, dx: number, dy: number, r: { x: number; y: number; w: number; h: number }): number {
   let tmin = 0;
   let tmax = Infinity;
@@ -2282,13 +2174,6 @@ function rayRectDist(x: number, y: number, dx: number, dy: number, r: { x: numbe
     if (tmin > tmax) return Infinity;
   }
   return tmin;
-}
-function rayObstacleDist(x: number, y: number, dx: number, dy: number, o: Obstacle): number {
-  if (!o.rot) return rayRectDist(x, y, dx, dy, o);
-  const l = obstacleLocal(o, x, y);
-  const cos = Math.cos(-o.rot);
-  const sin = Math.sin(-o.rot);
-  return rayRectDist(l.x, l.y, dx * cos - dy * sin, dx * sin + dy * cos, o);
 }
 // ---------- o jogo ----------
 export type FpsCap = 60 | 90 | 120;
@@ -2320,7 +2205,7 @@ export interface GameOpts {
   // — bolhinha e som pro jogador, e o Bot responde com emoji
   rankedBot?: boolean;
   // força do robô dentro do nível: hoje sempre 1 — quem manda é a
-  // dificuldade (no fácil ele anda pior que no normal, mas o dano é cheio)
+  // dificuldade (no fácil ele anda mal, mas o dano é cheio)
   robotSkill?: number;
   // nome do próprio jogador (nome do perfil) pra barrinha da
   // partida no lugar de "VOCÊ"; vazio = ainda não escolheu nome
@@ -2391,8 +2276,8 @@ const SHIELD_BTN_R = 33;
 // parede fica sempre pro lado do adversário, tiro dele sempre bate
 // nela; só explosão atrás do arco pega o soldado. Sem velocidade
 // de andar nem de atirar.
-const SHIELD_R = 44; // borda de fora da parede (proporcional ao personagem menor)
-const SHIELD_INNER_R = 30; // borda de dentro (14 de grossura)
+const SHIELD_R = 50; // borda de fora da parede
+const SHIELD_INNER_R = 34; // borda de dentro (16 de grossura)
 const SHIELD_HALF = 1.22; // metade do arco: ~70° pra cada lado do adversário
 const SHIELD_MAX_HP = 60;
 const SHIELD_MIN_HP = 15;
@@ -2453,7 +2338,7 @@ function makePlayer(slot: number, isLocal: boolean): Player {
   // no online o convidado (slot 1) continua azul pra ele mesmo
   const team: 0 | 1 = slot % 2 === 0 ? 0 : 1;
   return {
-    slot, team, name: "", x: 0, y: 0, vx: 0, vy: 0, r: 15.5, hp: 100, score: 0,
+    slot, team, name: "", x: 0, y: 0, vx: 0, vy: 0, r: 18, hp: 100, score: 0,
     angle: team === 0 ? -Math.PI / 2 : Math.PI / 2,
     aim: team === 0 ? -Math.PI / 2 : Math.PI / 2,
     locked: false, lockGrace: 0, cool: 0, flash: 0, dead: false, keyFire: false,
@@ -2514,12 +2399,6 @@ export class Game {
   // fora da tela e só refeito quando uma parede quebra ou a tela muda.
   // Num celular simples isso tira a maior parte do custo de cada frame.
   private bgCanvas: HTMLCanvasElement | null = null;
-  // sprites de brilho radial pré-desenhados (luz do disparo,
-  // fogo do pós-apocalipse), um por cor: criar degradê radial
-  // e preencher círculo grande a cada quadro, pra cada
-  // atirador, era custo de preenchimento à toa — o sprite é
-  // o mesmo visual com um drawImage só
-  private glowSprites = new Map<string, HTMLCanvasElement>();
   private bgDirty = true;
   private bgSoftDirtyAt = 0;
   private dpr = 1;
@@ -2530,21 +2409,6 @@ export class Game {
   // que apaga o desenho pra preto por um quadro (o "pisca
   // preto" na partida relatado pelo dono, 2026-12-27)
   private dprCap = Number.POSITIVE_INFINITY;
-  // resolução que o modo gráfico pede (applyResize) e o piso
-  // até onde a adaptativa pode descer: no Alto o piso fica
-  // perto da nativa (72% dela, mínimo 1,35) — descer até 1,0
-  // num aparelho de tela 720 (dpr 2) cortava a nitidez pela
-  // metade e a partida ficava borrada, que era a queixa do
-  // dono ("a qualidade ta ruim nas partidas", 2026-12-29).
-  // Quem alivia primeiro são os efeitos (perfTier), não a
-  // resolução; e se o ritmo volta, a resolução sobe de volta
-  // devagar (adaptQuality), em vez de ficar baixa a partida
-  // inteira por causa de uma travada no começo.
-  private wantedDpr = 1;
-  private dprFloor = 1;
-  private qualityClock = 0;
-  private lastDegradeAt = -10000;
-  private goodMs = 0;
   // resize em rajada (animação da barrinha/tela cheia) vira um
   // ajuste só no próximo quadro, não vários seguidos
   private resizePending = false;
@@ -2552,30 +2416,10 @@ export class Game {
   // na hora, pra o canvas apagado nunca aparecer preto
   private started = false;
   private frameMsEma = 16;
-  // tempo de CPU do quadro (update+draw): se ele encosta no
-  // orçamento do quadro, o aparelho tá prestes a derrubar
-  // frame mesmo antes do intervalo entre quadros acusar
-  private workMsEma = 0;
   private fpsShown = 0;
   private nextFrameAt = 0;
   private qualityT = 0;
   private particleScale = 1;
-  // degrau de alívio da qualidade adaptativa (só desenho,
-  // gameplay igual): 0 = visual cheio; 1 = sem shadowBlur no
-  // que se mexe (o brilho borrado é o efeito mais caro do
-  // canvas em WebView de celular fraco) e sem poeira/luz
-  // ambiente por quadro; 2 = sem os efeitos do Alto (luz do
-  // disparo, faísca/poeira) — a arena parada continua com
-  // luz/sombra porque ela mora no cache do fundo, de graça.
-  // Sobe rápido quando o aparelho não segura o ritmo e nunca
-  // desce na mesma partida (sem ficar pulando de visual).
-  private perfTier = 0;
-  // quantos alívios a adaptativa já aplicou nesta partida:
-  // a ordem é tier 1 -> resolução -> tier 2 -> resolução...
-  private degradeStep = 0;
-  private reducedMotion =
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // brasas do pós-apocalipse: acumulador pra soltar pouquinhas por
   // segundo (não pesa no celular, e cai junto com particleScale)
   private emberT = 0;
@@ -2634,13 +2478,12 @@ export class Game {
     this.mirrored = opts.mode === "online" && opts.localSlot === 1;
     const p0 = makePlayer(0, opts.localSlot === 0);
     const p1 = makePlayer(1, opts.localSlot === 1);
-    // mesmo celular: os dois um pouco maiores que no online
-    // (desenho e área de acerto juntos), porque os dois jogam
-    // na mesma tela — mas sem o tamanho exagerado de antes,
-    // que tapava os covers e parecia boneco gigante na arena
+    // mesmo celular: os dois soldados maiores (desenho e área de
+    // acerto juntos), porque a arena inteira tem que caber numa
+    // tela só pros dois e eles ficavam pequenos demais
     if (opts.mode === "local") {
-      p0.r = 18.5;
-      p1.r = 18.5;
+      p0.r = 22;
+      p1.r = 22;
     }
     this.players = [p0, p1];
     this.me = opts.localSlot === 0 ? p0 : p1;
@@ -2682,7 +2525,7 @@ export class Game {
       foe2.skin = duoSkins[2];
       this.players = [p0, p1, ally, foe2];
     }
-    this.particleScale = opts.graphics === "baixo" ? 0.5 : 1;
+    this.particleScale = opts.graphics === "baixo" ? 0.65 : 1.25;
     this.buildObstacles();
     this.spawnPositions();
     if (opts.mode === "online") {
@@ -2716,18 +2559,16 @@ export class Game {
       // em velocidade normal (antes o teto de 33ms deixava tudo em câmera
       // lenta). Subpassos de até 1/60 mantêm colisão e bala estáveis.
       const dt = Math.min(0.1, rawMs / 1000 || 0);
-      const workStart = performance.now();
       if (!this.paused) {
         const steps = Math.max(1, Math.min(6, Math.ceil(dt / (1 / 60))));
         for (let i = 0; i < steps; i++) this.update(dt / steps);
       }
       this.draw();
-      const workMs = performance.now() - workStart;
       if (rawMs > 0 && rawMs < 250) {
         const fps = 1000 / rawMs;
         this.fpsShown = this.fpsShown === 0 ? fps : this.fpsShown * 0.92 + fps * 0.08;
       }
-      this.adaptQuality(rawMs, workMs);
+      this.adaptQuality(rawMs);
     };
     this.raf = requestAnimationFrame(frame);
   }
@@ -2755,35 +2596,19 @@ export class Game {
   // ambiente) é redesenhado, a resolução interna acompanha e
   // as partículas dos efeitos novos somem na troca pro Baixo.
   private fxHigh(): boolean {
-    // no último degrau do alívio adaptativo os efeitos do
-    // Alto saem do que se mexe (a arena parada mantém a
-    // luz/sombra dela no cache do fundo)
-    return this.opts.graphics !== "baixo" && this.perfTier < 2;
-  }
-
-  // shadowBlur do que se mexe: no degrau 1+ do alívio ele
-  // some — é o efeito mais caro do canvas 2D em WebView de
-  // celular fraco (borra a forma inteira a cada quadro)
-  private shadowBlurFor(v: number): number {
-    return this.perfTier >= 1 ? 0 : v;
+    return this.opts.graphics !== "baixo";
   }
 
   setGraphics(mode: GraphicsMode) {
     if (this.opts.graphics === mode) return;
     this.opts.graphics = mode;
-    this.particleScale = mode === "baixo" ? 0.5 : 1;
+    this.particleScale = mode === "baixo" ? 0.65 : 1.25;
     // a escolha nova manda na resolução: o teto que a
     // adaptativa baixou na partida não segura o modo novo
     // (se pesar de novo, ela baixa outra vez sozinha)
     this.dprCap = Number.POSITIVE_INFINITY;
-    this.perfTier = 0;
-    this.degradeStep = 0;
     this.qualityT = 0;
-    this.qualityClock = 0;
-    this.lastDegradeAt = -10000;
-    this.goodMs = 0;
     this.frameMsEma = 16;
-    this.workMsEma = 0;
     if (mode === "baixo") {
       this.particles = this.particles.filter(
         (pt) => !pt.kind || pt.kind === "debris",
@@ -2807,41 +2632,16 @@ export class Game {
 
   private applyResize() {
     // Resolução interna pelos gráficos escolhidos
-    // (Configurações), NUNCA acima da resolução de verdade
-    // da tela: desenhar mais pixel do que a tela mostra é
-    // desperdício puro — o WebView só encolhe de volta. Era
-    // o maior peso no Galaxy A06 (tela 720x1600, ~360px de
-    // CSS): o Alto desenhava em 1080x2400, 2,25x os pixels
-    // da tela. Agora o Alto desenha na resolução nativa
-    // (720x1600 no A06, mesma nitidez que a tela entrega) e
-    // o Baixo um pouco abaixo dela pra pesar de verdade.
-    // Se o aparelho não segurar o ritmo, a qualidade
-    // adaptativa baixa mais — e o resize respeita esse teto
-    // já baixado (dprCap), pra não voltar a cair degrau a
-    // degrau piscando preto a cada degrau.
-    const native = window.devicePixelRatio || 1;
-    // HD de verdade no Alto: desenha na resolução NATIVA da
-    // tela (o máximo de nitidez que o aparelho mostra — mais
-    // que isso é pixel jogado fora), com teto de 2,75 pra
-    // tela 1440p não virar forno. Antes o alvo fixo de
-    // 1080 no lado curto deixava tablet/tela grande abaixo
-    // da nativa e a partida borrava. Se o aparelho não
-    // segurar o ritmo, a qualidade adaptativa desce degrau
-    // a degrau (adaptQuality) — nitidez sem derrubar o FPS.
-    // Baixo continua um pouco abaixo da nativa, leve.
-    const wanted =
-      this.opts.graphics === "baixo"
-        ? Math.max(1, native * 0.82)
-        : Math.min(2.75, Math.max(native, 1.5));
-    this.wantedDpr = wanted;
-    // piso da adaptativa: no Alto nunca abaixo de 72% da
-    // nativa (nem de 1,35) — efeito sai antes de nitidez.
-    // No Baixo o jogador já escolheu leve, o piso é 1,0.
-    this.dprFloor =
-      this.opts.graphics === "baixo"
-        ? 1
-        : Math.min(wanted, Math.max(1.35, native * 0.72));
-    this.dpr = Math.min(wanted, this.dprCap);
+    // (Configurações): Alto mira 1080 no lado menor (Full HD),
+    // Baixo mira 720 pra pesar menos. Num Galaxy A06 (tela
+    // 720x1600, ~360px de CSS) o Alto desenha em 1080x2400.
+    // Se o aparelho não segurar o ritmo, a qualidade adaptativa
+    // baixa a resolução aos poucos pra não travar — e o resize
+    // respeita esse teto já baixado (dprCap), pra não voltar a
+    // cair degrau a degrau piscando preto a cada degrau.
+    const target = this.opts.graphics === "baixo" ? 720 : 1080;
+    const shortSide = Math.max(1, Math.min(window.innerWidth, window.innerHeight));
+    this.dpr = Math.min(clamp(target / shortSide, 1, 3.25), this.dprCap);
     this.applySize();
   }
 
@@ -2870,7 +2670,7 @@ export class Game {
     this.canvas.style.height = `${H}px`;
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.ctx.imageSmoothingEnabled = true;
-    this.ctx.imageSmoothingQuality = "high";
+    this.ctx.imageSmoothingQuality = this.opts.graphics === "baixo" ? "medium" : "high";
     this.bgDirty = true;
     // o redimensionamento apagou o canvas: redesenha já neste
     // mesmo instante, sem esperar o próximo quadro, pra tela
@@ -2878,104 +2678,32 @@ export class Game {
     if (this.started && !this.destroyed) this.draw();
   }
 
-  // FPS e qualidade juntos (pedido do dono, 2026-12-29:
-  // "melhora FPS e qualidade juntos, HD nítido sem borrar").
-  // A versão anterior derrubava a resolução até 1,0 em ~2s
-  // sempre que o FPS caía pra casa dos 50 (limiar de 18,5ms,
-  // checagem a cada 400ms, degraus de 0,3–0,5) e nunca
-  // voltava: a partida ficava borrada o tempo todo num
-  // aparelho que segurava 45–55 FPS. Agora:
-  //  - os primeiros 1,5s não contam (o fundo parado é
-  //    desenhado aí e a travada inicial não é o ritmo real);
-  //  - só alivia se o ritmo cair de verdade (média acima de
-  //    ~21ms = abaixo de ~47 FPS, ou CPU do quadro estourada
-  //    junto com frame caindo), checando a cada ~0,7s;
-  //  - quem sai primeiro é efeito, não nitidez: degrau 1 sem
-  //    shadowBlur do que se mexe, degrau 2 sem efeitos do
-  //    Alto no que se mexe, e só depois a resolução desce —
-  //    em degraus pequenos de 0,15 e nunca abaixo do piso
-  //    (dprFloor: 72% da nativa no Alto);
-  //  - se o ritmo voltar e ficar bom por ~3s (e já tiverem
-  //    passado 5s do último alívio), a qualidade sobe de
-  //    volta um degrau por vez: resolução primeiro, efeitos
-  //    depois. Uma travada passageira não condena a partida
-  //    inteira, e a histerese (limiares bem separados)
-  //    impede ficar pulando de visual.
-  // Só mede na contagem/jogo: tela parada não mexe em nada.
-  private adaptQuality(rawMs: number, workMs: number) {
+  // Se o aparelho não segura o ritmo, baixa a resolução interna e a
+  // quantidade de partículas até o movimento ficar fluido. A
+  // checagem é rápida (a cada ~0,9s) e o passo é maior quando tá
+  // bem lento: celular fraco sai do lag nos primeiros segundos da
+  // partida, em vez de arrastar travando por meio round.
+  private adaptQuality(rawMs: number) {
     if (!(rawMs > 0) || rawMs > 250) return;
-    if (this.phase !== "play" && this.phase !== "countdown") return;
-    this.qualityClock += rawMs;
-    if (this.qualityClock < 1500) return;
-    this.frameMsEma = this.frameMsEma * 0.85 + rawMs * 0.15;
-    this.workMsEma = this.workMsEma * 0.85 + workMs * 0.15;
+    this.frameMsEma = this.frameMsEma * 0.92 + rawMs * 0.08;
     this.qualityT += rawMs;
-    if (this.qualityT < 700) return;
+    // primeiro degrau rápido pra sair do lag; os próximos só
+    // depois de confirmar que continua lento, pra resolução
+    // não ficar pulando (cada degrau redimensiona o canvas)
+    const wait = Number.isFinite(this.dprCap) ? 2000 : 900;
+    if (this.qualityT < wait) return;
     this.qualityT = 0;
-    const struggling =
-      this.frameMsEma > 21 ||
-      (this.frameMsEma > 19 && this.workMsEma > 13);
-    if (!struggling) {
-      // ritmo bom: acumula pra recuperar a qualidade que um
-      // alívio anterior tirou (resolução primeiro)
-      const good = this.frameMsEma < 17.8 && this.workMsEma < 9.5;
-      this.goodMs = good ? this.goodMs + 700 : 0;
-      if (
-        this.goodMs >= 3000 &&
-        this.qualityClock - this.lastDegradeAt > 5000
-      ) {
-        this.goodMs = 0;
-        if (this.dpr < this.wantedDpr - 0.01) {
-          this.dpr = Math.min(this.wantedDpr, this.dpr + 0.15);
-          this.dprCap = this.dpr;
-          this.applySize();
-        } else if (this.perfTier > 0) {
-          this.perfTier--;
-          // próximo alívio reaplica exatamente o degrau que
-          // acabou de voltar (tier 1->0: shadowBlur; 2->1:
-          // efeitos do Alto), sem pular pra resolução
-          this.degradeStep = this.perfTier;
-          this.particleScale = Math.min(
-            this.opts.graphics === "baixo" ? 0.5 : 1,
-            this.particleScale + 0.25,
-          );
-        }
-      }
-      return;
-    }
-    this.goodMs = 0;
-    this.lastDegradeAt = this.qualityClock;
-    // aparelho bem fraco (APK/WebView sofrendo): dois
-    // degraus de uma vez pra estabilizar rápido
-    const severe = this.frameMsEma > 30 || this.workMsEma > 18;
-    const stepsToApply = severe ? 2 : 1;
-    for (let n = 0; n < stepsToApply; n++) {
-      const step = this.degradeStep++;
-      if (step === 0) {
-        this.perfTier = Math.max(this.perfTier, 1);
-        this.particleScale = Math.max(0.5, this.particleScale - 0.25);
-      } else if (step === 1) {
-        this.perfTier = 2;
-        this.particleScale = Math.max(0.35, this.particleScale - 0.15);
-      } else if (this.dpr <= this.dprFloor + 0.01) {
-        // já no piso e sem efeitos pra tirar: não acumula
-        // degrau à toa, senão a recuperação depois não
-        // reaplicaria os alívios de efeito na ordem certa
-        this.degradeStep--;
-      } else {
-        // degrau pequeno e com piso perto da nativa: guarda
-        // o teto pra resize nenhum ressuscitar a resolução
-        // alta nesta partida (ver dprCap) — a volta pra cima
-        // é só pela recuperação acima, com ritmo provado
-        this.dpr = Math.max(this.dprFloor, this.dpr - 0.15);
+    if (this.frameMsEma > 21) {
+      const step = this.frameMsEma > 34 ? 0.5 : 0.25;
+      if (this.dpr > 1) {
+        this.dpr = Math.max(1, this.dpr - step);
+        // guarda o teto: resize nenhum ressuscita a resolução
+        // alta nesta partida (ver dprCap)
         this.dprCap = this.dpr;
         this.applySize();
       }
+      this.particleScale = Math.max(0.3, this.particleScale - 0.25);
     }
-    // médias recomeçam: o próximo degrau só sai se continuar
-    // lento DEPOIS deste alívio, não pelo lag de antes dele
-    this.frameMsEma = 16;
-    this.workMsEma = 0;
   }
 
   // ---------- mapa ----------
@@ -2996,81 +2724,79 @@ export class Game {
       this.buildPortObstacles();
       return;
     }
-    this.buildBaseObstacles();
-  }
-
-  // Base no Deserto (no lugar da antiga Arena Neon, imagem de
-  // referência do dono): metade deserto e metade asfalto,
-  // heliponto com H no centro, caminhão militar atravessado
-  // bem no meio, posto de comando com sacos de areia e caixas
-  // verdes na frente de cada base, barricadas diagonais de
-  // sacos de areia + caixas, conjuntos laterais (sacos, caixa
-  // camuflada e barreira de concreto), tendas com tambores,
-  // barreira com pneus na linha do meio e ruínas nos quatro
-  // cantos. Layout com simetria de giro de 180° igual às
-  // outras arenas: os dois lados são iguais, vale pro
-  // convidado online (mundo girado) e pro X1 no mesmo
-  // celular. Todo vão entre peças tem 42px ou mais (o corpo
-  // maior, do X1 Local, tem 37 de diâmetro) ou as peças se
-  // encostam de propósito formando um conjunto só — nenhum
-  // vãozinho que parece passagem e trava o corpo. A
-  // barricada diagonal gira de verdade: colisão, tiro, visão
-  // e a grade do bot acompanham o giro (obstacleLocal).
-  private buildBaseObstacles() {
+    const cx = AW / 2;
+    const cy = AH / 2;
+    const bw = U * 0.175;
+    const bh = bw * 0.62;
+    const sw = U * 0.15;
+    const sh = sw * 0.66;
     let nextId = 0;
-    const obs: Obstacle[] = [];
-    type BaseType = "truck" | "post" | "barricade" | "cluster" | "tent" | "checkpoint" | "corner" | "tires";
-    const put = (
-      cx: number, cy: number, w: number, h: number, type: BaseType,
-      paint = 0, rot = 0,
-    ) => {
-      obs.push({
-        id: nextId++, x: cx - w / 2, y: cy - h / 2, w, h, type,
-        paint, rot: rot || undefined, hp: 9999, maxHp: 9999, dead: false,
-      });
+    const box = (fx: number, fy: number, w: number, h: number): Obstacle => ({
+      id: nextId++, x: cx + AW * fx - w / 2, y: cy + AH * fy - h / 2, w, h,
+      hp: 9999, maxHp: 9999, dead: false,
+    });
+    const barrier = (fx: number, fy: number, w: number, h: number, type: Obstacle["type"]): Obstacle => {
+      const b = box(fx, fy, w, h);
+      b.type = type;
+      return b;
     };
-    // par girado 180° (o outro lado da arena)
-    const pair = (cx: number, cy: number, w: number, h: number, type: BaseType, paint = 0) => {
-      put(cx, cy, w, h, type, paint);
-      put(AW - cx, AH - cy, w, h, type, paint ^ 3);
+    const spawnFy = Math.max(0.2, 0.5 - (this.spawnInset() + 120) / AH);
+    const bricks: Obstacle[] = [];
+    const wallH = Math.max(28, U * 0.095);
+    for (const side of [-1, 1]) {
+      const x0 = cx + side * AW * 0.13;
+      const x1 = cx + side * AW * 0.4;
+      const segW = Math.abs(x1 - x0) / 3;
+      for (let i = 0; i < 3; i++) {
+        bricks.push({
+          id: nextId++, x: Math.min(x0, x1) + i * segW, y: cy - wallH / 2,
+          w: segW, h: wallH, type: "brick", hp: 72, maxHp: 72, dead: false,
+        });
+      }
+    }
+    const sandW = Math.max(20, U * 0.068);
+    const sandH = U * 0.2;
+    const concW = U * 0.2;
+    const concH = Math.max(22, U * 0.072);
+    const extras = [
+      barrier(-0.3, -0.17, sandW, sandH, "sand"), barrier(0.3, 0.17, sandW, sandH, "sand"),
+      barrier(-0.3, 0.17, sandW, sandH, "sand"), barrier(0.3, -0.17, sandW, sandH, "sand"),
+      barrier(-0.16, -0.34, concW, concH, "concrete"), barrier(0.16, 0.34, concW, concH, "concrete"),
+      barrier(-0.16, 0.34, concW, concH, "concrete"), barrier(0.16, -0.34, concW, concH, "concrete"),
+      barrier(-0.37, -0.12, concW, concH, "concrete"), barrier(0.37, 0.12, concW, concH, "concrete"),
+      barrier(-0.37, 0.12, concW, concH, "concrete"), barrier(0.37, -0.12, concW, concH, "concrete"),
+      barrier(-0.36, -0.3, sandW, sandH, "sand"), barrier(0.36, 0.3, sandW, sandH, "sand"),
+      barrier(-0.36, 0.3, sandW, sandH, "sand"), barrier(0.36, -0.3, sandW, sandH, "sand"),
+    ];
+    const wallLen = Math.min(U * 0.225, AH * 0.064);
+    const wallThick = Math.min(Math.max(26, U * 0.082), AH * 0.024);
+    const wallCover = (fx: number, fy: number, vert: boolean): Obstacle => {
+      const b = vert ? box(fx, fy, wallThick, wallLen * 1.08) : box(fx, fy, wallLen, wallThick);
+      b.type = "brick";
+      b.hp = 96;
+      b.maxHp = 96;
+      return b;
     };
-    // quatro cantos: espelho + giro (paint = espelhos da peça)
-    const quad = (cx: number, cy: number, w: number, h: number, type: BaseType) => {
-      put(cx, cy, w, h, type, 0);
-      put(AW - cx, cy, w, h, type, 1);
-      put(cx, AH - cy, w, h, type, 2);
-      put(AW - cx, AH - cy, w, h, type, 3);
-    };
-    // caminhão militar atravessado bem no centro, sobre o
-    // heliponto: o cover grande da arena, com pista larga de
-    // cada lado dele (barreira+pneus encosta nele e fecha o
-    // meio — a passagem pro outro lado é pelas laterais)
-    put(AW / 2, AH / 2, 304, 112, "truck");
-    // posto de comando na frente de cada base: sacos de areia
-    // em U, caixas verdes e equipamento com antena
-    pair(AW / 2, 332, 104, 102, "post");
-    // pilhas de pneus ao lado do posto, guardando as pistas
-    quad(238, 292, 54, 54, "tires");
-    // pneus no meio da pista central, entre o posto e o
-    // heliponto (e o par do outro lado do caminhão)
-    pair(AW / 2, 478, 54, 54, "tires");
-    // barricadas diagonais de sacos de areia + caixas verdes,
-    // inclinadas igual na imagem (ponta de dentro mais alta)
-    put(186, 424, 168, 58, "barricade", 0, -0.45);
-    put(AW - 186, 424, 168, 58, "barricade", 1, 0.45);
-    put(186, AH - 424, 168, 58, "barricade", 2, 0.45);
-    put(AW - 186, AH - 424, 168, 58, "barricade", 3, -0.45);
-    // conjuntos laterais perto das bases: sacos de areia,
-    // caixa camuflada e barreira de concreto
-    quad(112, 282, 112, 132, "cluster");
-    // tendas com tambores enferrujados nas pistas laterais
-    quad(100, 576, 96, 76, "tent");
-    // barreira de concreto com pilha de pneus na linha do
-    // meio, encostando no caminhão dos dois lados
-    pair(176, AH / 2, 72, 88, "checkpoint");
-    // ruínas de parede quebrada nos quatro cantos
-    quad(78, 78, 96, 96, "corner");
-    this.obstacles = obs;
+    const wallCovers: Obstacle[] = [];
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        wallCovers.push(wallCover(sx * 0.18, sy * 0.085, false));
+        wallCovers.push(wallCover(sx * 0.16, sy * 0.2, false));
+        wallCovers.push(wallCover(sx * 0.2, sy * 0.43, false));
+        wallCovers.push(wallCover(sx * 0.415, sy * 0.24, true));
+        wallCovers.push(wallCover(sx * 0.125, sy * 0.285, true));
+      }
+    }
+    this.obstacles = [
+      box(-0.2, -0.26, bh, bw), box(0.2, 0.26, bh, bw),
+      box(-0.2, 0.26, bh, bw), box(0.2, -0.26, bh, bw),
+      box(-0.34, -0.4, sh, sw), box(0.34, 0.4, sh, sw),
+      box(-0.34, 0.4, sh, sw), box(0.34, -0.4, sh, sw),
+      box(-0.33, 0, bh, bw), box(0.33, 0, bh, bw),
+      box(0, -0.2, bw, bh), box(0, 0.2, bw, bh),
+      box(0, spawnFy, bw, bh), box(0, -spawnFy, bw, bh),
+      ...bricks, ...extras, ...wallCovers,
+    ];
     this.bgDirty = true;
   }
 
@@ -3103,37 +2829,25 @@ export class Game {
       put(cx, AH - cy, w, h, type, paint + 2, !flip);
       put(AW - cx, AH - cy, w, h, type, paint + 3, flip);
     };
-    // Layout espaçado pra passagem de verdade (relato do
-    // dono: tinha lugar entre os carros que não passava).
-    // Antes os carros quase encostavam nos cantos — vãos de
-    // 3 a 10px que pareciam passagem e travavam o corpo.
-    // Agora todo vão entre carcaças tem 42px ou mais (o
-    // corpo maior, do X1 Local, tem 37 de diâmetro): dá pra
-    // passar entre qualquer par de carros sem atravessar
-    // nenhum, e a colisão arredondada (collideCircleRect)
-    // acompanha o canto redondo do desenho.
     // van velha bem no centro, deitada na vertical
-    put(AW / 2, AH / 2, 72, 150, "car", 4, false, true);
+    put(AW / 2, AH / 2, 76, 160, "car", 4, false, true);
     // carros deitados na linha do meio, um de cada lado da van
-    put(138, AH / 2, 118, 60, "car", 0, true);
-    put(AW - 138, AH / 2, 118, 60, "car", 2, false);
+    put(148, AH / 2, 134, 68, "car", 0, true);
+    put(AW - 148, AH / 2, 134, 68, "car", 2, false);
     // fileiras de carros deitados (o "estacionamento" do ferro-velho)
-    quad(206, 422, 126, 64, "car", 1, false);
+    quad(208, 430, 134, 68, "car", 1, false);
     // carro em pé na frente de cada base: cobertura do spawn, longe o
     // bastante pra dar pra sair andando pra frente sem bater de cara
     // nele no primeiro passo (antes ficava colado no soldado)
-    pair(AW / 2, 340, 64, 126, "car", 5, true);
+    pair(AW / 2, 345, 68, 134, "car", 5, true);
     // carros em pé nos cantos de cima/baixo
-    quad(100, 286, 64, 126, "car", 3, false);
+    quad(104, 300, 68, 134, "car", 3, false);
     // pilhas de pneus entre os carros da fileira de cima/baixo
-    quad(230, 292, 52, 52, "tires", 0, false);
-    // carros deitados internos, guardando as pistas do
-    // centro (deitados, o vão pra fileira de cima e pro
-    // carro do meio abre de verdade — em pé eles
-    // estrangulavam a pista dos dois lados)
-    quad(228, 538, 104, 58, "car", 6, true);
+    quad(232, 300, 58, 58, "tires", 0, false);
+    // carros em pé internos, guardando as pistas do centro
+    quad(232, 537, 68, 128, "car", 6, true);
     // pneus na boca da pista central
-    pair(AW / 2, 478, 52, 52, "tires", 0, false);
+    pair(AW / 2, 470, 58, 58, "tires", 0, false);
     this.obstacles = obs;
     this.bgDirty = true;
   }
@@ -3391,7 +3105,7 @@ export class Game {
     this.arena = arena;
     this.buildObstacles();
     for (const pl of this.players) {
-      collideWithObstacles(pl, this.obstacles);
+      for (const o of this.obstacles) if (!o.dead) collideCircleRect(pl, o);
       pl.x = clamp(pl.x, pl.r, AW - pl.r);
       pl.y = clamp(pl.y, pl.r, AH - pl.r);
     }
@@ -3608,7 +3322,7 @@ export class Game {
             const px = b.x + ((nx - b.x) * i) / steps;
             const py = b.y + ((ny - b.y) * i) / steps;
             for (const o of this.obstacles) {
-              if (!o.dead && pointInObstacle(px, py, o)) {
+              if (!o.dead && pointInRect(px, py, o)) {
                 blocked = true;
                 break;
               }
@@ -3773,10 +3487,10 @@ export class Game {
   // raio da parede do escudo: no mesmo celular ela acompanha o
   // soldado maior, senão ficava colada no corpo dele
   private shieldR() {
-    return this.opts.mode === "local" ? 50 : SHIELD_R;
+    return this.opts.mode === "local" ? 58 : SHIELD_R;
   }
   private shieldInnerR() {
-    return this.opts.mode === "local" ? 35 : SHIELD_INNER_R;
+    return this.opts.mode === "local" ? 40 : SHIELD_INNER_R;
   }
 
   // Azul (e o jogador online/robô) joga da ponta de baixo: joystick
@@ -4010,7 +3724,7 @@ export class Game {
   // ---------- mira grudenta ----------
   private losClear(x1: number, y1: number, x2: number, y2: number): boolean {
     for (const o of this.obstacles) {
-      if (!o.dead && segHitsObstacle(x1, y1, x2, y2, o)) return false;
+      if (!o.dead && segHitsRect(x1, y1, x2, y2, o)) return false;
     }
     return true;
   }
@@ -4109,7 +3823,7 @@ export class Game {
     // Gráficos Baixo: sem faísca/poeira/fumaça da v188 — o
     // efeito volta a ser o pedacinho simples do visual antigo
     const kind = this.fxHigh() ? kindIn : "debris";
-    const count = Math.max(1, Math.round(n * this.particleScale));
+    const count = Math.max(2, Math.round(n * this.particleScale));
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = (0.3 + Math.random() * 0.7) * speed;
@@ -4123,8 +3837,8 @@ export class Game {
         kind,
       });
     }
-    if (this.particles.length > 150) {
-      this.particles.splice(0, this.particles.length - 150);
+    if (this.particles.length > 240) {
+      this.particles.splice(0, this.particles.length - 240);
     }
   }
 
@@ -4151,8 +3865,8 @@ export class Game {
         kind,
       });
     }
-    if (this.particles.length > 150) {
-      this.particles.splice(0, this.particles.length - 150);
+    if (this.particles.length > 240) {
+      this.particles.splice(0, this.particles.length - 240);
     }
   }
 
@@ -4176,10 +3890,10 @@ export class Game {
 
   // luz de cada arena (v188): direção pra onde a sombra cai
   // (dx/dy normalizados), comprimento relativo da sombra e
-  // cor da luz ambiente. Base no Deserto = sol quente do
-  // deserto; Ferro-Velho = tarde quente; Apocalipse = sol
-  // baixo laranja; Porto Pirata = luz dourada de fim de
-  // tarde sobre o cais azul, sombra média. Só desenho.
+  // cor da luz ambiente. Neon = luz fria de cima; Ferro-Velho
+  // = tarde quente; Apocalipse = sol baixo laranja; Porto
+  // Pirata = luz dourada de fim de tarde sobre o cais azul,
+  // sombra média. Só desenho.
   private arenaLight(): { dx: number; dy: number; len: number; tint: string } {
     if (this.arena === "ferro-velho")
       return { dx: 0.66, dy: 0.75, len: 1.25, tint: "255,196,120" };
@@ -4187,7 +3901,7 @@ export class Game {
       return { dx: 0.34, dy: 0.94, len: 1.5, tint: "255,150,70" };
     if (this.arena === "porto-pirata")
       return { dx: 0.62, dy: 0.78, len: 1.15, tint: "255,205,120" };
-    return { dx: 0.62, dy: 0.78, len: 1.2, tint: "255,205,150" };
+    return { dx: 0.52, dy: 0.86, len: 1, tint: "150,200,255" };
   }
 
   // ---------- escudo curvado (sempre pro lado do adversário) ----------
@@ -4233,7 +3947,7 @@ export class Game {
   // faíscas saindo da parede curva (nascer, desligar, quebrar):
   // nascem ao longo do arco e voam pra frente, não em volta
   private shieldBurst(p: Player, color: string, n: number, speed: number) {
-    const count = Math.max(1, Math.round(n * this.particleScale));
+    const count = Math.max(2, Math.round(n * this.particleScale));
     const r = (this.shieldInnerR() + this.shieldR()) / 2;
     for (let i = 0; i < count; i++) {
       const a = p.shieldAngle + (Math.random() * 2 - 1) * SHIELD_HALF;
@@ -4249,8 +3963,8 @@ export class Game {
         r: 2 + Math.random() * 3,
       });
     }
-    if (this.particles.length > 130) {
-      this.particles.splice(0, this.particles.length - 130);
+    if (this.particles.length > 200) {
+      this.particles.splice(0, this.particles.length - 200);
     }
   }
   private activateShield(p: Player) {
@@ -4591,7 +4305,7 @@ export class Game {
     let muzzleDist = spawnDist;
     for (const o of this.obstacles) {
       if (o.dead) continue;
-      const d = rayObstacleDist(p.x, p.y, Math.cos(baseAim), Math.sin(baseAim), o);
+      const d = rayRectDist(p.x, p.y, Math.cos(baseAim), Math.sin(baseAim), o);
       if (d < muzzleDist) muzzleDist = Math.max(6, d - 2);
     }
     const gx = p.x + Math.cos(baseAim) * muzzleDist;
@@ -4663,13 +4377,11 @@ export class Game {
     if (this.opts.mode === "online" && p !== this.me) return;
     // bot que tomou dano troca o lado do desvio, não fica
     // previsível (a posição de quem atirou ele já conhece: a
-    // navegação enxerga a arena inteira de cima). Desde a v228
-    // vale pro fácil também: apanhou, ele muda o desvio em vez
-    // de continuar andando pro mesmo lado tomando tiro
+    // navegação enxerga a arena inteira de cima)
     if (this.isRobot(p)) {
       const attacker = this.players[from];
       if (attacker && attacker.team !== p.team && !attacker.dead) {
-        p.ai.strafe *= -1;
+        if (this.opts.difficulty !== "facil") p.ai.strafe *= -1;
       }
     }
     p.hp -= amount;
@@ -4760,25 +4472,15 @@ export class Game {
     const mark = (pad: number, tier: number) => {
       for (const o of this.obstacles) {
         if (o.dead) continue;
-        // peça girada: varre a caixa que contém a diagonal e
-        // testa cada célula no quadro da peça
-        const reach = o.rot ? Math.hypot(o.w, o.h) / 2 : 0;
-        const ocx = o.x + o.w / 2;
-        const ocy = o.y + o.h / 2;
-        const bx0 = o.rot ? ocx - reach : o.x;
-        const bx1 = o.rot ? ocx + reach : o.x + o.w;
-        const by0 = o.rot ? ocy - reach : o.y;
-        const by1 = o.rot ? ocy + reach : o.y + o.h;
-        const c0 = Math.max(0, Math.floor((bx0 - pad) / cell));
-        const c1 = Math.min(cols - 1, Math.floor((bx1 + pad) / cell));
-        const r0 = Math.max(0, Math.floor((by0 - pad) / cell));
-        const r1 = Math.min(rows - 1, Math.floor((by1 + pad) / cell));
+        const c0 = Math.max(0, Math.floor((o.x - pad) / cell));
+        const c1 = Math.min(cols - 1, Math.floor((o.x + o.w + pad) / cell));
+        const r0 = Math.max(0, Math.floor((o.y - pad) / cell));
+        const r1 = Math.min(rows - 1, Math.floor((o.y + o.h + pad) / cell));
         for (let r = r0; r <= r1; r++) {
           for (let c = c0; c <= c1; c++) {
             const x = c * cell + cell / 2;
             const y = r * cell + cell / 2;
-            const l = obstacleLocal(o, x, y);
-            if (l.x > o.x - pad && l.x < o.x + o.w + pad && l.y > o.y - pad && l.y < o.y + o.h + pad) {
+            if (x > o.x - pad && x < o.x + o.w + pad && y > o.y - pad && y < o.y + o.h + pad) {
               const i = r * cols + c;
               if (tier === 0) blocked[i] = 1;
               else if (!blocked[i] && (near[i] ?? 0) < tier) near[i] = tier;
@@ -4835,7 +4537,11 @@ export class Game {
   private navSegClear(x1: number, y1: number, x2: number, y2: number, grow: number): boolean {
     for (const o of this.obstacles) {
       if (o.dead) continue;
-      if (segHitsObstacle(x1, y1, x2, y2, o, grow)) {
+      if (
+        segHitsRect(x1, y1, x2, y2, {
+          x: o.x - grow, y: o.y - grow, w: o.w + grow * 2, h: o.h + grow * 2,
+        })
+      ) {
         return false;
       }
     }
@@ -5118,105 +4824,45 @@ export class Game {
     return best;
   }
 
-  // folga do centro do corpo num ponto: distância até a
-  // cobertura ou borda da arena mais perto (>= raio = o corpo
-  // inteiro cabe ali sem raspar)
-  private robotClearance(x: number, y: number): number {
-    let clearance = Math.min(x, AW - x, y, AH - y);
-    for (const o of this.obstacles) {
-      if (o.dead) continue;
-      const l = obstacleLocal(o, x, y);
-      const nx = clamp(l.x, o.x, o.x + o.w);
-      const ny = clamp(l.y, o.y, o.y + o.h);
-      clearance = Math.min(clearance, dist(l.x, l.y, nx, ny));
-      if (clearance <= 0) break;
-    }
-    return clearance;
-  }
-
-  // desvio de parede em combate: a direção que ele quer andar
-  // (recuar pra distância boa da arma ou desviar de lado)
-  // aponta pra dentro de uma parede/canto — o fácil, que
-  // quase nunca desvia de lado, ficava empurrando a parede
-  // parado no canto da arena, sem sair do lugar. Se o
-  // caminho reto tá tampado logo à frente, gira a direção
-  // pro lado aberto mais perto do que ele queria, deslizando
-  // ao longo da parede até sair do canto. O lado preferido
-  // acompanha o strafe atual pra ele não ficar pingando de
-  // um lado pro outro a cada frame.
-  private robotSteer(p: Player, mx: number, my: number): { mx: number; my: number } {
-    const mag = Math.sqrt(mx * mx + my * my);
-    if (mag < 0.25) return { mx, my };
-    const base = Math.atan2(my, mx);
-    const fits = (a: number, probe: number) =>
-      this.robotClearance(p.x + Math.cos(a) * probe, p.y + Math.sin(a) * probe) >= p.r - 2;
-    if (fits(base, 34) && fits(base, 64)) return { mx, my };
-    let best: { mx: number; my: number } | null = null;
-    let bestScore = -Infinity;
-    for (const relDeg of [35, -35, 70, -70, 110, -110, 150, -150, 180]) {
-      const rel = (relDeg * Math.PI) / 180;
-      const a = base + rel;
-      const clearNear = this.robotClearance(p.x + Math.cos(a) * 34, p.y + Math.sin(a) * 34);
-      const clearFar = this.robotClearance(p.x + Math.cos(a) * 64, p.y + Math.sin(a) * 64);
-      const open = clearNear >= p.r - 2 && clearFar >= p.r - 2;
-      const score =
-        (open ? 100 : 0) +
-        Math.cos(rel) * 22 +
-        Math.min(clearFar, 70) * 0.35 +
-        (Math.sign(relDeg) === p.ai.strafe ? 7 : 0);
-      if (score > bestScore) {
-        bestScore = score;
-        best = { mx: Math.cos(a) * mag, my: Math.sin(a) * mag };
-      }
-    }
-    return best ?? { mx, my };
-  }
-
-  // anti-travamento: tentando andar mas quase sem sair do
-  // lugar por ~0,7s (enroscou numa quina/parede, seguindo a
-  // rota ou recuando em combate contra a parede do canto) →
-  // afasta ele da parede pra um lado aberto por um instante.
-  // Na rota, limpa o caminho e força um novo com custo alto
-  // onde ele travou, passando por outra abertura (central ou
-  // lateral); travou de novo logo em seguida, o destino
-  // intermediário vira a abertura do lado do adversário. Em
-  // combate ele continua encarando (e podendo atirar no)
-  // adversário enquanto sai do canto, e troca o lado do
-  // desvio pra não voltar pro mesmo canto.
-  private robotUnstuck(p: Player, e: Player, combat = false, pushX = 0, pushY = 0) {
+  // anti-travamento: andando pela rota mas quase sem sair do
+  // lugar por ~0,7s (enroscou numa quina/parede) → limpa a
+  // rota, afasta ele da parede pra um lado aberto por um
+  // instante e força um caminho novo com custo alto onde ele
+  // travou, passando por outra abertura (central ou lateral).
+  // Travou de novo logo em seguida: o destino intermediário
+  // vira a abertura (esquerda/meio/direita) do lado do
+  // adversário, e de lá ele retoma a rota até ele.
+  private robotUnstuck(p: Player, e: Player) {
     const ai = p.ai;
     ai.stuckCount++;
-    if (!combat) {
-      ai.avoidX = ai.tx;
-      ai.avoidY = ai.ty;
-      ai.avoidR = Math.min(150, 75 + ai.stuckCount * 30);
-      ai.avoidT = 3;
-    }
+    ai.avoidX = ai.tx;
+    ai.avoidY = ai.ty;
+    ai.avoidR = Math.min(150, 75 + ai.stuckCount * 30);
+    ai.avoidT = 3;
     ai.path = [];
     ai.pathCells = [];
     ai.pathI = 0;
     ai.repathT = 0;
-    // direção de fuga: a mais aberta (folga conferida no
-    // caminho inteiro, não só no ponto final — sair pelo
-    // canto aberto, não atravessando a quina), levemente a
-    // favor do destino na rota / afastando em combate, e
-    // contra a direção em que ele tava empurrando
+    // direção de fuga: a mais aberta, levemente a favor do
+    // destino e contra a direção em que ele tava empurrando
     const toGoal = Math.atan2(e.y - p.y, e.x - p.x);
-    const pushing = combat
-      ? Math.atan2(pushY, pushX)
-      : Math.atan2(ai.ty - p.y, ai.tx - p.x);
+    const pushing = Math.atan2(ai.ty - p.y, ai.tx - p.x);
     let bestDir = toGoal;
     let bestScore = -Infinity;
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2;
-      const clearance = Math.min(
-        this.robotClearance(p.x + Math.cos(a) * 32, p.y + Math.sin(a) * 32),
-        this.robotClearance(p.x + Math.cos(a) * 64, p.y + Math.sin(a) * 64),
-        80,
-      );
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const sx = clamp(p.x + Math.cos(a) * 64, p.r, AW - p.r);
+      const sy = clamp(p.y + Math.sin(a) * 64, p.r, AH - p.r);
+      let clearance = 80;
+      for (const o of this.obstacles) {
+        if (o.dead) continue;
+        const nx = clamp(sx, o.x, o.x + o.w);
+        const ny = clamp(sy, o.y, o.y + o.h);
+        clearance = Math.min(clearance, dist(sx, sy, nx, ny));
+      }
       const score =
         clearance +
-        Math.cos(angleDiff(a, toGoal)) * (combat ? -10 : 18) -
+        Math.cos(angleDiff(a, toGoal)) * 18 -
         Math.cos(angleDiff(a, pushing)) * 12;
       if (score > bestScore) {
         bestScore = score;
@@ -5225,12 +4871,11 @@ export class Game {
     }
     ai.escapeX = Math.cos(bestDir);
     ai.escapeY = Math.sin(bestDir);
-    ai.escapeT = combat ? 0.5 : 0.35;
-    if (combat) ai.strafe *= -1;
+    ai.escapeT = 0.35;
     ai.stuckX = p.x;
     ai.stuckY = p.y;
     ai.stuckWinT = 0;
-    if (!combat && ai.stuckCount >= 2 && ai.flankCoolT <= 0 && ai.mode !== "cover") {
+    if (ai.stuckCount >= 2 && ai.flankCoolT <= 0 && ai.mode !== "cover") {
       const lanes = [120, AW / 2, AW - 120].filter((lane) => Math.abs(lane - p.x) > 60);
       const lane = lanes.reduce(
         (bestLane, l) =>
@@ -5310,12 +4955,11 @@ export class Game {
     ai.avoidT -= dt;
     ai.escapeT -= dt;
     ai.flankCoolT -= dt;
-    // linha de tiro aberta cancela o destino intermediário da
-    // rota, mas NÃO o anti-travamento: recuando em combate ele
-    // também enrosca na parede do canto (o fácil ficava preso
-    // lá empurrando a parede), então a fuga continua valendo
-    // com o adversário à vista
-    if (sees) ai.flankT = 0;
+    if (sees) {
+      ai.stuckCount = 0;
+      ai.escapeT = 0;
+      ai.flankT = 0;
+    }
     ai.strafeT -= dt;
     ai.shieldThink -= dt;
     ai.coverT -= dt;
@@ -5324,7 +4968,7 @@ export class Game {
       ai.strafe *= -1;
       ai.strafeT = D.strafe * (0.7 + Math.random() * 0.7);
       // chanceStrafe do perfil, sorteada por decisão: o fácil
-      // desvia menos que o normal, o difícil desvia mais que ele
+      // quase nunca desvia de lado, o difícil desvia mais que o normal
       ai.strafeOn = Math.random() < D.strafeChance;
     }
     // erro de mira: sorteia dentro da margem erroMiraGraus do nível
@@ -5426,21 +5070,19 @@ export class Game {
     let mx = 0;
     let my = 0;
     let face: number | undefined;
-    // seguindo rota (busca ou recuo pra cobertura): o
-    // anti-travamento vigia aqui e também no combate
+    // seguindo rota sem linha de tiro: é aqui que o
+    // anti-travamento vigia (combate e cobertura parada não)
     let navigating = false;
     // parado sem linha de tiro (chegou atrás da cobertura):
     // varre a mira pro lado do adversário, sem laser travado
     // reto numa parede
     const sweepFace = Math.atan2(dy, dx) + Math.sin(this.time * 1.9 + p.slot * 1.7) * 0.6;
-    if (ai.escapeT > 0 && ai.mode !== "cover") {
+    if (ai.escapeT > 0 && !sees) {
       // fuga do anti-travamento: afasta da parede pro lado
-      // aberto por um instante; sem linha de tiro a mira
-      // acompanha a fuga, com linha ele continua encarando o
-      // adversário enquanto sai do canto
+      // aberto por um instante, mira acompanhando a fuga
       mx = ai.escapeX;
       my = ai.escapeY;
-      face = sees ? Math.atan2(dy, dx) : Math.atan2(my, mx);
+      face = Math.atan2(my, mx);
     } else if (ai.mode === "cover") {
       // recua pela rota A* que contorna as coberturas, não
       // andando reto e empurrando a parede do Saloon/Banco até
@@ -5462,7 +5104,7 @@ export class Game {
     } else if (sees) {
       // combate: mantém a distância boa da arma dele e desvia de
       // lado quando o sorteio chanceStrafe deixou (strafeOn) —
-      // o fácil menos que o normal, o difícil mais que ele. Com
+      // o fácil quase nunca, o difícil mais que o normal. Com
       // recuaSemEscudo e o escudo quebrado/recarregando, ele
       // recua pra longe do adversário até o escudo voltar em vez
       // de ficar trocando tiro exposto (o fácil fica)
@@ -5539,32 +5181,17 @@ export class Game {
       dodging = true;
       break;
     }
-    // em combate (linha de tiro aberta, fora da cobertura e
-    // da fuga), a direção de recuo/desvio desliza ao longo da
-    // parede em vez de empurrar o canto parado (robotSteer) —
-    // vale também desviando de granada com o adversário à vista
-    if (sees && ai.mode !== "cover" && ai.escapeT <= 0) {
-      const steered = this.robotSteer(p, mx, my);
-      mx = steered.mx;
-      my = steered.my;
-    }
-    // anti-travamento: tentando andar mas quase sem sair do
-    // lugar por ~0,7s (enroscou em quina/parede seguindo a
-    // rota, ou recuando em combate contra a parede do canto
-    // mesmo com o desvio) → foge da parede pro lado aberto
-    // (robotUnstuck). Parado de propósito na distância boa da
-    // arma (movimento quase zero), desviando de granada ou já
-    // fugindo, a janela recomeça da posição atual.
-    const combatMove = sees && ai.mode !== "cover" && ai.escapeT <= 0;
-    if ((navigating || combatMove) && !dodging && (mx !== 0 || my !== 0)) {
+    // anti-travamento: seguindo a rota mas quase sem sair do
+    // lugar por ~0,7s (enroscou em quina/parede) → limpa a
+    // rota, foge da parede e força caminho por outra abertura
+    // (robotUnstuck). Desviando de granada ou em combate, a
+    // janela recomeça da posição atual.
+    if (navigating && !dodging && (mx !== 0 || my !== 0)) {
       ai.stuckWinT += dt;
       if (ai.stuckWinT >= 0.7) {
         const moved = dist(p.x, p.y, ai.stuckX, ai.stuckY);
-        const pushing = combatMove
-          ? Math.sqrt(mx * mx + my * my) > 0.3
-          : dist(p.x, p.y, ai.tx, ai.ty) > 24;
-        if (moved < 26 && pushing) {
-          this.robotUnstuck(p, e, combatMove, mx, my);
+        if (moved < 26 && dist(p.x, p.y, ai.tx, ai.ty) > 24) {
+          this.robotUnstuck(p, e);
         } else if (moved > 90) {
           ai.stuckCount = 0;
         }
@@ -5628,7 +5255,7 @@ export class Game {
       if (!p.shieldOn && d < 720 && (danger || p.hp < 35) && Math.random() < D.shield) {
         this.activateShield(p);
         if (p.shieldOn) {
-          ai.shieldHold = difficulty === "facil" ? 2.3 : difficulty === "normal" ? 2.0 : 1.88;
+          ai.shieldHold = difficulty === "facil" ? 2.6 : difficulty === "normal" ? 2.0 : 1.88;
           // ritmo do robô (não é recarga do jogador): depois de
           // atirar e cancelar, ele troca tiro um tempo antes de
           // pensar em religar, senão ficava liga-desliga sem parar
@@ -5643,17 +5270,16 @@ export class Game {
     if (p.shieldOn && ai.shieldHold > 0) firing = false;
     // robô usa o botão de kit igual ao jogador: 5 kits por round,
     // lembrado quando a vida cai pra vidaParaCurar do perfil
-    // (fácil 38%, normal 45%, difícil 49%). Quem tem
+    // (fácil 32%, normal 45%, difícil 49%). Quem tem
     // buscaCoberturaParaCurar se protege atrás de cobertura (ou
     // do escudo) antes de curar e exposto só cura no desespero;
-    // o fácil cura exposto mesmo, no meio da troca — mas desde
-    // a v228 lembra do kit mais seguido (0,52 → 0,62)
+    // o fácil cura exposto mesmo, no meio da troca
     ai.kitT -= dt;
     if (ai.kitT <= 0) {
       ai.kitT = 0.4;
       const safe = ai.mode === "cover" || p.shieldOn || !sees;
       const chance =
-        (difficulty === "facil" ? 0.62 : difficulty === "normal" ? 0.75 : 0.8) *
+        (difficulty === "facil" ? 0.52 : difficulty === "normal" ? 0.75 : 0.8) *
         skill *
         (safe ? 1.4 : 0.55);
       const waitsCover = D.coverHeal && !safe && p.hp >= 15;
@@ -5671,12 +5297,11 @@ export class Game {
     // adversário à vista em distância boa e sem escudo ligado
     // (escudo segura a explosão) — ou pra tirar o adversário de
     // trás da cobertura (ele sabe onde o jogador tá e a
-    // granada voa por cima do cover). Desde a v228 o fácil
-    // também tenta tirar o jogador de trás do cover com
-    // granada, só que com a chanceUsarGranada menor dele; no
-    // difícil lembra um pouco mais que no normal.
+    // granada voa por cima do cover). No fácil ele
+    // quase não lembra dela; no difícil lembra um pouco mais
+    // que no normal.
     ai.grenadeT -= dt;
-    const flushCover = !sees;
+    const flushCover = !sees && difficulty !== "facil";
     if (
       ai.grenadeT <= 0 &&
       (sees || flushCover) &&
@@ -5787,7 +5412,7 @@ export class Game {
       this.opp.aim += angleDiff(tAim, this.opp.aim) * ka;
     }
     // projeção não enfia o rival dentro de cover
-    collideWithObstacles(this.opp, this.obstacles);
+    for (const o of this.obstacles) if (!o.dead) collideCircleRect(this.opp, o);
     // limpa snapshots velhos
     while (buf.length > 2 && (buf[1]?.t ?? Infinity) < renderT - 400) buf.shift();
   }
@@ -5817,7 +5442,7 @@ export class Game {
     p.y += p.vy * dt;
     p.x = clamp(p.x, p.r, AW - p.r);
     p.y = clamp(p.y, p.r, AH - p.r);
-    collideWithObstacles(p, this.obstacles);
+    for (const o of this.obstacles) if (!o.dead) collideCircleRect(p, o);
     this.updateAim(p);
     if (firing && p.cool <= 0 && this.phase === "play") {
       this.shoot(p);
@@ -5881,8 +5506,8 @@ export class Game {
           r: 1.3 + Math.random() * 1.6,
         });
       }
-      if (this.particles.length > 140) {
-        this.particles.splice(0, this.particles.length - 140);
+      if (this.particles.length > 220) {
+        this.particles.splice(0, this.particles.length - 220);
       }
     }
     const up = this.up();
@@ -6048,7 +5673,7 @@ export class Game {
       for (const p of this.players) {
         if (p.dead) continue;
         if (!this.isLocalSim() && p !== this.me) continue;
-        collideWithObstacles(p, this.obstacles);
+        for (const o of this.obstacles) if (!o.dead) collideCircleRect(p, o);
       }
     }
     if (this.phase !== "play") return;
@@ -6067,13 +5692,13 @@ export class Game {
           life: 0.45 + Math.random() * 0.4, t: 0,
           color: this.arena === "porto-pirata" ? "#8fb8d8"
             : this.arena === "pos-apocalipse" ? "#a08b74"
-            : this.arena === "ferro-velho" ? "#9a8468" : "#c9a06b",
+            : this.arena === "ferro-velho" ? "#9a8468" : "#7d8fc9",
           r: 4 + Math.random() * 4, kind: "dust",
         });
       }
     }
-    if (this.particles.length > 150) {
-      this.particles.splice(0, this.particles.length - 150);
+    if (this.particles.length > 240) {
+      this.particles.splice(0, this.particles.length - 240);
     }
     this.stepBullets(dt);
     this.stepGrenades(dt);
@@ -6124,7 +5749,7 @@ export class Game {
           return false;
         }
         for (const o of this.obstacles) {
-          if (!o.dead && pointInObstacle(bl.x, bl.y, o)) {
+          if (!o.dead && pointInRect(bl.x, bl.y, o)) {
             // impacto por material: faísca/poeira voando pra
             // trás da bala (areia levanta poeira, metal solta
             // faísca, madeira lasca, concreto esfarela)
@@ -6149,18 +5774,6 @@ export class Game {
               // bala na madeira do barril/navio: lasca e batida seca
               this.impactFx(bl.x, bl.y, back, "#fde68a", "#c98d54", 4, 7);
               beep(180, 0.06, "square", 0.05, -80);
-            } else if (o.type === "barricade" || o.type === "post" || o.type === "tent") {
-              // bala em saco de areia/lona: poeira de areia
-              this.impactFx(bl.x, bl.y, back, "#e7cf9a", "#c8ab74", 2, 9);
-              beep(140, 0.06, "triangle", 0.045, -60);
-            } else if (o.type === "truck") {
-              // bala na lataria do caminhão: faísca e tinido
-              this.impactFx(bl.x, bl.y, back, "#fde68a", "#a99c76", 9, 3);
-              beep(2000, 0.06, "square", 0.03, -1300);
-            } else if (o.type === "cluster" || o.type === "checkpoint" || o.type === "corner") {
-              // bala em concreto/caixa da base: esfarela
-              this.impactFx(bl.x, bl.y, back, "#ffffff", "#cbbfa4", 6, 6);
-              beep(900, 0.05, "square", 0.028, -480);
             } else if (o.type === "cannon") {
               // bala no ferro do canhão: faísca e tinido grave
               this.impactFx(bl.x, bl.y, back, "#fde68a", "#64748b", 9, 3);
@@ -6725,101 +6338,6 @@ export class Game {
       this.roundRect(-L / 2 + 2, sy * T * 0.3 - 4.5, 5, 9, 2);
       ctx.fill();
     });
-    // acabamento realista da lataria (camada estática,
-    // custo zero por frame): verniz com fio de luz nas
-    // laterais, sombra da saia, caixa de roda, retrovisor,
-    // reflexo no vidro, placa e escorrido de ferrugem
-    ctx.save();
-    this.roundRect(-L / 2, -T / 2, L, T, rad);
-    ctx.clip();
-    // brilho de verniz correndo pela lateral de cima
-    const sheen = ctx.createLinearGradient(0, -T / 2, 0, T / 2);
-    sheen.addColorStop(0, "rgba(255,255,255,.30)");
-    sheen.addColorStop(0.16, "rgba(255,255,255,.05)");
-    sheen.addColorStop(0.5, "rgba(255,255,255,0)");
-    sheen.addColorStop(0.84, "rgba(0,0,0,.10)");
-    sheen.addColorStop(1, "rgba(0,0,0,.42)");
-    ctx.fillStyle = sheen;
-    ctx.fillRect(-L / 2, -T / 2, L, T);
-    // reflexo diagonal no vidro da cabine
-    if (!o.van) {
-      ctx.fillStyle = "rgba(210,235,255,.20)";
-      ctx.beginPath();
-      ctx.moveTo(L * 0.02, -T * 0.38);
-      ctx.lineTo(L * 0.13, -T * 0.38);
-      ctx.lineTo(L * 0.03, T * 0.38);
-      ctx.lineTo(-L * 0.08, T * 0.38);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "rgba(210,235,255,.12)";
-      ctx.beginPath();
-      ctx.moveTo(-L * 0.14, -T * 0.38);
-      ctx.lineTo(-L * 0.09, -T * 0.38);
-      ctx.lineTo(-L * 0.19, T * 0.38);
-      ctx.lineTo(-L * 0.24, T * 0.38);
-      ctx.closePath();
-      ctx.fill();
-    }
-    // escorrido de ferrugem descendo das maçanetas e bordas
-    if (!burnt) {
-      for (let i = 0; i < 6; i++) {
-        const rx = (rnd() - 0.5) * L * 0.86;
-        const side = rnd() < 0.5 ? -1 : 1;
-        const ry = side * T * (0.3 + rnd() * 0.14);
-        const rl = 9 + rnd() * 20;
-        const rg = ctx.createLinearGradient(rx, ry, rx, ry + side * rl * 0.4);
-        rg.addColorStop(0, "rgba(146,74,38,.5)");
-        rg.addColorStop(1, "rgba(146,74,38,0)");
-        ctx.fillStyle = rg;
-        ctx.fillRect(rx - 1.6, Math.min(ry, ry + side * rl * 0.4), 3.2, rl * 0.4);
-        ctx.fillStyle = "rgba(110,52,26,.55)";
-        ctx.beginPath();
-        ctx.arc(rx, ry, 2 + rnd() * 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-    // caixa de roda: arco escuro em volta de cada roda
-    ctx.strokeStyle = "rgba(8,8,10,.75)";
-    ctx.lineWidth = 3.4;
-    for (const [wx, wy] of wheelPos) {
-      ctx.beginPath();
-      ctx.ellipse(wx, wy, 15, 9.5, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    // retrovisores nas laterais da cabine
-    if (!o.van) {
-      for (const sy of [-1, 1]) {
-        ctx.fillStyle = dark;
-        this.roundRect(L * 0.2, sy * (T / 2 + 1) - 4, 11, 8, 3);
-        ctx.fill();
-        ctx.strokeStyle = "rgba(10,10,12,.7)";
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        ctx.fillStyle = "rgba(200,230,255,.65)";
-        this.roundRect(L * 0.2 + 2, sy * (T / 2 + 1) - 2.4, 7, 4.8, 2);
-        ctx.fill();
-      }
-    }
-    // placa traseira + friso cromado do para-choque
-    ctx.fillStyle = burnt ? "#2a2521" : "#e8e6da";
-    this.roundRect(-L / 2 + 1.5, -9, 5.5, 18, 1.6);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(20,20,24,.7)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    if (!burnt) {
-      ctx.fillStyle = "rgba(30,50,110,.85)";
-      ctx.fillRect(-L / 2 + 2.6, -7.5, 3.3, 4);
-      ctx.fillStyle = "rgba(20,20,24,.75)";
-      for (let i = 0; i < 3; i++) ctx.fillRect(-L / 2 + 2.8, -1.5 + i * 4.4, 3, 2.2);
-    }
-    ctx.strokeStyle = "rgba(230,238,245,.5)";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(L / 2 + 0.5, -T * 0.4);
-    ctx.lineTo(L / 2 + 0.5, T * 0.4);
-    ctx.stroke();
     ctx.strokeStyle = "rgba(10,10,12,.65)";
     ctx.lineWidth = 2.5;
     this.roundRect(-L / 2, -T / 2, L, T, rad);
@@ -7071,7 +6589,7 @@ export class Game {
     ctx.stroke();
     // pedaços de concreto e tijolo espalhados no monte
     const chunkColors = ["#9c8a72", "#7d6c56", "#b09a7c", "#8a5a38", "#6e5f4e", "#a8542f"];
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 26; i++) {
       const a = rnd() * Math.PI * 2;
       const d = Math.sqrt(rnd()) * 0.82;
       const px = Math.cos(a) * o.w * 0.5 * d;
@@ -7676,616 +7194,6 @@ export class Game {
   // ela enfraquece e a borda muda de cor (azul -> amarelo ->
   // vermelho piscando). Barrinha acima do soldado mostra a vida
   // que resta.
-  // ---------- Base no Deserto: desenho das coberturas ----------
-  // começo comum das peças da base: vai pro centro da peça e
-  // espelha conforme o canto dela (paint bit 1 = horizontal,
-  // bit 2 = vertical), pra peça olhar pro centro da arena
-  // igual na imagem de referência. Quem chama desenha em
-  // coordenadas locais centradas e fecha com ctx.restore().
-  private beginBasePiece(o: Obstacle) {
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.translate(o.x + o.w / 2, o.y + o.h / 2);
-    if (o.rot) ctx.rotate(o.rot);
-    const paint = o.paint ?? 0;
-    ctx.scale(paint & 1 ? -1 : 1, paint & 2 ? -1 : 1);
-    // sombra da peça no chão
-    ctx.fillStyle = "rgba(43,26,14,.38)";
-    this.roundRect(-o.w / 2 + 4, -o.h / 2 + 7, o.w, o.h, 8);
-    ctx.fill();
-  }
-
-  // parede de sacos de areia em coordenadas locais
-  private sandbagWall(x: number, y: number, w: number, h: number) {
-    const ctx = this.ctx;
-    const g = ctx.createLinearGradient(0, y, 0, y + h);
-    g.addColorStop(0, "#c8ab74");
-    g.addColorStop(1, "#9a7c4c");
-    ctx.fillStyle = g;
-    this.roundRect(x, y, w, h, Math.min(9, h / 2));
-    ctx.fill();
-    ctx.save();
-    this.roundRect(x, y, w, h, Math.min(9, h / 2));
-    ctx.clip();
-    const rows = Math.max(1, Math.round(h / 15));
-    const rowH = h / rows;
-    const bagW = Math.max(18, w / Math.max(2, Math.round(w / 26)));
-    for (let r = 0; r < rows; r++) {
-      const off = (r % 2) * (bagW / 2);
-      for (let bx = x - bagW + off; bx < x + w; bx += bagW) {
-        const cxb = bx + bagW / 2;
-        const cyb = y + r * rowH + rowH / 2;
-        ctx.fillStyle = (Math.round((bx - x) / bagW) + r) % 2 ? "#d3b67f" : "#b8945e";
-        ctx.beginPath();
-        ctx.ellipse(cxb, cyb, bagW / 2 - 1.2, rowH / 2 - 1, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "rgba(84,64,32,.6)";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.strokeStyle = "rgba(255,242,208,.45)";
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.moveTo(cxb - bagW * 0.27, cyb - rowH * 0.16);
-        ctx.quadraticCurveTo(cxb, cyb - rowH * 0.32, cxb + bagW * 0.27, cyb - rowH * 0.16);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-    ctx.strokeStyle = "#6d5530";
-    ctx.lineWidth = 2;
-    this.roundRect(x, y, w, h, Math.min(9, h / 2));
-    ctx.stroke();
-  }
-
-  // caixa militar verde (ou camuflada) em coordenadas locais
-  private milCrate(x: number, y: number, w: number, h: number, camo = false, seed = 0) {
-    const ctx = this.ctx;
-    const rnd = seededRand(21000 + seed * 53);
-    const g = ctx.createLinearGradient(x, y, x, y + h);
-    g.addColorStop(0, camo ? "#77804f" : "#5f7040");
-    g.addColorStop(1, camo ? "#59653c" : "#46552e");
-    ctx.fillStyle = g;
-    this.roundRect(x, y, w, h, 4);
-    ctx.fill();
-    ctx.save();
-    this.roundRect(x, y, w, h, 4);
-    ctx.clip();
-    if (camo) {
-      const tones = ["rgba(70,84,44,.75)", "rgba(140,128,84,.7)", "rgba(96,102,58,.75)", "rgba(52,64,36,.7)"];
-      for (let i = 0; i < 9; i++) {
-        ctx.fillStyle = tones[i % tones.length] ?? "#77804f";
-        ctx.beginPath();
-        ctx.ellipse(
-          x + rnd() * w, y + rnd() * h,
-          6 + rnd() * w * 0.22, 4 + rnd() * h * 0.16,
-          rnd() * Math.PI, 0, Math.PI * 2,
-        );
-        ctx.fill();
-      }
-    }
-    // tábuas e reforço em X
-    ctx.strokeStyle = "rgba(30,40,18,.5)";
-    ctx.lineWidth = 2;
-    const rows = Math.max(2, Math.round(h / 16));
-    for (let i = 1; i < rows; i++) {
-      ctx.beginPath();
-      ctx.moveTo(x, y + (h / rows) * i);
-      ctx.lineTo(x + w, y + (h / rows) * i);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = "rgba(38,50,24,.8)";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(x + 4, y + 4);
-    ctx.lineTo(x + w - 4, y + h - 4);
-    ctx.moveTo(x + w - 4, y + 4);
-    ctx.lineTo(x + 4, y + h - 4);
-    ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = "#33401f";
-    ctx.lineWidth = 2.4;
-    this.roundRect(x + 1.5, y + 1.5, w - 3, h - 3, 3.5);
-    ctx.stroke();
-  }
-
-  // barreira de concreto lisa (sem faixa) em coordenadas locais
-  private concreteBarrier(x: number, y: number, w: number, h: number, seed = 0) {
-    const ctx = this.ctx;
-    const rnd = seededRand(23000 + seed * 61);
-    const vert = h > w;
-    const g = vert
-      ? ctx.createLinearGradient(x, 0, x + w, 0)
-      : ctx.createLinearGradient(0, y, 0, y + h);
-    g.addColorStop(0, "#cfc8b8");
-    g.addColorStop(0.5, "#a89f8c");
-    g.addColorStop(1, "#7e7663");
-    ctx.fillStyle = g;
-    this.roundRect(x, y, w, h, 5);
-    ctx.fill();
-    ctx.save();
-    this.roundRect(x, y, w, h, 5);
-    ctx.clip();
-    // juntas dos blocos e sujeira de deserto
-    ctx.strokeStyle = "rgba(84,76,60,.55)";
-    ctx.lineWidth = 2;
-    const step = 30;
-    if (vert) {
-      for (let py = y + step; py < y + h; py += step) {
-        ctx.beginPath();
-        ctx.moveTo(x, py);
-        ctx.lineTo(x + w, py);
-        ctx.stroke();
-      }
-    } else {
-      for (let px = x + step; px < x + w; px += step) {
-        ctx.beginPath();
-        ctx.moveTo(px, y);
-        ctx.lineTo(px, y + h);
-        ctx.stroke();
-      }
-    }
-    for (let i = 0; i < 8; i++) {
-      ctx.fillStyle = `rgba(122,92,58,${0.16 + rnd() * 0.2})`;
-      ctx.beginPath();
-      ctx.ellipse(x + rnd() * w, y + rnd() * h, 4 + rnd() * 10, 3 + rnd() * 6, rnd() * 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // rachadura fina
-    ctx.strokeStyle = "rgba(70,62,48,.6)";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    let cxp = x + w * (0.3 + rnd() * 0.4);
-    let cyp = y + 4;
-    ctx.moveTo(cxp, cyp);
-    for (let i = 0; i < 4; i++) {
-      cxp += (rnd() - 0.5) * 12;
-      cyp += h / 4.5;
-      ctx.lineTo(cxp, Math.min(cyp, y + h - 3));
-    }
-    ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = "#5f5747";
-    ctx.lineWidth = 2.2;
-    this.roundRect(x, y, w, h, 5);
-    ctx.stroke();
-  }
-
-  // tambores enferrujados vistos de cima, em coordenadas locais
-  private rustyDrums(cx: number, cy: number, seed = 0) {
-    const ctx = this.ctx;
-    const rnd = seededRand(25000 + seed * 71);
-    const drum = (bx: number, by: number, r: number) => {
-      const g = ctx.createRadialGradient(bx - r * 0.3, by - r * 0.3, 2, bx, by, r);
-      g.addColorStop(0, "#b06a3c");
-      g.addColorStop(0.72, "#8a4f2a");
-      g.addColorStop(1, "#5f3519");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(bx, by, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#40240f";
-      ctx.lineWidth = 2.6;
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(64,36,15,.65)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(bx, by, r * 0.66, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = "rgba(46,26,12,.85)";
-      ctx.beginPath();
-      ctx.arc(bx + r * 0.36, by - r * 0.3, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-      for (let i = 0; i < 5; i++) {
-        ctx.fillStyle = `rgba(70,38,16,${0.3 + rnd() * 0.3})`;
-        ctx.beginPath();
-        ctx.ellipse(bx + (rnd() - 0.5) * r * 1.3, by + (rnd() - 0.5) * r * 1.3, 2 + rnd() * 4, 1.5 + rnd() * 3, rnd() * 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    };
-    drum(cx, cy - 15, 15);
-    drum(cx + 4, cy + 16, 14);
-  }
-
-  // caminhão militar atravessado no centro da base, visto de
-  // cima: cabine na esquerda, caçamba com rede de camuflagem
-  // na direita e sacos de areia encostados nas laterais
-  private drawTruck(o: Obstacle) {
-    const ctx = this.ctx;
-    const rnd = seededRand(27000 + o.id * 37);
-    this.beginBasePiece(o);
-    const W = o.w;
-    const H = o.h;
-    // rodas espiando pra fora da carroceria
-    ctx.fillStyle = "#15171a";
-    for (const wx of [-W * 0.36, W * 0.2, W * 0.38]) {
-      for (const wy of [-H / 2 + 3, H / 2 - 3]) {
-        this.roundRect(wx - 15, wy - 8, 30, 16, 5);
-        ctx.fill();
-        ctx.strokeStyle = "#2e3238";
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-        ctx.fillStyle = "#5a6068";
-        ctx.beginPath();
-        ctx.arc(wx, wy, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#15171a";
-      }
-    }
-    // chassi
-    const body = ctx.createLinearGradient(0, -H / 2, 0, H / 2);
-    body.addColorStop(0, "#8f8464");
-    body.addColorStop(0.5, "#a99c76");
-    body.addColorStop(1, "#776c4e");
-    ctx.fillStyle = body;
-    this.roundRect(-W / 2, -H / 2 + 6, W, H - 12, 10);
-    ctx.fill();
-    ctx.strokeStyle = "#4c4430";
-    ctx.lineWidth = 2.6;
-    ctx.stroke();
-    // cabine (esquerda): teto, para-brisa e capô
-    ctx.fillStyle = "#978b68";
-    this.roundRect(-W / 2 + 4, -H / 2 + 12, 78, H - 24, 8);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(60,52,34,.8)";
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    const glass = ctx.createLinearGradient(-W / 2 + 52, 0, -W / 2 + 80, 0);
-    glass.addColorStop(0, "#2c3e4a");
-    glass.addColorStop(1, "#141f28");
-    ctx.fillStyle = glass;
-    this.roundRect(-W / 2 + 54, -H / 2 + 17, 24, H - 34, 5);
-    ctx.fill();
-    ctx.fillStyle = "rgba(210,235,255,.22)";
-    ctx.beginPath();
-    ctx.moveTo(-W / 2 + 62, -H / 2 + 17);
-    ctx.lineTo(-W / 2 + 70, -H / 2 + 17);
-    ctx.lineTo(-W / 2 + 64, H / 2 - 17);
-    ctx.lineTo(-W / 2 + 58, H / 2 - 17);
-    ctx.closePath();
-    ctx.fill();
-    // escotilha do teto e estrela militar apagada
-    ctx.strokeStyle = "rgba(60,52,34,.75)";
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(-W / 2 + 30, 0, 15, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = "rgba(240,238,228,.5)";
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = -Math.PI / 2 + (i / 10) * Math.PI * 2;
-      const rr = i % 2 === 0 ? 10.5 : 4.4;
-      const px = -W / 2 + 30 + Math.cos(a) * rr;
-      const py = Math.sin(a) * rr;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-    // faróis e grade na frente
-    for (const fy of [-H * 0.3, H * 0.3]) {
-      ctx.fillStyle = "#f3e2ac";
-      ctx.beginPath();
-      ctx.arc(-W / 2 + 7, fy, 5.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#6d5f36";
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    }
-    ctx.fillStyle = "#3d382a";
-    this.roundRect(-W / 2 + 2, -13, 6, 26, 2);
-    ctx.fill();
-    // caçamba com rede de camuflagem (direita)
-    const bedX = -W / 2 + 92;
-    const bedW = W - 100;
-    ctx.fillStyle = "#6d7350";
-    this.roundRect(bedX, -H / 2 + 11, bedW, H - 22, 7);
-    ctx.fill();
-    ctx.save();
-    this.roundRect(bedX, -H / 2 + 11, bedW, H - 22, 7);
-    ctx.clip();
-    const camoTones = ["rgba(84,96,56,.8)", "rgba(122,116,78,.75)", "rgba(62,74,42,.8)", "rgba(150,138,96,.6)"];
-    for (let i = 0; i < 26; i++) {
-      ctx.fillStyle = camoTones[i % camoTones.length] ?? "#6d7350";
-      ctx.beginPath();
-      ctx.ellipse(
-        bedX + rnd() * bedW, -H / 2 + 11 + rnd() * (H - 22),
-        12 + rnd() * 26, 8 + rnd() * 15, rnd() * Math.PI, 0, Math.PI * 2,
-      );
-      ctx.fill();
-    }
-    // rede por cima da camuflagem
-    ctx.strokeStyle = "rgba(40,48,28,.4)";
-    ctx.lineWidth = 1.4;
-    for (let gx = bedX - H; gx < bedX + bedW; gx += 15) {
-      ctx.beginPath();
-      ctx.moveTo(gx, -H / 2 + 11);
-      ctx.lineTo(gx + H - 22, H / 2 - 11);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(gx + H - 22, -H / 2 + 11);
-      ctx.lineTo(gx, H / 2 - 11);
-      ctx.stroke();
-    }
-    // caixas aparecendo sob a rede
-    ctx.strokeStyle = "rgba(34,42,22,.65)";
-    ctx.lineWidth = 2.4;
-    this.roundRect(bedX + 18, -H / 2 + 22, 52, 34, 4);
-    ctx.stroke();
-    this.roundRect(bedX + bedW - 74, 6, 56, 32, 4);
-    ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = "#454c30";
-    ctx.lineWidth = 2.6;
-    this.roundRect(bedX, -H / 2 + 11, bedW, H - 22, 7);
-    ctx.stroke();
-    // tanque e escapamento na lateral
-    ctx.fillStyle = "#5d5640";
-    this.roundRect(-W / 2 + 86, H / 2 - 15, 44, 10, 5);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(40,36,24,.8)";
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    // sacos de areia encostados nas laterais do caminhão
-    this.sandbagWall(-W / 2 + 96, -H / 2, bedW - 6, 13);
-    this.sandbagWall(-W / 2 + 96, H / 2 - 13, bedW - 6, 13);
-    ctx.restore();
-  }
-
-  // posto de comando na frente da base: sacos de areia em U,
-  // caixas verdes empilhadas e equipamento com antena
-  private drawPost(o: Obstacle) {
-    const ctx = this.ctx;
-    this.beginBasePiece(o);
-    const W = o.w;
-    const H = o.h;
-    // chão de terra batida dentro do posto
-    ctx.fillStyle = "#8a6b48";
-    this.roundRect(-W / 2, -H / 2, W, H, 8);
-    ctx.fill();
-    // caixas verdes empilhadas no fundo
-    this.milCrate(-W / 2 + 16, -H / 2 + 8, 40, 34, false, o.id);
-    this.milCrate(-W / 2 + 20, -H / 2 + 44, 34, 28, true, o.id + 3);
-    // equipamento de rádio com antena
-    ctx.fillStyle = "#55663c";
-    this.roundRect(6, -H / 2 + 10, 38, 32, 4);
-    ctx.fill();
-    ctx.strokeStyle = "#33401f";
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    ctx.fillStyle = "#2e3a1e";
-    ctx.beginPath();
-    ctx.arc(18, -H / 2 + 22, 6.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#c8d29a";
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.fillStyle = "#d8e2b0";
-    for (let i = 0; i < 3; i++) ctx.fillRect(29, -H / 2 + 15 + i * 8, 11, 3.4);
-    ctx.strokeStyle = "#22281a";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(40, -H / 2 + 12);
-    ctx.lineTo(58, -H / 2 - 8);
-    ctx.stroke();
-    ctx.fillStyle = "#e2543e";
-    ctx.beginPath();
-    ctx.arc(58, -H / 2 - 8, 3, 0, Math.PI * 2);
-    ctx.fill();
-    // sacos de areia em U: fundo e laterais
-    this.sandbagWall(-W / 2, H / 2 - 22, W, 22);
-    this.sandbagWall(-W / 2, -H / 2 + 26, 19, H - 48);
-    this.sandbagWall(W / 2 - 19, -H / 2 + 26, 19, H - 48);
-    ctx.restore();
-  }
-
-  // barricada diagonal: caixas verdes atrás, parede de sacos
-  // de areia na frente (o giro vem do rot da peça)
-  private drawBarricade(o: Obstacle) {
-    const ctx = this.ctx;
-    this.beginBasePiece(o);
-    const W = o.w;
-    const H = o.h;
-    const crateW = (W - 12) / 4;
-    for (let i = 0; i < 4; i++) {
-      this.milCrate(-W / 2 + 6 + i * crateW, -H / 2 + 2, crateW - 4, H * 0.62, i % 2 === 1, o.id * 4 + i);
-    }
-    this.sandbagWall(-W / 2, H / 2 - 26, W, 26);
-    ctx.restore();
-  }
-
-  // conjunto lateral: sacos de areia em L, caixa camuflada
-  // grande e barreira de concreto do lado de dentro
-  private drawCluster(o: Obstacle) {
-    const ctx = this.ctx;
-    this.beginBasePiece(o);
-    const W = o.w;
-    const H = o.h;
-    // terra batida do conjunto
-    ctx.fillStyle = "rgba(120,90,58,.55)";
-    this.roundRect(-W / 2, -H / 2, W, H, 8);
-    ctx.fill();
-    this.milCrate(-W / 2 + 4, -H / 2 + 36, 58, 62, true, o.id);
-    this.milCrate(-W / 2 + 10, H / 2 - 32, 40, 28, false, o.id + 5);
-    this.concreteBarrier(W / 2 - 27, -H / 2 + 40, 24, H - 46, o.id);
-    // sacos de areia em L por cima, igual na imagem
-    this.sandbagWall(-W / 2, -H / 2, W - 8, 30);
-    this.sandbagWall(W / 2 - 30, -H / 2, 26, 52);
-    ctx.restore();
-  }
-
-  // tenda militar vista de cima com tambores ao lado
-  private drawTent(o: Obstacle) {
-    const ctx = this.ctx;
-    this.beginBasePiece(o);
-    const W = o.w;
-    const H = o.h;
-    const tentS = Math.min(H - 6, 68);
-    const tx = -W / 2 + 2;
-    const ty = -tentS / 2;
-    // cordas da tenda pros cantos
-    ctx.strokeStyle = "rgba(70,58,38,.7)";
-    ctx.lineWidth = 1.8;
-    for (const [gx, gy] of [[tx - 2, ty - 4], [tx + tentS + 2, ty - 4], [tx - 2, ty + tentS + 4], [tx + tentS + 2, ty + tentS + 4]] as const) {
-      ctx.beginPath();
-      ctx.moveTo(tx + tentS / 2, 0);
-      ctx.lineTo(gx, gy);
-      ctx.stroke();
-    }
-    // pirâmide da tenda: quatro águas em tons de lona
-    const cx = tx + tentS / 2;
-    const tones = ["#cbb98f", "#bfa97c", "#a89368", "#d6c69c"];
-    const corners: [number, number][] = [
-      [tx, ty], [tx + tentS, ty], [tx + tentS, ty + tentS], [tx, ty + tentS],
-    ];
-    for (let i = 0; i < 4; i++) {
-      const a = corners[i] ?? [tx, ty] as [number, number];
-      const b = corners[(i + 1) % 4] ?? [tx, ty] as [number, number];
-      ctx.fillStyle = tones[i] ?? "#cbb98f";
-      ctx.beginPath();
-      ctx.moveTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
-      ctx.lineTo(cx, 0);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.strokeStyle = "#7a6a48";
-    ctx.lineWidth = 2.2;
-    this.roundRect(tx, ty, tentS, tentS, 3);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(110,94,62,.8)";
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(tx, ty);
-    ctx.lineTo(tx + tentS, ty + tentS);
-    ctx.moveTo(tx + tentS, ty);
-    ctx.lineTo(tx, ty + tentS);
-    ctx.stroke();
-    // mastro no topo e abertura da porta
-    ctx.fillStyle = "#5d4f34";
-    ctx.beginPath();
-    ctx.arc(cx, 0, 4.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "rgba(60,50,32,.85)";
-    ctx.beginPath();
-    ctx.moveTo(cx - 9, ty + tentS);
-    ctx.lineTo(cx + 9, ty + tentS);
-    ctx.lineTo(cx, ty + tentS - 17);
-    ctx.closePath();
-    ctx.fill();
-    // tambores enferrujados do lado de dentro
-    this.rustyDrums(W / 2 - 17, 0, o.id);
-    ctx.restore();
-  }
-
-  // barreira de concreto com pilha de pneus na linha do meio
-  private drawCheckpoint(o: Obstacle) {
-    const ctx = this.ctx;
-    this.beginBasePiece(o);
-    const W = o.w;
-    const H = o.h;
-    // pilha de pneus do lado de fora
-    const tire = (bx: number, by: number, r: number) => {
-      ctx.fillStyle = "#1d2025";
-      ctx.beginPath();
-      ctx.arc(bx, by, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#363c44";
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-      ctx.fillStyle = "#0c0e11";
-      ctx.beginPath();
-      ctx.arc(bx, by, r * 0.52, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#454c56";
-      ctx.lineWidth = 2.6;
-      ctx.stroke();
-    };
-    tire(-W / 2 + 17, -H / 2 + 20, 16);
-    tire(-W / 2 + 19, 2, 15);
-    tire(-W / 2 + 16, H / 2 - 19, 16);
-    tire(-W / 2 + 24, -H / 2 + 42, 13.5);
-    // barreira encostando no caminhão
-    this.concreteBarrier(W / 2 - 27, -H / 2, 26, H, o.id);
-    ctx.restore();
-  }
-
-  // ruína de parede quebrada no canto, com entulho enchendo
-  // o vão do L (o que se vê é o que bloqueia)
-  private drawCorner(o: Obstacle) {
-    const ctx = this.ctx;
-    const rnd = seededRand(29000 + o.id * 83);
-    this.beginBasePiece(o);
-    const W = o.w;
-    const H = o.h;
-    // entulho e terra no miolo da ruína
-    ctx.fillStyle = "#9a8468";
-    this.roundRect(-W / 2, -H / 2, W, H, 7);
-    ctx.fill();
-    for (let i = 0; i < 22; i++) {
-      ctx.fillStyle = i % 3 === 0 ? "rgba(190,170,140,.8)" : i % 3 === 1 ? "rgba(120,100,76,.8)" : "rgba(150,128,98,.8)";
-      const rx = -W / 2 + 8 + rnd() * (W - 16);
-      const ry = -H / 2 + 8 + rnd() * (H - 16);
-      ctx.beginPath();
-      ctx.ellipse(rx, ry, 3 + rnd() * 8, 2.4 + rnd() * 5.5, rnd() * Math.PI, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // braços da parede quebrada (topo e lateral), com a
-    // ponta comida em degraus
-    const wallArm = (horizontal: boolean) => {
-      ctx.save();
-      if (!horizontal) ctx.rotate(Math.PI / 2);
-      const g = ctx.createLinearGradient(0, -H / 2, 0, -H / 2 + 27);
-      g.addColorStop(0, "#d3c9b2");
-      g.addColorStop(1, "#9c9078");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(-W / 2, -H / 2);
-      ctx.lineTo(W / 2, -H / 2);
-      ctx.lineTo(W / 2, -H / 2 + 13);
-      ctx.lineTo(W / 2 - 14, -H / 2 + 15);
-      ctx.lineTo(W / 2 - 16, -H / 2 + 24);
-      ctx.lineTo(W / 2 - 32, -H / 2 + 26);
-      ctx.lineTo(-W / 2 + 30, -H / 2 + 27);
-      ctx.lineTo(-W / 2, -H / 2 + 27);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = "#6e6350";
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-      // juntas dos blocos
-      ctx.strokeStyle = "rgba(96,86,68,.6)";
-      ctx.lineWidth = 1.8;
-      for (let px = -W / 2 + 24; px < W / 2 - 6; px += 24) {
-        ctx.beginPath();
-        ctx.moveTo(px, -H / 2 + 2);
-        ctx.lineTo(px, -H / 2 + 25);
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.moveTo(-W / 2 + 2, -H / 2 + 13.5);
-      ctx.lineTo(W / 2 - 16, -H / 2 + 13.5);
-      ctx.stroke();
-      ctx.restore();
-    };
-    wallArm(true);
-    wallArm(false);
-    // vergalhões tortos saindo da ponta quebrada
-    ctx.strokeStyle = "#5d4a34";
-    ctx.lineWidth = 2.2;
-    for (const [rx, ry, dx, dy] of [
-      [W / 2 - 12, -H / 2 + 16, 13, 7],
-      [W / 2 - 20, -H / 2 + 24, 11, 11],
-      [-W / 2 + 16, H / 2 - 12, 7, 13],
-      [-W / 2 + 24, H / 2 - 20, 11, 11],
-    ] as const) {
-      ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.quadraticCurveTo(rx + dx * 0.6, ry + dy * 0.3, rx + dx, ry + dy);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
   private drawShield(p: Player) {
     if (p.dead || !p.shieldOn) return;
     const ctx = this.ctx;
@@ -8571,15 +7479,15 @@ export class Game {
     const ctx = this.ctx;
     const dx = Math.cos(p.aim);
     const dy = Math.sin(p.aim);
-    const sx = p.x + dx * 47;
-    const sy = p.y + dy * 47;
+    const sx = p.x + dx * 55;
+    const sy = p.y + dy * 55;
     let dist = Infinity;
     if (dx > 0) dist = Math.min(dist, (AW - sx) / dx);
     else if (dx < 0) dist = Math.min(dist, -sx / dx);
     if (dy > 0) dist = Math.min(dist, (AH - sy) / dy);
     else if (dy < 0) dist = Math.min(dist, -sy / dy);
     for (const o of this.obstacles) {
-      if (!o.dead) dist = Math.min(dist, rayObstacleDist(sx, sy, dx, dy, o));
+      if (!o.dead) dist = Math.min(dist, rayRectDist(sx, sy, dx, dy, o));
     }
     const foe = this.nearestFoe(p);
     if (!foe.dead && this.oppSeenOrBot()) {
@@ -8650,76 +7558,6 @@ export class Game {
 
 
 
-  // Volume realista por cima do desenho de qualquer
-  // personagem (soldado, ninja e bichinhos chamam no fim do
-  // desenho deles, já dentro do eixo girado/escalado do
-  // corpo): a luz da arena bate de um lado só — clarão
-  // macio e fio de luz (rim) do lado da luz, sombra
-  // graduada do lado oposto e uma textura fininha de
-  // tecido/pelo por cima. É o que tira o aspecto de
-  // desenho chapado/amador sem custar FPS: são 2 degradês
-  // e meia dúzia de traços, sem shadowBlur nenhum, então
-  // vale igual no Baixo e no Alto (no último degrau do
-  // alívio adaptativo a textura sai e fica só a luz).
-  private drawCharacterVolume(p: Player) {
-    const ctx = this.ctx;
-    const L = this.arenaLight();
-    // direção DE ONDE a luz vem, no eixo local do corpo
-    // (+x = pra onde mira): a sombra cai pra (dx,dy), logo
-    // a luz vem de (-dx,-dy); gira pro eixo do personagem
-    const ca = Math.cos(-p.aim);
-    const sa = Math.sin(-p.aim);
-    const lx = -L.dx * ca - -L.dy * sa;
-    const ly = -L.dx * sa + -L.dy * ca;
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(1, 0, 27, 23, 0, 0, Math.PI * 2);
-    ctx.clip();
-    // luz graduada atravessando o corpo inteiro
-    const grad = ctx.createLinearGradient(-lx * 26, -ly * 26, lx * 26, ly * 26);
-    grad.addColorStop(0, "rgba(0,0,0,.30)");
-    grad.addColorStop(0.42, "rgba(0,0,0,0)");
-    grad.addColorStop(0.72, `rgba(${L.tint},.10)`);
-    grad.addColorStop(1, "rgba(255,255,255,.20)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(-28, -25, 58, 50);
-    // clarão principal onde a luz pega (ombro/capacete/cabeça)
-    const hi = ctx.createRadialGradient(lx * 12, ly * 12, 1, lx * 12, ly * 12, 19);
-    hi.addColorStop(0, "rgba(255,255,255,.22)");
-    hi.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = hi;
-    ctx.fillRect(-28, -25, 58, 50);
-    // textura fininha: trama diagonal bem apagada, igual
-    // tecido/pelo pegando luz — quebra a cor chapada
-    if (this.perfTier < 2) {
-      ctx.lineWidth = 0.8;
-      for (let i = -6; i <= 6; i++) {
-        ctx.strokeStyle = i % 2 ? "rgba(255,255,255,.045)" : "rgba(0,0,0,.05)";
-        ctx.beginPath();
-        ctx.moveTo(i * 4.4 - 12, -24);
-        ctx.lineTo(i * 4.4 + 12, 24);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-    // fio de luz na borda do lado da luz + borda escura do
-    // lado da sombra: separa o corpo do fundo da arena
-    const la = Math.atan2(ly, lx);
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.strokeStyle = `rgba(${L.tint},.5)`;
-    ctx.lineWidth = 1.7;
-    ctx.beginPath();
-    ctx.ellipse(1, 0, 24.5, 20.5, 0, la - 1.05, la + 1.05);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(0,0,0,.4)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(1, 0, 24.5, 20.5, 0, la + Math.PI - 1.05, la + Math.PI + 1.05);
-    ctx.stroke();
-    ctx.restore();
-  }
-
   // Desenho da arma na mão (+x é pra frente, pra onde mira):
   // Fuzil AK e Escopeta de sempre, e as submetralhadoras novas
   // com silhueta própria — P40 de tubo longo e carregador reto,
@@ -8754,10 +7592,10 @@ export class Game {
     const robot = p.character === "robo" && !master;
     if (blackCat) {
       ctx.shadowColor = "rgba(226,232,240,.95)";
-      ctx.shadowBlur = this.shadowBlurFor(7);
+      ctx.shadowBlur = 7;
     } else if (robot && !diamond) {
       ctx.shadowColor = "rgba(34,211,238,.9)";
-      ctx.shadowBlur = this.shadowBlurFor(10);
+      ctx.shadowBlur = 10;
     }
     const body = master
       ? "#eab308"
@@ -8995,89 +7833,6 @@ export class Game {
         ctx.fill();
       }
     }
-    // acabamento de metal por cima de qualquer arma: fio de
-    // luz na borda de cima, sombra embaixo, trilho picatinny,
-    // painel do receptor com parafusos, nervuras do
-    // carregador e respiros do quebra-chamas. Traço fino e
-    // barato — é o detalhe que faz a arma parecer de verdade
-    // em vez de silhueta chapada, sem pesar no FPS.
-    ctx.save();
-    ctx.shadowBlur = 0;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = gloss;
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.moveTo(2, -3.6);
-    ctx.lineTo(muzzleX - 3, -2.1);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(0,0,0,.5)";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(3, 3.7);
-    ctx.lineTo(muzzleX - 7, 2.5);
-    ctx.stroke();
-    // trilho em cima do receptor
-    ctx.fillStyle = dark;
-    for (let i = 0; i < 5; i++) ctx.fillRect(11 + i * 3.1, -5.6, 1.7, 1.9);
-    ctx.fillStyle = gloss;
-    ctx.fillRect(10.6, -5.9, 15.6, 0.9);
-    // painel lateral + parafusos do receptor
-    ctx.strokeStyle = "rgba(255,255,255,.16)";
-    ctx.lineWidth = 0.9;
-    this.roundRect(9.5, -2.8, 13.5, 5.6, 1.6);
-    ctx.stroke();
-    ctx.fillStyle = light;
-    for (const sx of [12, 16.5, 21]) {
-      ctx.beginPath();
-      ctx.arc(sx, 0.6, 0.85, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.strokeStyle = "rgba(0,0,0,.55)";
-    ctx.lineWidth = 0.7;
-    for (const sx of [12, 16.5, 21]) {
-      ctx.beginPath();
-      ctx.moveTo(sx - 0.6, 0.6);
-      ctx.lineTo(sx + 0.6, 0.6);
-      ctx.stroke();
-    }
-    // nervuras do carregador + textura da empunhadura
-    ctx.strokeStyle = "rgba(255,255,255,.20)";
-    ctx.lineWidth = 1;
-    for (const mx of [17.5, 20, 22.5]) {
-      ctx.beginPath();
-      ctx.moveTo(mx, 4.6);
-      ctx.lineTo(mx + 0.8, 9.6);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = "rgba(0,0,0,.45)";
-    for (let i = 0; i < 3; i++) {
-      ctx.beginPath();
-      ctx.moveTo(6.4 + i * 1.7, 4.4);
-      ctx.lineTo(7.6 + i * 1.7, 8.6);
-      ctx.stroke();
-    }
-    // respiros do quebra-chamas na ponta do cano
-    ctx.strokeStyle = "rgba(0,0,0,.6)";
-    ctx.lineWidth = 1.1;
-    for (let i = 0; i < 3; i++) {
-      const bx = muzzleX - 6.4 + i * 2.1;
-      ctx.beginPath();
-      ctx.moveTo(bx, -2.4);
-      ctx.lineTo(bx, 2.4);
-      ctx.stroke();
-    }
-    // mira da frente: poste fino com ponto claro
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(muzzleX - 9, -2.4);
-    ctx.lineTo(muzzleX - 9, -5.6);
-    ctx.stroke();
-    ctx.fillStyle = master ? "#fff3b0" : "#f8fafc";
-    ctx.beginPath();
-    ctx.arc(muzzleX - 9, -6, 0.95, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
     if (p.muzzle > 0.03) {
       // clarão do cano em camadas (v188): brilho radial que
       // ilumina em volta, estrela de chamas tremulando a cada
@@ -9151,11 +7906,9 @@ export class Game {
     // camuflado: camiseta e máscara pretas,
     // calça camuflada deserto, cinto e botas marrons, luvas pretas.
     // O que diferencia um do outro é só o anel azul/vermelho na base.
-    // Tamanho equilibrado (pedido do dono: estava muito
-    // grande/amador): o desenho encolhe junto com a área de
-    // acerto (p.r), então bala não pega em ar invisível. No
-    // mesmo celular fica só um pouco maior que no online.
-    const bodyK = this.opts.mode === "local" ? 1.0 : 0.84;
+    // No mesmo celular o soldado é desenhado maior, junto com a área
+    // de acerto dele (p.r), pros dois enxergarem bem na mesma tela.
+    const bodyK = this.opts.mode === "local" ? 1.22 : 1;
     // prêmio de patente: Mestre = personagem bem dourado e
     // brilhando forte, com halo dourado, coroa e arma dourada;
     // Diamante = soldado normal, arma azul brilhante
@@ -9173,18 +7926,11 @@ export class Game {
     const helmetLight = green ? "#65a30d" : "#c8b280";
     const helmetBlotch = green ? "#1a3d1e" : "#7c6540";
     const rewardColor = master ? "#facc15" : "#38bdf8";
-    // sombra projetada no chão: no Alto, camadas deslocadas
-    // na direção contrária à luz da arena — borda macia sem
-    // usar blur (leve no celular) + sombra de contato escura
-    // nos pés, que é o que "cola" o personagem no chão. No
-    // Baixo fica só a sombra de contato (uma elipse, custo
-    // zero): sem ela o personagem flutuava e parecia adesivo.
-    if (!this.fxHigh()) {
-      ctx.fillStyle = "rgba(0,0,0,.34)";
-      ctx.beginPath();
-      ctx.ellipse(p.x + 3 * bodyK, p.y + 10 * bodyK, 18 * bodyK, 8 * bodyK, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // sombra projetada no chão (v188, só no Alto): camadas
+    // deslocadas na direção contrária à luz da arena — borda
+    // macia sem usar blur (leve no celular) + sombra de contato
+    // escura nos pés, que é o que "cola" o personagem no chão.
+    // No Baixo o personagem fica sem sombra, como no antigo.
     if (this.fxHigh()) {
       const L = this.arenaLight();
       const rot = Math.atan2(L.dy, L.dx);
@@ -9226,7 +7972,7 @@ export class Game {
       ctx.restore();
       ctx.save();
       ctx.shadowColor = skinFx.ring;
-      ctx.shadowBlur = this.shadowBlurFor(14 + skinPulse * 8);
+      ctx.shadowBlur = 14 + skinPulse * 8;
       ctx.strokeStyle = skinFx.ring;
       ctx.globalAlpha = 0.55 + skinPulse * 0.4;
       ctx.lineWidth = 3 * bodyK;
@@ -9301,7 +8047,7 @@ export class Game {
       ctx.save();
       if (master) {
         ctx.shadowColor = "#facc15";
-        ctx.shadowBlur = this.shadowBlurFor(22 + Math.sin(this.time * 6 + p.slot) * 7);
+        ctx.shadowBlur = 22 + Math.sin(this.time * 6 + p.slot) * 7;
       }
       ctx.strokeStyle = rewardColor;
       ctx.globalAlpha = master ? Math.min(1, pulse + 0.25) : pulse;
@@ -9388,15 +8134,6 @@ export class Game {
       ctx.quadraticCurveTo(-20, 6 - wave * 0.6, -32, 8 - wave);
       ctx.stroke();
     }
-    if (p.character === "bebe-stive") {
-      // Bebê Stive: mesma vida, arma e escudo — só o
-      // desenho muda (cabeça oval, macacão vermelho,
-      // mochila de engenhocas e pistola de raios)
-      this.drawBebeStive(p, step, recoil, master, diamond);
-      ctx.restore();
-      this.drawHealthBar(p);
-      return;
-    }
     if (p.character === "ninja") {
       // Ninja Yoru: mesma vida, arma e escudo — só o
       // desenho muda (roupa preta, faixa azul, katana)
@@ -9478,39 +8215,6 @@ export class Game {
         );
         ctx.fill();
       }
-      // joelheira com volume + vinco do tecido da calça:
-      // luz em cima da placa, sombra embaixo
-      const kneeX = -6 + (footX + 6) * 0.52;
-      const kneeY = side * 9.05;
-      const kneeGrad = ctx.createLinearGradient(kneeX - 4, kneeY - 4, kneeX + 4, kneeY + 4);
-      if (master) {
-        kneeGrad.addColorStop(0, "#fde68a");
-        kneeGrad.addColorStop(1, "#b45309");
-      } else if (green) {
-        kneeGrad.addColorStop(0, "#365314");
-        kneeGrad.addColorStop(1, "#0c1f04");
-      } else {
-        kneeGrad.addColorStop(0, "#5b4a33");
-        kneeGrad.addColorStop(1, "#241a10");
-      }
-      ctx.fillStyle = kneeGrad;
-      ctx.strokeStyle = "rgba(0,0,0,.6)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.ellipse(kneeX, kneeY, 4.1, 3.5, side * 0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(255,255,255,.35)";
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.ellipse(kneeX, kneeY, 3.1, 2.5, side * 0.3, Math.PI * 1.05, Math.PI * 1.75);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(0,0,0,.30)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(-6 + (footX + 6) * 0.24, side * 6.4);
-      ctx.lineTo(-6 + (footX + 6) * 0.34, side * 11.4);
-      ctx.stroke();
     }
     // botas marrons, igual à foto (verdes no Soldado Verde,
     // douradas no Mestre)
@@ -9568,24 +8272,7 @@ export class Game {
       }
     }
     // mochila camuflada nas costas + cinto com fivela
-    // (degradê de volume: luz na borda de cima, sombra embaixo)
-    {
-      const packGrad = ctx.createLinearGradient(-19, -11, -6, 11);
-      if (master) {
-        packGrad.addColorStop(0, "#fde68a");
-        packGrad.addColorStop(0.55, "#f5c518");
-        packGrad.addColorStop(1, "#b45309");
-      } else if (green) {
-        packGrad.addColorStop(0, "#65a30d");
-        packGrad.addColorStop(0.55, "#4d7c0f");
-        packGrad.addColorStop(1, "#1a2e05");
-      } else {
-        packGrad.addColorStop(0, "#f3e8c8");
-        packGrad.addColorStop(0.55, "#e6d7b4");
-        packGrad.addColorStop(1, "#a98f5f");
-      }
-      ctx.fillStyle = packGrad;
-    }
+    ctx.fillStyle = master ? "#f5c518" : green ? "#4d7c0f" : "#e6d7b4";
     this.roundRect(-19, -11, 13, 22, 5);
     ctx.fill();
     ctx.strokeStyle = master ? "#92400e" : green ? "#365314" : "#8a6f45";
@@ -9672,9 +8359,7 @@ export class Game {
     ctx.fillRect(18.5, -2.2, 2.6, 4.4);
     ctx.restore();
     // tronco: camiseta preta (verde no Soldado Verde,
-    // armadura dourada brilhante no Mestre) — tecido com
-    // degradê de volume (luz em cima, sombra embaixo),
-    // nunca cor chapada
+    // armadura dourada brilhante no Mestre)
     if (master) {
       const grad = ctx.createLinearGradient(-14, -16, 14, 16);
       grad.addColorStop(0, "#fffbeb");
@@ -9683,17 +8368,7 @@ export class Game {
       grad.addColorStop(1, "#d97706");
       ctx.fillStyle = grad;
     } else {
-      const clothGrad = ctx.createLinearGradient(-12, -16, 12, 16);
-      if (green) {
-        clothGrad.addColorStop(0, "#22c55e");
-        clothGrad.addColorStop(0.45, "#166534");
-        clothGrad.addColorStop(1, "#052e16");
-      } else {
-        clothGrad.addColorStop(0, "#3a3f4c");
-        clothGrad.addColorStop(0.45, "#1d1f26");
-        clothGrad.addColorStop(1, "#07080b");
-      }
-      ctx.fillStyle = clothGrad;
+      ctx.fillStyle = green ? "#166534" : "#1d1f26";
     }
     ctx.beginPath();
     ctx.ellipse(0, 0, 14.5, 16.5, 0, 0, Math.PI * 2);
@@ -9774,51 +8449,12 @@ export class Game {
     ctx.fill();
     this.roundRect(-8.2, -2.4, 4.4, 4.8, 1.2);
     ctx.fill();
-    if (!master) {
-      // colete tático: bolsos MOLLE na cintura com tampa,
-      // costura e fio de luz — o detalhe que separa soldado
-      // de verdade de boneco de camiseta
-      for (const py of [-10.5, 0, 10.5]) {
-        const pouchGrad = ctx.createLinearGradient(-6, py - 4, 2, py + 4);
-        if (green) {
-          pouchGrad.addColorStop(0, "#3f6212");
-          pouchGrad.addColorStop(1, "#1a2e05");
-        } else {
-          pouchGrad.addColorStop(0, "#4a4234");
-          pouchGrad.addColorStop(1, "#211c14");
-        }
-        ctx.fillStyle = pouchGrad;
-        ctx.strokeStyle = "rgba(0,0,0,.75)";
-        ctx.lineWidth = 1.1;
-        this.roundRect(-6.2, py - 3.9, 7.6, 7.8, 1.8);
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = green ? "rgba(190,242,100,.4)" : "rgba(255,235,200,.35)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(-5.4, py - 1.6);
-        ctx.lineTo(0.6, py - 1.6);
-        ctx.stroke();
-        ctx.strokeStyle = "rgba(0,0,0,.55)";
-        ctx.beginPath();
-        ctx.moveTo(-5.4, py + 0.8);
-        ctx.lineTo(0.6, py + 0.8);
-        ctx.moveTo(-5.4, py + 2.8);
-        ctx.lineTo(0.6, py + 2.8);
-        ctx.stroke();
-      }
-      // placa do peito com costura em volta
-      ctx.strokeStyle = green ? "rgba(163,230,53,.28)" : "rgba(255,255,255,.14)";
-      ctx.lineWidth = 1.1;
-      this.roundRect(5.2, -9.5, 7.4, 19, 3);
-      ctx.stroke();
-    }
     if (master) {
       // gema vermelha no peito da armadura, pulsando com glow
       const gemPulse = 0.5 + 0.5 * Math.sin(this.time * 4.5 + p.slot * 2);
       ctx.save();
       ctx.shadowColor = "#ef4444";
-      ctx.shadowBlur = this.shadowBlurFor(9 + gemPulse * 7);
+      ctx.shadowBlur = 9 + gemPulse * 7;
       ctx.fillStyle = "#dc2626";
       ctx.strokeStyle = "#fde68a";
       ctx.lineWidth = 1.5;
@@ -9993,15 +8629,8 @@ export class Game {
         ctx.fill();
       }
     } else {
-      // casco do capacete visto de cima, com volume:
-      // degradê do brilho de cima pra sombra de baixo
-      {
-        const helmGrad = ctx.createLinearGradient(-12, -12, 6, 12);
-        helmGrad.addColorStop(0, helmetLight);
-        helmGrad.addColorStop(0.5, helmet);
-        helmGrad.addColorStop(1, helmetDark);
-        ctx.fillStyle = helmGrad;
-      }
+      // casco do capacete visto de cima
+      ctx.fillStyle = helmet;
       ctx.beginPath();
       ctx.ellipse(-4, 0, 10.5, 12.5, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -10122,7 +8751,7 @@ export class Game {
       // brilhando — é o prêmio que todo mundo vê na partida
       ctx.save();
       ctx.shadowColor = "#facc15";
-      ctx.shadowBlur = this.shadowBlurFor(24 + Math.sin(this.time * 6) * 7);
+      ctx.shadowBlur = 24 + Math.sin(this.time * 6) * 7;
       ctx.fillStyle = "#facc15";
       ctx.strokeStyle = "#92400e";
       ctx.lineWidth = 1.4;
@@ -10189,7 +8818,7 @@ export class Game {
       ctx.restore();
       ctx.save();
       ctx.shadowColor = "#facc15";
-      ctx.shadowBlur = this.shadowBlurFor(10);
+      ctx.shadowBlur = 10;
       for (const [gx3, gy3, ph] of [
         [-12, -13, 0],
         [9, 13, 1.6],
@@ -10212,7 +8841,6 @@ export class Game {
       ctx.restore();
       ctx.globalAlpha = 1;
     }
-    this.drawCharacterVolume(p);
     if (p.flash > 0) {
       // piscada vermelha no corpo todo + núcleo branco no impacto
       ctx.globalAlpha = Math.min(0.62, p.flash * 3);
@@ -10238,262 +8866,6 @@ export class Game {
     }
     ctx.restore();
     this.drawHealthBar(p);
-  }
-
-  // Bebê Stive, o bebê inventor (libera no Ouro, 1.725+,
-  // ou com 10 vitórias na ranqueada), desenhado de cima no
-  // mesmo eixo do soldado (+x é pra frente, pra onde mira)
-  // a partir do código que o dono mandou: cabeça oval
-  // grandona com fiozinhos de cabelo e olhos bravos,
-  // camiseta amarela, macacão vermelho de botões dourados,
-  // mochila azul de engenhocas (osciloscópio verde,
-  // antena parabólica e o ursinho espiando), tênis azul
-  // andando atrás e a pistola de raios retrô vinho com 3
-  // anéis dourados e ponta de plasma. A sombra, o anel do
-  // time e o escudo já vêm do drawPlayer/desenho do
-  // escudo, então aqui entra só o personagem. Mesma vida,
-  // dano e escudo de todo mundo — a pistola de raios é só
-  // o desenho da arma equipada; no Mestre o plasma e os
-  // detalhes viram dourados, igual ao prêmio dos outros.
-  private drawBebeStive(
-    p: Player,
-    step: number,
-    recoil: number,
-    master: boolean,
-    diamond: boolean,
-  ) {
-    const ctx = this.ctx;
-    // um tiquinho menor que o desenho original pra cabeça
-    // grandona não cobrir a mira nem destoar dos outros
-    ctx.scale(0.94, 0.94);
-    const ink = "#14161c";
-    const plasma = master ? "#facc15" : "#38bdf8";
-    const flash = p.muzzle > 0 ? Math.min(1, p.muzzle * 7) : 0;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    // tênis azuis andando atrás do macacão (passo do andar)
-    for (const side of [-1, 1]) {
-      const footX = -17 + (side < 0 ? step * 0.8 : -step * 0.8);
-      ctx.fillStyle = "#38bdf8";
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.ellipse(footX, side * 13, 9, 5.6, side * 0.18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(255,255,255,.85)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(footX - 6, side * 13 - 2.6);
-      ctx.lineTo(footX + 6, side * 13 - 2.6);
-      ctx.stroke();
-    }
-    // mochila azul de engenhocas, vista de cima
-    ctx.fillStyle = "#2760ba";
-    ctx.strokeStyle = master ? "#facc15" : ink;
-    ctx.lineWidth = 2.4;
-    this.roundRect(-24, -15, 14, 30, 5);
-    ctx.fill();
-    ctx.stroke();
-    // telinha do osciloscópio com a onda verde brilhando
-    ctx.fillStyle = "#052e16";
-    ctx.fillRect(-21, -8, 6, 12);
-    ctx.strokeStyle = "#4ade80";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-19.5, -6);
-    ctx.lineTo(-17.5, -3);
-    ctx.lineTo(-19.5, 0);
-    ctx.lineTo(-17.5, 3);
-    ctx.stroke();
-    // antena parabólica prateada espiando da mochila
-    ctx.fillStyle = "#cbd5e1";
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(-20, 12, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#64748b";
-    ctx.beginPath();
-    ctx.arc(-20, 12, 1.6, 0, Math.PI * 2);
-    ctx.fill();
-    // ursinho de pelúcia espiando do outro canto da mochila
-    ctx.fillStyle = "#b45309";
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(-23, -17, 2.6, 0, Math.PI * 2);
-    ctx.arc(-16.5, -17.5, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(-19.5, -14.5, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#fde68a";
-    ctx.beginPath();
-    ctx.ellipse(-19.5, -13.4, 2.6, 1.9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = ink;
-    ctx.beginPath();
-    ctx.arc(-21, -15.6, 0.9, 0, Math.PI * 2);
-    ctx.arc(-18, -15.6, 0.9, 0, Math.PI * 2);
-    ctx.fill();
-    // pistola de raios retrô, com recuo ao atirar
-    ctx.save();
-    ctx.translate(10 - recoil * 0.7, 12);
-    if (master || diamond) {
-      ctx.shadowColor = plasma;
-      ctx.shadowBlur = this.shadowBlurFor(10);
-    }
-    ctx.fillStyle = "#7a251d";
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2.5;
-    this.roundRect(0, -6, 30, 12, 5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "rgba(255,255,255,.28)";
-    this.roundRect(2, -5, 24, 3.4, 1.7);
-    ctx.fill();
-    // 3 anéis dourados de energia
-    ctx.fillStyle = "#ffd02b";
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.8;
-    for (const [rx, hh] of [
-      [10, 10],
-      [17, 8],
-      [23, 6],
-    ] as [number, number][]) {
-      this.roundRect(rx, -hh, 4, hh * 2, 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    // ponta de plasma brilhando (+ clarão do tiro)
-    ctx.fillStyle = plasma;
-    ctx.beginPath();
-    ctx.arc(32, 0, 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,.9)";
-    ctx.beginPath();
-    ctx.arc(32, 0, 1.7, 0, Math.PI * 2);
-    ctx.fill();
-    if (flash > 0) {
-      ctx.fillStyle = `rgba(254, 240, 138, ${flash})`;
-      ctx.beginPath();
-      ctx.arc(36, 0, 10 * flash + 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-    // ombros: mangas amarelas da camiseta
-    ctx.fillStyle = "#f2b705";
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.ellipse(-2, -16, 11, 8, -0.25, 0, Math.PI * 2);
-    ctx.ellipse(2, 16, 11, 8, 0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // costas do macacão vermelho
-    ctx.fillStyle = "#d9202a";
-    this.roundRect(-14, -13, 18, 26, 7);
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(255,255,255,.35)";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-11, -10);
-    ctx.lineTo(1, -10);
-    ctx.moveTo(-11, 10);
-    ctx.lineTo(1, 10);
-    ctx.stroke();
-    // botões dourados das alças
-    ctx.fillStyle = "#ffd02b";
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(-4, -9, 2.6, 0, Math.PI * 2);
-    ctx.arc(-4, 9, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // mãozinha segurando a pistola
-    ctx.fillStyle = "#f6c79c";
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(14 - recoil * 0.5, 13, 5.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // cabeça oval grandona, vista de cima
-    const hGrad = ctx.createRadialGradient(-3, -5, 3, 0, 0, 22);
-    hGrad.addColorStop(0, "#ffe7cc");
-    hGrad.addColorStop(0.7, "#f6c79c");
-    hGrad.addColorStop(1, "#d59469");
-    ctx.fillStyle = hGrad;
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 15, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // orelhas nas laterais
-    ctx.beginPath();
-    ctx.ellipse(0, -23, 4, 3, 0, 0, Math.PI * 2);
-    ctx.ellipse(0, 23, 4, 3, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // fiozinhos de cabelo no topo da cabeça
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2;
-    for (let i = -3; i <= 3; i++) {
-      ctx.beginPath();
-      ctx.moveTo(-4, i * 5.2);
-      ctx.quadraticCurveTo(0, i * 5.2 - 2, 5, i * 5.2 + 1);
-      ctx.stroke();
-    }
-    // olhos bravos espiando pra frente, com sobrancelha
-    ctx.fillStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(10, -7, 3.8, 4.4, 0, 0, Math.PI * 2);
-    ctx.ellipse(10, 7, 3.8, 4.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = ink;
-    ctx.beginPath();
-    ctx.arc(11.6, -6.5, 1.8, 0, Math.PI * 2);
-    ctx.arc(11.6, 6.5, 1.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(6.5, -11.5);
-    ctx.lineTo(13, -8.6);
-    ctx.moveTo(6.5, 11.5);
-    ctx.lineTo(13, 8.6);
-    ctx.stroke();
-    this.drawCharacterVolume(p);
-    if (p.flash > 0) {
-      // piscada vermelha ao tomar tiro, igual aos outros
-      ctx.globalAlpha = Math.min(0.62, p.flash * 3);
-      ctx.fillStyle = "#ef4444";
-      ctx.beginPath();
-      ctx.ellipse(2, 0, 21, 20, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = Math.min(0.55, p.flash * 2.6);
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.ellipse(2, 0, 12, 11, 0, 0, Math.PI * 2);
-      ctx.fill();
-      const rel = p.hitAngle - p.aim;
-      ctx.globalAlpha = Math.min(0.9, p.flash * 4.2);
-      ctx.strokeStyle = "#f87171";
-      ctx.lineWidth = 4;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.ellipse(2, 0, 24, 23, 0, rel - 0.75, rel + 0.75);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
   }
 
   // Ninja Yoru, a skin de quem chega no Diamante
@@ -10672,20 +9044,6 @@ export class Game {
     ctx.beginPath();
     ctx.arc(-10.5, 0, 3.2, 0, Math.PI * 2);
     ctx.fill();
-    // dobras do tecido do quimono: vinco escuro com fio de
-    // luz do lado, igual pano de verdade dobrando no corpo
-    for (const [fx3, fy3, fr3] of [[-2, -10, 5.5], [2, 10.5, 6], [7, -4, 4]] as [number, number, number][]) {
-      ctx.strokeStyle = "rgba(0,0,0,.55)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(fx3, fy3, fr3, 0.5, 2.1);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(190,220,255,.20)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(fx3 - 1.1, fy3 - 1.1, fr3, 0.5, 2.1);
-      ctx.stroke();
-    }
     // shuriken prateada no peito
     ctx.save();
     ctx.translate(4.5, -7.5);
@@ -10842,7 +9200,7 @@ export class Game {
     ctx.globalAlpha = 1;
     ctx.save();
     ctx.shadowColor = accent;
-    ctx.shadowBlur = this.shadowBlurFor(10 + Math.sin(this.time * 5 + p.slot) * 4);
+    ctx.shadowBlur = 10 + Math.sin(this.time * 5 + p.slot) * 4;
     ctx.fillStyle = "#cbd5e1";
     ctx.strokeStyle = "#475569";
     ctx.lineWidth = 1.2;
@@ -10858,7 +9216,6 @@ export class Game {
     ctx.closePath();
     ctx.fill();
     ctx.restore();
-    this.drawCharacterVolume(p);
     if (p.flash > 0) {
       // piscada vermelha no corpo todo + núcleo branco
       ctx.globalAlpha = Math.min(0.62, p.flash * 3);
@@ -10904,10 +9261,10 @@ export class Game {
     rewardColor: string,
   ) {
     const ctx = this.ctx;
-    // bichinho praticamente do tamanho do soldado (antes era
-    // bem maior e destoava): orelha/olho continuam legíveis
-    // pelo contraste, sem virar boneco gigante na arena
-    ctx.scale(1.03, 1.03);
+    // bichinho um pouquinho maior que o soldado no desenho, pra
+    // orelha/olho aparecer bem no celular (a área de acerto é a
+    // mesma de sempre)
+    ctx.scale(1.14, 1.14);
     const panda = p.character === "panda";
     const white = p.character === "gata-branca";
     const fox = p.character === "raposa";
@@ -11030,71 +9387,14 @@ export class Game {
       }
     }
 
-    // corpo redondinho com volume: degradê do pelo/metal
-    // (luz em cima, sombra embaixo), nunca cor chapada
-    const furHi = master
-      ? "#fde68a"
-      : robot
-        ? "#e2e8f0"
-        : fox
-          ? "#fdba74"
-          : panda || white
-            ? "#ffffff"
-            : "#454a57";
-    const furLo = master
-      ? "#b45309"
-      : robot
-        ? "#334155"
-        : fox
-          ? "#9a3412"
-          : panda || white
-            ? "#cbd5e1"
-            : "#050607";
-    const bodyGrad = ctx.createLinearGradient(-14, -14, 12, 14);
-    bodyGrad.addColorStop(0, furHi);
-    bodyGrad.addColorStop(0.5, fur);
-    bodyGrad.addColorStop(1, furLo);
-    ctx.fillStyle = bodyGrad;
+    // corpo redondinho
+    ctx.fillStyle = fur;
     ctx.strokeStyle = furDark;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.ellipse(-2, 0, 16.5, 14, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    if (robot && !master) {
-      // painéis do metal com parafuso nos cantos
-      ctx.strokeStyle = "rgba(15,23,42,.5)";
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.ellipse(-2, 0, 12.5, 10, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = "#e2e8f0";
-      for (const [px2, py2] of [[-13, -8], [-13, 8], [8, -9], [8, 9]] as [number, number][]) {
-        ctx.beginPath();
-        ctx.arc(px2, py2, 1.05, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (!master) {
-      // fios de pelo nas costas: traçinhos seguindo a
-      // curva do corpo, luz de um lado e sombra do outro
-      ctx.lineCap = "round";
-      for (let i = 0; i < 7; i++) {
-        const a = -2.35 + i * 0.42;
-        const fx2 = -2 + Math.cos(a) * 13.4;
-        const fy2 = Math.sin(a) * 11.2;
-        ctx.strokeStyle = i < 3 ? "rgba(255,255,255,.30)" : "rgba(0,0,0,.28)";
-        ctx.lineWidth = 1.15;
-        ctx.beginPath();
-        ctx.moveTo(fx2, fy2);
-        ctx.quadraticCurveTo(
-          fx2 + Math.cos(a + 0.7) * 3.4,
-          fy2 + Math.sin(a + 0.7) * 3.4,
-          fx2 + Math.cos(a + 1.15) * 5.2,
-          fy2 + Math.sin(a + 1.15) * 5.2,
-        );
-        ctx.stroke();
-      }
-    }
     // barriguinha mais clara
     ctx.fillStyle = belly;
     ctx.beginPath();
@@ -11119,7 +9419,7 @@ export class Game {
       const corePulse = 0.5 + 0.5 * Math.sin(this.time * 5 + p.slot * 2);
       ctx.save();
       ctx.shadowColor = "#22d3ee";
-      ctx.shadowBlur = this.shadowBlurFor(8 + corePulse * 7);
+      ctx.shadowBlur = 8 + corePulse * 7;
       ctx.fillStyle = "#22d3ee";
       ctx.beginPath();
       ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
@@ -11287,7 +9587,7 @@ export class Game {
       ctx.stroke();
       ctx.save();
       ctx.shadowColor = master ? "#facc15" : "#22d3ee";
-      ctx.shadowBlur = this.shadowBlurFor(6 + antPulse * 8);
+      ctx.shadowBlur = 6 + antPulse * 8;
       ctx.fillStyle = master ? "#fde68a" : "#22d3ee";
       ctx.beginPath();
       ctx.arc(-7.5, -7, 3 + antPulse * 0.7, 0, Math.PI * 2);
@@ -11295,15 +9595,8 @@ export class Game {
       ctx.restore();
     }
 
-    // cabecinha redonda (quadradinha de metal no robô),
-    // com o mesmo degradê de volume do corpo
-    {
-      const headGrad = ctx.createLinearGradient(-2, -12, 16, 12);
-      headGrad.addColorStop(0, furHi);
-      headGrad.addColorStop(0.52, fur);
-      headGrad.addColorStop(1, furLo);
-      ctx.fillStyle = headGrad;
-    }
+    // cabecinha redonda (quadradinha de metal no robô)
+    ctx.fillStyle = fur;
     ctx.strokeStyle = furDark;
     ctx.lineWidth = 2;
     if (robot) {
@@ -11367,7 +9660,7 @@ export class Game {
       ctx.stroke();
       ctx.save();
       ctx.shadowColor = master ? "#facc15" : "#22d3ee";
-      ctx.shadowBlur = this.shadowBlurFor(7);
+      ctx.shadowBlur = 7;
       ctx.fillStyle = master ? "#fde68a" : "#22d3ee";
       for (const side of [-1, 1]) {
         this.roundRect(13.5, side * 5 - 2.1, 4.6, 4.2, 2);
@@ -11429,7 +9722,7 @@ export class Game {
       // boquinha de luz neon na frente do visor
       ctx.save();
       ctx.shadowColor = master ? "#facc15" : "#22d3ee";
-      ctx.shadowBlur = this.shadowBlurFor(6);
+      ctx.shadowBlur = 6;
       ctx.strokeStyle = master ? "#fde68a" : "#22d3ee";
       ctx.lineWidth = 2.2;
       ctx.lineCap = "round";
@@ -11485,7 +9778,7 @@ export class Game {
       // coroa dourada do Mestre também no bichinho
       ctx.save();
       ctx.shadowColor = "#facc15";
-      ctx.shadowBlur = this.shadowBlurFor(24 + Math.sin(this.time * 6) * 7);
+      ctx.shadowBlur = 24 + Math.sin(this.time * 6) * 7;
       ctx.fillStyle = "#facc15";
       ctx.strokeStyle = "#92400e";
       ctx.lineWidth = 1.4;
@@ -11518,7 +9811,6 @@ export class Game {
       ctx.restore();
     }
 
-    this.drawCharacterVolume(p);
     if (p.flash > 0) {
       // piscada vermelha ao tomar tiro, igual ao soldado
       ctx.globalAlpha = Math.min(0.62, p.flash * 3);
@@ -11600,7 +9892,7 @@ export class Game {
     ctx.strokeStyle = p.emoji === "😡" ? "rgba(220,38,38,.55)" : "rgba(15,23,42,.35)";
     ctx.lineWidth = 2.2;
     ctx.shadowColor = "rgba(0,0,0,.45)";
-    ctx.shadowBlur = this.shadowBlurFor(12);
+    ctx.shadowBlur = 12;
     ctx.shadowOffsetY = 4;
     ctx.beginPath();
     ctx.arc(0, 0, 29, 0, Math.PI * 2);
@@ -11749,7 +10041,7 @@ export class Game {
     ctx.scale(size / 14.6, size / 14.6);
     ctx.translate(-21.5, -7.5);
     ctx.shadowColor = `rgba(250,204,21,${0.45 + pulse * 0.4})`;
-    ctx.shadowBlur = this.shadowBlurFor((2 + pulse * 3) * (14.6 / size));
+    ctx.shadowBlur = (2 + pulse * 3) * (14.6 / size);
     // hexágono vinho com borda dourada
     const gold = ctx.createLinearGradient(15, 0, 28, 15);
     gold.addColorStop(0, "#fef08a");
@@ -11807,7 +10099,7 @@ export class Game {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.shadowColor = "rgba(0,0,0,0.7)";
-    ctx.shadowBlur = this.shadowBlurFor(0.8);
+    ctx.shadowBlur = 0.8;
     ctx.shadowOffsetY = 0.5;
     ctx.beginPath();
     ctx.moveTo(18.7, 4.9);
@@ -11977,7 +10269,7 @@ export class Game {
     const ctx = this.ctx;
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,.85)";
-    ctx.shadowBlur = this.shadowBlurFor(4);
+    ctx.shadowBlur = 4;
     ctx.shadowOffsetY = 1;
     if (!flip) {
       ctx.fillText(text, x, y);
@@ -12108,7 +10400,9 @@ export class Game {
     // pronto (ou ligado) ganha brilho sutil pulsante
     {
       const ringR = SHIELD_BTN_R + 3.5;
-      const reduced = this.reducedMotion;
+      const reduced = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
       const pulse = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 5);
       setAlpha(0.35);
       ctx.strokeStyle = "rgba(125,211,252,.5)";
@@ -12129,7 +10423,7 @@ export class Game {
         ctx.lineCap = "round";
         if (shieldReady || shieldOn) {
           ctx.shadowColor = "rgba(56,189,248,.9)";
-          ctx.shadowBlur = this.shadowBlurFor(7 + pulse * 7);
+          ctx.shadowBlur = 7 + pulse * 7;
         }
         ctx.beginPath();
         ctx.arc(
@@ -12361,7 +10655,6 @@ export class Game {
     const H = this.H;
     const apoc = this.arena === "pos-apocalipse";
     const port = this.arena === "porto-pirata";
-    const base = this.arena === "classica";
     const g = ctx.createLinearGradient(0, 0, 0, H);
     if (apoc) {
       // céu alaranjado de fim do mundo: laranja queimado em cima,
@@ -12377,11 +10670,6 @@ export class Game {
       g.addColorStop(0.34, "#0b2c4c");
       g.addColorStop(0.62, "#11456e");
       g.addColorStop(1, "#071c30");
-    } else if (base) {
-      // entardecer no deserto em volta da base no deserto
-      g.addColorStop(0, "#4a2c1a");
-      g.addColorStop(0.5, "#33200f");
-      g.addColorStop(1, "#241708");
     } else {
       g.addColorStop(0, "#141b36");
       g.addColorStop(0.5, "#0b1020");
@@ -12492,7 +10780,7 @@ export class Game {
 
     const junk = this.arena === "ferro-velho";
     this.roundRect(0, 0, AW, AH, 14);
-    ctx.fillStyle = apoc ? "#33291f" : port ? "#0a2c48" : junk ? "#2b2721" : "#9d5c35";
+    ctx.fillStyle = apoc ? "#33291f" : port ? "#0a2c48" : junk ? "#2b2721" : "#182242";
     ctx.fill();
     ctx.save();
     ctx.clip();
@@ -12693,7 +10981,7 @@ export class Game {
       ctx.lineWidth = 4;
       this.roundRect(180, AH / 2 - 92, AW - 360, 184, 20);
       ctx.stroke();
-      for (let i = 0; i < 18; i++) {
+      for (let i = 0; i < 26; i++) {
         const px = 196 + rnd() * (AW - 392);
         const py = AH / 2 - 76 + rnd() * 152;
         ctx.strokeStyle = "rgba(186,230,253,.4)";
@@ -12742,7 +11030,7 @@ export class Game {
       // chão de ferro-velho: terra batida, manchas de óleo, vagas
       // apagadas nas bordas e entulho espalhado (tudo com semente)
       const rnd = seededRand(4242);
-      for (let i = 0; i < 18; i++) {
+      for (let i = 0; i < 26; i++) {
         const px = rnd() * AW;
         const py = rnd() * AH;
         const pr = 60 + rnd() * 150;
@@ -12797,206 +11085,20 @@ export class Game {
         ctx.fillRect(rnd() * AW, rnd() * AH, 2 + rnd() * 4, 2 + rnd() * 3);
       }
     } else {
-      // chão da Base no Deserto (imagem de referência do dono):
-      // metade de cima deserto avermelhado, metade de baixo
-      // asfalto cinzento, heliponto com H no centro, faixa
-      // central tracejada amarela, linhas brancas nas bordas
-      // com tracinhos, marcas de pneu, rachaduras e manchas
-      // (tudo com semente, igual nos dois celulares)
-      const rnd = seededRand(777);
-      const desert = ctx.createLinearGradient(0, 0, 0, AH / 2);
-      desert.addColorStop(0, "#b26a40");
-      desert.addColorStop(1, "#9d5c35");
-      ctx.fillStyle = desert;
-      ctx.fillRect(0, 0, AW, AH / 2);
-      const asphalt = ctx.createLinearGradient(0, AH / 2, 0, AH);
-      asphalt.addColorStop(0, "#7a776e");
-      asphalt.addColorStop(1, "#605e57");
-      ctx.fillStyle = asphalt;
-      ctx.fillRect(0, AH / 2, AW, AH / 2);
-      // manchas grandes de terra/asfalto gasto
-      for (let i = 0; i < 34; i++) {
-        const px = rnd() * AW;
-        const py = rnd() * AH;
-        const pr = 50 + rnd() * 150;
-        ctx.fillStyle =
-          py < AH / 2
-            ? i % 3 === 0 ? "rgba(214,150,96,.16)" : i % 3 === 1 ? "rgba(110,58,32,.18)" : "rgba(190,120,74,.14)"
-            : i % 3 === 0 ? "rgba(160,156,146,.14)" : i % 3 === 1 ? "rgba(52,50,46,.18)" : "rgba(128,120,104,.14)";
+      ctx.strokeStyle = "rgba(148,163,255,.10)";
+      ctx.lineWidth = 1;
+      const step = 44;
+      for (let x = 0; x <= AW; x += step) {
         ctx.beginPath();
-        ctx.ellipse(px, py, pr, pr * (0.38 + rnd() * 0.4), rnd() * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // pedrinhas e torrões espalhados
-      for (let i = 0; i < 200; i++) {
-        const px = rnd() * AW;
-        const py = rnd() * AH;
-        ctx.fillStyle =
-          py < AH / 2
-            ? i % 4 === 0 ? "rgba(232,190,140,.5)" : "rgba(96,52,30,.45)"
-            : i % 4 === 0 ? "rgba(200,196,186,.4)" : "rgba(40,38,34,.45)";
-        ctx.beginPath();
-        ctx.ellipse(px, py, 1.6 + rnd() * 3.6, 1.2 + rnd() * 2.4, rnd() * 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // marcas de pneu curvas, com sulco duplo
-      ctx.lineCap = "round";
-      for (let i = 0; i < 9; i++) {
-        const tx = 80 + rnd() * (AW - 160);
-        const ty = 100 + rnd() * (AH - 200);
-        const ta = rnd() * Math.PI * 2;
-        for (const off of [-10, 10]) {
-          ctx.strokeStyle = ty < AH / 2 ? "rgba(84,44,24,.30)" : "rgba(30,28,26,.32)";
-          ctx.lineWidth = 7.5;
-          ctx.beginPath();
-          ctx.arc(
-            tx + Math.cos(ta + Math.PI / 2) * off,
-            ty + Math.sin(ta + Math.PI / 2) * off,
-            70 + rnd() * 90,
-            ta,
-            ta + 0.8 + rnd() * 0.8,
-          );
-          ctx.stroke();
-        }
-      }
-      ctx.lineCap = "butt";
-      // rachaduras no asfalto e no deserto seco
-      ctx.strokeStyle = "rgba(40,30,22,.42)";
-      ctx.lineWidth = 1.7;
-      for (let i = 0; i < 12; i++) {
-        let cxp = rnd() * AW;
-        let cyp = rnd() * AH;
-        ctx.beginPath();
-        ctx.moveTo(cxp, cyp);
-        for (let k = 0; k < 5; k++) {
-          cxp += (rnd() - 0.5) * 100;
-          cyp += (rnd() - 0.5) * 100;
-          ctx.lineTo(cxp, cyp);
-        }
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, AH);
         ctx.stroke();
       }
-      // manchas de óleo perto do caminhão e das tendas
-      for (const [ox, oy] of [[AW / 2 - 90, AH / 2 + 86], [AW / 2 + 120, AH / 2 - 84], [120, 640], [AW - 120, 640]] as const) {
-        const og = ctx.createRadialGradient(ox, oy, 2, ox, oy, 42);
-        og.addColorStop(0, "rgba(18,16,14,.42)");
-        og.addColorStop(1, "rgba(18,16,14,0)");
-        ctx.fillStyle = og;
+      for (let y = 0; y <= AH; y += step) {
         ctx.beginPath();
-        ctx.ellipse(ox, oy, 46, 28, 0.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // linhas brancas das bordas com tracinhos, igual na imagem
-      ctx.strokeStyle = "rgba(245,242,234,.5)";
-      ctx.lineWidth = 3;
-      for (const lx of [38, AW - 38]) {
-        ctx.beginPath();
-        ctx.moveTo(lx, 24);
-        ctx.lineTo(lx, AH - 24);
+        ctx.moveTo(0, y);
+        ctx.lineTo(AW, y);
         ctx.stroke();
-        for (let ty = 92; ty < AH - 40; ty += 116) {
-          ctx.beginPath();
-          ctx.moveTo(lx === 38 ? 8 : AW - 38, ty);
-          ctx.lineTo(lx === 38 ? 38 : AW - 8, ty);
-          ctx.stroke();
-        }
-      }
-      // faixa central tracejada amarela e linha do meio
-      ctx.strokeStyle = "rgba(250,204,21,.55)";
-      ctx.lineWidth = 4;
-      ctx.setLineDash([30, 26]);
-      ctx.beginPath();
-      ctx.moveTo(AW / 2, 16);
-      ctx.lineTo(AW / 2, AH - 16);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = "rgba(245,242,234,.55)";
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.moveTo(0, AH / 2);
-      ctx.lineTo(AW, AH / 2);
-      ctx.stroke();
-      // heliponto: anel branco gasto em volta do caminhão e o
-      // H pintado acima dele, igual na imagem
-      ctx.strokeStyle = "rgba(245,242,234,.72)";
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.arc(AW / 2, AH / 2, 168, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(245,242,234,.34)";
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(AW / 2, AH / 2, 148, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = "rgba(245,242,234,.82)";
-      ctx.font = "900 78px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      this.worldText("H", AW / 2, AH / 2 - 96);
-      // desgaste da pintura do heliponto
-      for (let i = 0; i < 46; i++) {
-        const a = rnd() * Math.PI * 2;
-        const rr = 146 + rnd() * 46;
-        ctx.fillStyle = "rgba(120,92,64,.35)";
-        ctx.fillRect(AW / 2 + Math.cos(a) * rr, AH / 2 + Math.sin(a) * rr, 2 + rnd() * 6, 2 + rnd() * 4);
-      }
-    }
-    // textura fina do chão (HD): grão de material espalhado
-    // com semente — asfalto/terra/madeira/metal deixam de
-    // ser cor chapada. Mora na camada estática: desenha uma
-    // vez só, custo zero por frame, vale no Baixo e no Alto.
-    {
-      const grain = seededRand(apoc ? 9101 : port ? 9202 : junk ? 9303 : 9404);
-      for (let i = 0; i < 850; i++) {
-        const gx = grain() * AW;
-        const gy = grain() * AH;
-        const lightDot = grain() < 0.5;
-        ctx.fillStyle = apoc
-          ? lightDot ? "rgba(214,196,168,.20)" : "rgba(10,8,6,.24)"
-          : port
-            ? lightDot ? "rgba(232,205,160,.16)" : "rgba(20,12,6,.20)"
-            : junk
-              ? lightDot ? "rgba(196,168,128,.20)" : "rgba(12,10,8,.26)"
-              : lightDot ? "rgba(238,205,160,.18)" : "rgba(46,28,16,.24)";
-        ctx.fillRect(gx, gy, 1.4 + grain() * 2.4, 1.2 + grain() * 2);
-      }
-      if (junk) {
-        // marcas de pneu na terra: curvas escuras de carro
-        // manobrando no ferro-velho, com sulco duplo
-        ctx.lineCap = "round";
-        for (let i = 0; i < 7; i++) {
-          const tx = 70 + grain() * (AW - 140);
-          const ty = 90 + grain() * (AH - 180);
-          const ta = grain() * Math.PI * 2;
-          for (const off of [-9, 9]) {
-            ctx.strokeStyle = "rgba(14,11,8,.34)";
-            ctx.lineWidth = 7;
-            ctx.beginPath();
-            ctx.arc(
-              tx + Math.cos(ta + Math.PI / 2) * off,
-              ty + Math.sin(ta + Math.PI / 2) * off,
-              60 + grain() * 70,
-              ta,
-              ta + 0.9 + grain() * 0.7,
-            );
-            ctx.stroke();
-          }
-        }
-        ctx.lineCap = "butt";
-      }
-      if (port) {
-        // veios da madeira do cais: linhas finas seguindo
-        // as tábuas, com nó aqui e ali
-        ctx.strokeStyle = "rgba(46,29,14,.35)";
-        ctx.lineWidth = 1.2;
-        for (let i = 0; i < 130; i++) {
-          const wx = 60 + grain() * (AW - 120);
-          const wy = grain() * AH;
-          const wl = 26 + grain() * 70;
-          ctx.beginPath();
-          ctx.moveTo(wx, wy);
-          ctx.quadraticCurveTo(wx + (grain() - 0.5) * 7, wy + wl / 2, wx + (grain() - 0.5) * 5, wy + wl);
-          ctx.stroke();
-        }
       }
     }
     // metade do rival vermelha, a minha azul (na minha tela)
@@ -13006,7 +11108,7 @@ export class Game {
     ctx.fillRect(0, oppHalfY, AW, AH / 2);
     ctx.fillStyle = "rgba(56,189,248,.07)";
     ctx.fillRect(0, myHalfY, AW, AH / 2);
-    const patches: [number, number, number, number, string][] = junk || apoc || port || base ? [] : [
+    const patches: [number, number, number, number, string][] = junk || apoc || port ? [] : [
       [-0.34, -0.3, 0.16, 0.3, "rgba(74,222,128,.07)"], [0.34, 0.3, 0.16, 0.3, "rgba(74,222,128,.07)"],
       [-0.34, 0.3, 0.16, 0.3, "rgba(217,164,65,.07)"], [0.34, -0.3, 0.16, 0.3, "rgba(217,164,65,.07)"],
       [-0.1, -0.32, 0.13, 0.26, "rgba(217,164,65,.06)"], [0.1, 0.32, 0.13, 0.26, "rgba(217,164,65,.06)"],
@@ -13018,7 +11120,7 @@ export class Game {
       ctx.ellipse(AW * (0.5 + pt[0]), AH * (0.5 + pt[1]), (AW * pt[2]) / 2, (AH * pt[3]) / 2, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (!port && !base) {
+    if (!port) {
       const roadW = Math.min(AW, AH) * 0.17;
       ctx.fillStyle = apoc
         ? "rgba(20,16,13,.34)"
@@ -13057,20 +11159,18 @@ export class Game {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    if (!base) {
-      ctx.strokeStyle = "rgba(255,255,255,.22)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(AW / 2, AH / 2, Math.min(AW, AH) * 0.16, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, AH / 2);
-      ctx.lineTo(AW, AH / 2);
-      ctx.stroke();
-    }
+    ctx.strokeStyle = "rgba(255,255,255,.22)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(AW / 2, AH / 2, Math.min(AW, AH) * 0.16, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, AH / 2);
+    ctx.lineTo(AW, AH / 2);
+    ctx.stroke();
     ctx.restore();
     this.roundRect(0, 0, AW, AH, 14);
-    ctx.strokeStyle = apoc ? "rgba(251,146,60,.55)" : port ? "rgba(245,192,78,.75)" : base ? "rgba(245,222,180,.6)" : "rgba(165,180,252,.55)";
+    ctx.strokeStyle = apoc ? "rgba(251,146,60,.55)" : port ? "rgba(245,192,78,.75)" : "rgba(165,180,252,.55)";
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
@@ -13080,13 +11180,11 @@ export class Game {
     // (navio e ruína compridas, saco de areia curtinha).
     // Fica na camada estática: custo zero por frame. No
     // Baixo os covers ficam sem sombra projetada, como antes.
-    if (this.opts.graphics !== "baixo") {
+    if (this.fxHigh()) {
       const L = this.arenaLight();
       const heights: Record<string, number> = {
-        ship: 52, ruin: 42, truck: 40, corner: 36, car: 34,
-        platform: 30, tent: 30, brick: 28, concrete: 26,
-        cannon: 26, checkpoint: 26, cluster: 25, crate: 24,
-        post: 22, barricade: 20, barrel: 20,
+        ship: 52, ruin: 42, car: 34, platform: 30, brick: 28,
+        concrete: 26, cannon: 26, crate: 24, barrel: 20,
         tires: 16, sand: 13, rubble: 12,
       };
       ctx.save();
@@ -13098,22 +11196,17 @@ export class Game {
       for (const o of this.obstacles) {
         if (o.dead) continue;
         const hgt = (heights[o.type ?? ""] ?? 22) * L.len;
-        // cantos da peça no mundo (a barricada diagonal gira)
-        const c00 = obstacleWorld(o, o.x, o.y);
-        const c10 = obstacleWorld(o, o.x + o.w, o.y);
-        const c11 = obstacleWorld(o, o.x + o.w, o.y + o.h);
-        const c01 = obstacleWorld(o, o.x, o.y + o.h);
         for (const [k, alpha] of layers) {
           const ox = L.dx * hgt * k;
           const oy = L.dy * hgt * k;
           ctx.fillStyle = `rgba(0,0,0,${alpha})`;
           ctx.beginPath();
-          ctx.moveTo(c00.x, c00.y);
-          ctx.lineTo(c10.x, c10.y);
-          ctx.lineTo(c10.x + ox, c10.y + oy);
-          ctx.lineTo(c11.x + ox, c11.y + oy);
-          ctx.lineTo(c01.x + ox, c01.y + oy);
-          ctx.lineTo(c01.x, c01.y);
+          ctx.moveTo(o.x, o.y);
+          ctx.lineTo(o.x + o.w, o.y);
+          ctx.lineTo(o.x + o.w + ox, o.y + oy);
+          ctx.lineTo(o.x + o.w + ox, o.y + o.h + oy);
+          ctx.lineTo(o.x + ox, o.y + o.h + oy);
+          ctx.lineTo(o.x, o.y + o.h);
           ctx.closePath();
           ctx.fill();
         }
@@ -13171,34 +11264,6 @@ export class Game {
         this.drawCannon(o);
         continue;
       }
-      if (o.type === "truck") {
-        this.drawTruck(o);
-        continue;
-      }
-      if (o.type === "post") {
-        this.drawPost(o);
-        continue;
-      }
-      if (o.type === "barricade") {
-        this.drawBarricade(o);
-        continue;
-      }
-      if (o.type === "cluster") {
-        this.drawCluster(o);
-        continue;
-      }
-      if (o.type === "tent") {
-        this.drawTent(o);
-        continue;
-      }
-      if (o.type === "checkpoint") {
-        this.drawCheckpoint(o);
-        continue;
-      }
-      if (o.type === "corner") {
-        this.drawCorner(o);
-        continue;
-      }
       ctx.fillStyle = "rgba(0,0,0,.35)";
       this.roundRect(o.x + 3, o.y + 5, o.w, o.h, 7);
       ctx.fill();
@@ -13225,7 +11290,7 @@ export class Game {
     // destaca do fundo sem escurecer o centro onde a luta
     // rola. No Baixo o chão fica chapado, como no antigo —
     // só a borda da arena continua.
-    if (this.opts.graphics !== "baixo") {
+    if (this.fxHigh()) {
     ctx.save();
     this.roundRect(0, 0, AW, AH, 14);
     ctx.clip();
@@ -13239,8 +11304,8 @@ export class Game {
     );
     vignette.addColorStop(0, "rgba(2,6,16,0)");
     vignette.addColorStop(0.62, "rgba(2,6,16,0)");
-    vignette.addColorStop(0.86, "rgba(2,6,16,.11)");
-    vignette.addColorStop(1, "rgba(2,6,16,.28)");
+    vignette.addColorStop(0.86, "rgba(2,6,16,.18)");
+    vignette.addColorStop(1, "rgba(2,6,16,.42)");
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, AW, AH);
     // luz ambiente direcional (v188): o lado da luz ganha um
@@ -13257,7 +11322,7 @@ export class Game {
       wash.addColorStop(0, `rgba(${L.tint},.15)`);
       wash.addColorStop(0.42, `rgba(${L.tint},.04)`);
       wash.addColorStop(0.62, "rgba(0,0,0,0)");
-      wash.addColorStop(1, "rgba(0,0,0,.13)");
+      wash.addColorStop(1, "rgba(0,0,0,.22)");
       ctx.fillStyle = wash;
       ctx.fillRect(0, 0, AW, AH);
       // clarão suave no canto da luz (sol/refletor fora da arena)
@@ -13304,28 +11369,6 @@ export class Game {
     this.bgSoftDirtyAt = 0;
   }
 
-  // sprite de brilho radial na cor pedida (cacheado): o
-  // degradê nasce uma vez num canvas pequeno e cada quadro
-  // só estica ele no tamanho/alfa do momento
-  private glowSprite(rgb: string): HTMLCanvasElement {
-    let sprite = this.glowSprites.get(rgb);
-    if (sprite) return sprite;
-    sprite = document.createElement("canvas");
-    sprite.width = 128;
-    sprite.height = 128;
-    const g = sprite.getContext("2d");
-    if (g) {
-      const grad = g.createRadialGradient(64, 64, 2, 64, 64, 64);
-      grad.addColorStop(0, `rgba(${rgb},.34)`);
-      grad.addColorStop(0.5, `rgba(${rgb},.14)`);
-      grad.addColorStop(1, `rgba(${rgb},0)`);
-      g.fillStyle = grad;
-      g.fillRect(0, 0, 128, 128);
-    }
-    this.glowSprites.set(rgb, sprite);
-    return sprite;
-  }
-
   // Focos de fogo do pós-apocalipse por cima da camada estática:
   // brilho laranja tremulando + fumaça subindo (pro lado de cima da
   // tela de quem tá jogando, mesmo no mundo girado do convidado).
@@ -13336,16 +11379,14 @@ export class Game {
     APOC_FIRES.forEach(([fx, fy], i) => {
       const flicker = 0.82 + 0.18 * Math.sin(this.time * 9 + i * 2.4) * Math.sin(this.time * 5.3 + i);
       const r = 78 * flicker;
-      if (this.perfTier >= 1) {
-        // alívio adaptativo: brilho chapado, sem degradê
-        ctx.fillStyle = "rgba(249,115,22,.16)";
-        ctx.beginPath();
-        ctx.arc(fx, fy, r, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // sprite de brilho cacheado, sem degradê por quadro
-        ctx.drawImage(this.glowSprite("249,115,22"), fx - r, fy - r, r * 2, r * 2);
-      }
+      const g = ctx.createRadialGradient(fx, fy, 2, fx, fy, r);
+      g.addColorStop(0, "rgba(255,190,80,.34)");
+      g.addColorStop(0.45, "rgba(249,115,22,.18)");
+      g.addColorStop(1, "rgba(249,115,22,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(fx, fy, r, 0, Math.PI * 2);
+      ctx.fill();
       // chaminha no centro do foco
       const fh = 16 + 7 * Math.sin(this.time * 11 + i * 3.1);
       ctx.fillStyle = "rgba(255,170,60,.75)";
@@ -13357,8 +11398,7 @@ export class Game {
       ctx.ellipse(fx, fy + up * fh * 0.18, 3.6, fh * 0.36, 0, 0, Math.PI * 2);
       ctx.fill();
       // fumaça: 3 baforadas subindo e desmanchando em ciclo
-      // (some no alívio adaptativo)
-      for (let k = 0; this.perfTier === 0 && k < 3; k++) {
+      for (let k = 0; k < 3; k++) {
         const t = (this.time * 0.16 + i * 0.37 + k / 3) % 1;
         const px = fx + Math.sin((t * 5 + i) * 1.7) * 10 * t;
         const py = fy + up * (14 + t * 96);
@@ -13382,39 +11422,11 @@ export class Game {
     ) {
       this.renderStaticLayer();
     }
-    // o fundo em cache cobre a tela inteira: pintar a tela
-    // toda de escuro antes dele era um fill de tela cheia à
-    // toa por quadro. Só pinta quando não há cache ou quando
-    // a tremida desloca o fundo e sobra borda pra cobrir.
-    if (!this.bgCanvas || this.shake > 0) {
-      ctx.fillStyle = "#0b1020";
-      ctx.fillRect(0, 0, W, H);
-    }
-    // tremida alinhada ao pixel físico da tela: deslocar o
-    // fundo em cache por fração de pixel borrava a arena
-    // inteira (perdia o HD bem na hora do tiro)
-    const shakeX =
-      this.shake > 0
-        ? Math.round(((Math.random() - 0.5) * this.shake) * this.dpr) / this.dpr
-        : 0;
-    const shakeY =
-      this.shake > 0
-        ? Math.round(((Math.random() - 0.5) * this.shake) * this.dpr) / this.dpr
-        : 0;
-    if (this.bgCanvas) {
-      // blit 1:1 no pixel físico e sem smoothing: destino no
-      // tamanho exato do cache (bg.width/dpr, não W) pra não
-      // reamostrar e borrar a arena inteira a cada quadro
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(
-        this.bgCanvas,
-        shakeX,
-        shakeY,
-        this.bgCanvas.width / this.dpr,
-        this.bgCanvas.height / this.dpr,
-      );
-      ctx.imageSmoothingEnabled = true;
-    }
+    ctx.fillStyle = "#0b1020";
+    ctx.fillRect(0, 0, W, H);
+    const shakeX = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
+    const shakeY = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
+    if (this.bgCanvas) ctx.drawImage(this.bgCanvas, shakeX, shakeY, W, H);
     ctx.save();
     if (this.shake > 0) ctx.translate(shakeX, shakeY);
     const v = this.arenaView();
@@ -13428,10 +11440,10 @@ export class Game {
     // poeira ambiente flutuando na luz da arena (v188):
     // pontinhos derivando devagar, calculados do relógio —
     // sem estado e sem custo no Leve
-    if (this.fxHigh() && this.perfTier === 0) {
+    if (this.fxHigh() && this.particleScale > 0.45) {
       const L = this.arenaLight();
       ctx.fillStyle = `rgba(${L.tint},.16)`;
-      for (let i = 0; i < 18; i++) {
+      for (let i = 0; i < 26; i++) {
         const seed = i * 137.5;
         const mx = (seed * 7.3 + this.time * (9 + (i % 5) * 3)) % AW;
         const my = (seed * 11.7 + Math.sin(this.time * 0.4 + i * 1.7) * 26 + AH) % AH;
@@ -13447,15 +11459,21 @@ export class Game {
       for (const p of this.players) {
         if (p.dead || p.muzzle <= 0.03) continue;
         if (p === this.opp && !this.oppSeenOrBot()) continue;
-        const gx = p.x + Math.cos(p.aim) * 45;
-        const gy = p.y + Math.sin(p.aim) * 45;
+        const gx = p.x + Math.cos(p.aim) * 52;
+        const gy = p.y + Math.sin(p.aim) * 52;
         const strength = Math.min(1, p.muzzle / 0.09);
-        const r = (p.weapon === "escopeta" ? 150 : 105) * (0.7 + strength * 0.3) * (this.perfTier >= 1 ? 0.7 : 1);
-        const rgb = p.reward === 2 ? "250,204,21" : p.reward === 1 ? "56,189,248" : "251,191,36";
+        const r = (p.weapon === "escopeta" ? 150 : 105) * (0.7 + strength * 0.3);
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = strength;
-        ctx.drawImage(this.glowSprite(rgb), gx - r, gy - r, r * 2, r * 2);
+        const glow = ctx.createRadialGradient(gx, gy, 4, gx, gy, r);
+        const rgb = p.reward === 2 ? "250,204,21" : p.reward === 1 ? "56,189,248" : "251,191,36";
+        glow.addColorStop(0, `rgba(${rgb},${0.34 * strength})`);
+        glow.addColorStop(0.5, `rgba(${rgb},${0.14 * strength})`);
+        glow.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(gx, gy, r, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
     }
@@ -13472,7 +11490,7 @@ export class Game {
       const owner = this.players[bl.owner] ?? this.me;
       // sombrinha da bala no chão (só no Alto), deslocada na
       // direção da sombra da arena: dá altura ao traçante
-      if (this.fxHigh() && this.perfTier === 0) {
+      if (this.fxHigh()) {
         const L = this.arenaLight();
         ctx.strokeStyle = "rgba(0,0,0,.32)";
         ctx.lineWidth = 3;
@@ -13515,7 +11533,7 @@ export class Game {
     // luz no personagem (v188, só no Alto): clarão macio do
     // lado da luz da arena por cima do corpo — volume sem
     // redesenhar cada personagem.
-    if (this.fxHigh() && this.perfTier === 0) {
+    if (this.fxHigh() && this.particleScale > 0.45) {
       const L = this.arenaLight();
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
@@ -13725,7 +11743,9 @@ export class Game {
       // pop rápido de escala a cada número (e no VAI!): nasce
       // maior e assenta em ~0,25s; sem movimento se o aparelho
       // pede redução de animação
-      const reduced = this.reducedMotion;
+      const reduced = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
       const progress =
         c > 0
           ? clamp(c + 0.2 - this.countT, 0, 1)

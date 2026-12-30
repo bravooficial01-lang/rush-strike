@@ -476,113 +476,7 @@ const FIELDS = actionFields<typeof Actions>();
 // (até 2026-12-28 23:59:59 -03), conta Ouro IV 2.135/ID
 // 10000001, versão mostrada continua v1.0, músicas e gemido
 // intactos.
-// v225: dono relatou "O XP não ta contando" (print Meu
-// Perfil Platina III, 2.565 pontos, Nv. 9, 165/260 XP —
-// conta intacta, nada resetado). O servidor já somava
-// +60 vitória/+25 derrota na ranqueada (online e queda
-// contra a IA), mas o XP sumia da tela quando o desfecho
-// fechava por outro caminho (resposta "já resolvida" sem
-// XP) ou demorava na trava de vitória rápida (só tentava
-// de novo no menu). Agora: XP aparece na tela final e no
-// nível na hora, a confirmação tenta de novo a cada 8s em
-// qualquer tela, toda resposta de partida fechada traz o
-// XP/histórico atuais, e XP/vitórias/derrotas nunca
-// revertem na fusão com o Neon. Versão mostrada continua
-// v1.0, músicas e gemido intactos, nenhuma migração nova.
-// v226: pedido do dono — dois tipos de ranqueada, escolhidos
-// no lobby: RANQUEADA CONTRA BOT (IA direto depois da contagem de
-// 10s, nome brasileiro sem "BOT", vale pontos/XP) e
-// RANQUEADA ONLINE (só pessoa real: procura por 20s e, se
-// não achar, mostra "Adversário não encontrado" sem cair
-// pra IA e sem perder ponto; cancelar a busca também não
-// perde). Pontos, histórico e Top Global separados por
-// modo; a conta atual começa com os mesmos pontos nos dois
-// (nada reseta) e XP/nível continuam da conta inteira.
-// Vitória continua sem revanche. Versão mostrada continua
-// v1.0, músicas e gemido intactos.
-// v227: pedidos do dono (2026-12-29) — (1) só a conta exata
-// dele fica com a Ranqueada Contra Bot em Platina III,
-// 2.565 pontos (ajuste único no servidor depois da baixa do
-// Neon, migração 0043; a Ranqueada Online não zera nem
-// muda, e depois que ele joga uma contra bot o progresso
-// segue normal); (2) no avatar do Meu Perfil, o desenho do
-// personagem equipado entra no lugar da asa branca da
-// caixinha, com o selo V dourado mantido no topo dela (a
-// asa grande da direita do banner continua); (3)
-// personagens no estilo PRO dos prompts dele: Rei Dourado
-// na arte que ele mandou (armadura dourada com leões, coroa
-// com joias, capa vermelha e fuzil dourado), Bebê Stive na
-// arte aprovada e Soldado Bravo, Soldado Verde, Raposa
-// Brava, Robô Neon e Ninja Yoru em artes AAA geradas nesse
-// mesmo estilo (base metálica com aro brilhando), todas
-// embutidas como texto; gatinhos e Panda seguem no desenho
-// vetorial, e todos os personagens ganham palco PRO nos
-// cartões (disco de brilho, aro e faíscas na cor de cada
-// um). Versão mostrada
-// continua v1.0, músicas e gemido intactos.
-// v228: relato do dono — colocava a patente no menu (modo
-// ranqueado escolhido no lobby/perfil, ex.: Contra Bot
-// Platina) e ao sair e reabrir o jogo voltava pra
-// Ranqueada Online (Bronze): o modo escolhido só vivia na
-// memória da abertura. Agora ele fica salvo no perfil
-// (coluna set_ranked_kind, espelhada no Neon, migração
-// 0045), grava na hora do toque e tem cópia por conta
-// neste aparelho pra reabrir já mostrando a patente certa
-// mesmo saindo rápido ou sem rede. Versão mostrada
-// continua v1.0, músicas e gemido intactos.
-// v229: pedido do dono (2026-12-29, print do Meu Perfil) —
-// só a conta exata dele fica com as estatísticas da
-// Ranqueada Online zeradas (vitórias/derrotas/partidas/
-// aproveitamento sem partida; a Contra Bot mantém pontos e
-// histórico dela, pontos do online e XP não mudam). Ajuste
-// único no servidor depois da baixa do Neon (migração 0046;
-// a fusão do espelho respeita a marca pra cópia velha não
-// ressuscitar o 8V/1D, e o piso antigo de 7 vitórias da
-// restauração não levanta o histórico de volta); depois que
-// ele joga uma online, o histórico conta normal a partir do
-// 0. Neste aparelho, a trava de cópia velha aceita o zero
-// dele e o cache grava o 0 por cima do histórico antigo.
-// Versão mostrada continua v1.0, músicas e gemido intactos.
-// v230: relato do dono (2026-12-29 à noite, print do Meu
-// Perfil no Render) — a recuperação da conta deu certo e a
-// Ranqueada Online ficou Bronze I/1.000 com estatísticas
-// zeradas, mas a Ranqueada Contra Bot voltou pra Bronze
-// I/1.000 em vez de Platina IV/2.655: as marcas anteriores
-// já tinham encerrado e a cópia velha do espelho derrubou
-// os 2.655 sem trava. Correção no servidor: marca nova
-// "-restore-2" restaura SÓ a Contra Bot da conta exata
-// dele pra Platina IV, 2.655 (migração 0048; ajuste depois
-// da baixa do Neon, fusão/subida do espelho respeitando a
-// marca, sync/salvamento segurando o valor até ele jogar
-// uma contra bot). Online Bronze zerada mantém, XP e
-// histórico não mudam. Neste aparelho, a exceção da trava
-// de cópia velha aceita os 2.655 do servidor. Versão
-// mostrada continua v1.0, músicas e gemido intactos.
-// v231: relato do dono (prints das 23:32-23:35 de
-// 2026-12-29) — depois da conta certa (Platina IV/2.655,
-// verificado, Nv. 9), o Render voltou pra conta antiga
-// (Bronze I/1.000, 7V/0D, sem verificado) e o Entrar disse
-// "usuário não encontrado". Causa conferida no GitHub e no
-// link ao vivo: um envio parcial subiu código velho por
-// cima do completo (o servidor ao vivo nem conhecia a ação
-// buildInfo) e o deploy dele ressuscitou a cópia antiga do
-// Neon. Correção no servidor: rodada nova de recuperação
-// com marcas "-restore-3"/"-zero-3" (as anteriores já
-// tinham fechado) restaurando só a conta exata dele —
-// Contra Bot Platina IV/2.655, Online Bronze I/1.000 com
-// estatísticas zeradas, verificado, ID 10000001, XP de
-// volta pros 1.380 (Nv. 9) — e envio do código inteiro
-// pro GitHub num commit só, conferido arquivo a arquivo.
-// Marcador de build b20261229-3 no rodapé/health/buildInfo
-// prova que o link tá nesta versão. Versão mostrada
-// continua v1.0, músicas e gemido intactos.
 const GAME_VERSION = "v1.0";
-// código interno do build, discreto no rodapé da entrada:
-// prova qual versão o celular tá rodando (a mostrada
-// continua v1.0). Tem que bater com o buildInfo do servidor
-// — se o rodapé não mostra este código, o link ainda tá na
-// versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20261229-3";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -591,24 +485,15 @@ type FriendCard = FriendsData["friends"][number];
 type FriendSearch = ApiResponse<typeof api, "searchPlayerById">;
 import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
-import { reiDouradoImg } from "./rei-dourado-art";
-import { bebeStiveImg } from "./bebe-stive-art";
-import {
-  ninjaYoruImg,
-  raposaBravaImg,
-  roboNeonImg,
-  soldadoBravoImg,
-  soldadoVerdeImg,
-} from "./personagens-pro-art";
 // miniaturas dos cartões de arena embutidas como texto
 // (data URI em arena-art.ts): a ferramenta de push pro
 // GitHub só aceita arquivo de texto UTF-8, .webp binário
-// não sobe — Ferro-Velho/Apocalipse são as imagens da v193
-// e a Porto Pirata (v208) e a Base no Deserto são SVG em texto
+// não sobe — Neon/Ferro-Velho/Apocalipse são as imagens da
+// v193 e a Porto Pirata é SVG desenhado em texto (v208)
 import {
   arenaApocalipseImg,
   arenaFerroVelhoImg,
-  arenaBaseMilitarImg,
+  arenaNeonImg,
   arenaPortoPirataImg,
 } from "./arena-art";
 import {
@@ -681,7 +566,7 @@ type MenuView =
 // Desbloqueios por patente pra sempre ter uma meta no meio
 // do caminho: soldados e gatinhos já vêm liberados, o Panda
 // libera no Prata (1.400 ou 3 vitórias no online), a Raposa
-// Brava e o Bebê Stive no Ouro (1.725 ou 10 vitórias), o Robô Neon na
+// Brava no Ouro (1.725 ou 10 vitórias), o Robô Neon na
 // Platina (2.225), o Ninja Yoru no Diamante (2.900) e o Rei
 // Dourado no Mestre (3.500). Cada cartão leva o selo de
 // raridade (COMUM cinza, RARA ciano, ÉPICA azul brilhante,
@@ -697,7 +582,6 @@ type VisualId =
   | "panda"
   | "raposa"
   | "robo"
-  | "bebe-stive"
   | "ninja"
   | "dourada";
 type VisualRarity = "COMUM" | "RARA" | "ÉPICA" | "LENDÁRIA";
@@ -789,17 +673,6 @@ const VISUALS: Visual[] = [
     preview: "raposa",
   },
   {
-    id: "bebe-stive",
-    name: "Bebê Stive",
-    short: "Stive",
-    desc: "Bebê inventor de pistola de raios e mochila de engenhocas.",
-    rarity: "RARA",
-    unlockPoints: 1725,
-    unlockRank: "Ouro",
-    unlockWins: 10,
-    preview: "bebe-stive",
-  },
-  {
     id: "robo",
     name: "Robô Neon",
     short: "Robô",
@@ -825,7 +698,7 @@ const VISUALS: Visual[] = [
     id: "dourada",
     name: "Rei Dourado",
     short: "Rei Dourado",
-    desc: "Armadura de leões, coroa de joias, capa vermelha e fuzil dourado.",
+    desc: "Armadura, capa e coroa douradas.",
     rarity: "LENDÁRIA",
     unlockPoints: 3500,
     unlockRank: "Mestre",
@@ -842,7 +715,6 @@ const BOT_LOOKS: CharacterId[] = [
   "gata-branca",
   "panda",
   "raposa",
-  "bebe-stive",
   "robo",
 ];
 
@@ -938,7 +810,7 @@ interface RoomInfo {
 }
 
 const ARENA_LABEL: Record<ArenaId, string> = {
-  classica: "Base no Deserto",
+  classica: "Arena Neon",
   "ferro-velho": "Ferro-Velho",
   "pos-apocalipse": "Pós-Apocalipse",
   "porto-pirata": "Porto Pirata",
@@ -954,23 +826,18 @@ const ARENA_THEME: Record<
   // degradê do JOGAR um tom mais escuro que o destaque da
   // arena, pro texto branco ficar legível no botão inteiro
   // (o verde claro do Apocalipse lavava o "JOGAR")
-  // Base no Deserto: destaque oliva/khaki, JOGAR verde militar
-  classica: { accent: "#b7c26a", playA: "#6b7c2e", playB: "#44551f" },
+  classica: { accent: "#22d3ee", playA: "#0891b2", playB: "#1d4ed8" },
   "ferro-velho": { accent: "#fb923c", playA: "#d97706", playB: "#b91c1c" },
   "pos-apocalipse": { accent: "#a3e635", playA: "#65a30d", playB: "#047857" },
   // Porto Pirata: destaque dourado, JOGAR azul do mar
   "porto-pirata": { accent: "#f5c04e", playA: "#0369a1", playB: "#1e3a8a" },
 };
 
-// Ranqueada Contra Bot: contagem de 10s e entra direto contra a IA
-// no nível da patente do modo bot (nome brasileiro, sem
-// "BOT"). Ranqueada Online: procura pessoa real por 20s; se
-// não achar, mostra "Adversário não encontrado" — nunca cai
-// pra IA. Cancelar qualquer busca não perde pontos (a
-// partida só é registrada quando entra de verdade).
-const RANKED_BOT_COUNTDOWN_MS = 10_000;
-const RANKED_ONLINE_SEARCH_MS = 20_000;
-type RankedKind = "online" | "bot";
+// busca da Ranqueada online: procura jogador real por até
+// 10 segundos; se não achar ninguém, cai contra a IA no nível
+// da patente. Cancelar na busca não perde pontos (a partida
+// só é registrada quando entra de verdade)
+const RANKED_SEARCH_MS = 10_000;
 
 // Pontos de rank estilo Free Fire, guardados no servidor: jogador
 // começa com 1.000 pontos (Bronze I). SÓ a busca online conta
@@ -1153,8 +1020,8 @@ const RANKS = [
 // contra ele, conforme a patente do jogador: Bronze, Prata e
 // Ouro no fácil de verdade (pedido do dono: "Fácil não meio
 // termo"), Platina no normal, Diamante e Mestre no difícil. No
-// fácil ele é mais lento e previsível que no normal, mas o
-// tiro acerta e dá dano de verdade em quem ficar exposto — sem
+// fácil a movimentação dele é ruim (lento e previsível), mas o
+// tiro dá dano de verdade e mata quem ficar exposto — sem
 // enfraquecimento escondido por cima do nível (robotSkill 1).
 function fallbackBotDifficulty(points: number): Difficulty {
   const rank = rankOf(points).name;
@@ -1263,7 +1130,7 @@ const RANK_REWARDS: Record<string, { icon: string; title: string; desc: string }
   Platina: {
     icon: "🤖",
     title: "Prêmio Platina: Robô Neon",
-    desc: "Tu libera o Robô Neon pra equipar em Personagens, no menu.",
+    desc: "Tu libera o Robô Neon pra equipar em Personagens, no menu — combina com a Arena Neon!",
   },
   Diamante: {
     icon: "💎",
@@ -1534,7 +1401,7 @@ function RankBanner({
               </defs>
               {/* clarão do fogo atrás da coroa */}
               <ellipse cx="272" cy="66" rx="128" ry="48" fill="#f97316" opacity="0.32" />
-              <ellipse cx="30" cy="66" rx="80" ry="40" fill={`url(#fox-${uid})`} opacity="0.26" />
+              <ellipse cx="30" cy="66" rx="80" ry="40" fill="#ea580c" opacity="0.26" />
               {/* raios de luz cortando o fundo vermelho */}
               <g fill="#fbbf24" opacity="0.3">
                 <polygon points="196,64 268,0 292,0 232,64" />
@@ -2298,17 +2165,15 @@ function ProfileWing({
   );
 }
 
-// Emblema do verificado na caixinha esquerda do banner
-// quando não há personagem equipado pra mostrar (perfil
-// dele aberto por outro jogador, que não recebe a skin):
-// asa branca grande na diagonal, penas longas subindo pra
-// direita e base arredondada embaixo à esquerda, sobre o
-// fundo verde-petróleo da caixinha; o selo V dourado
+// Emblema do verificado que mora na caixinha esquerda do
+// banner, NO LUGAR do personagem (pedido do dono 2026-12-28,
+// referência que ele mandou: "Coloca esse também" e depois
+// "a asa com selo V vai no lugar do personagem no banner,
+// não junto"): asa branca grande na diagonal, penas longas
+// subindo pra direita e base arredondada embaixo à esquerda,
+// sobre o fundo verde-petróleo da caixinha; o selo V dourado
 // (VerifiedHexSeal) fica no topo dela, sobrepondo o canto
-// superior direito da moldura. No Meu Perfil dele quem
-// mora na caixinha é o desenho do personagem equipado,
-// com o selo V mantido (pedido do dono 2026-12-29).
-// Desenho próprio em vetor.
+// superior direito da moldura. Desenho próprio em vetor.
 function VerifiedWingEmblem() {
   return (
     <svg
@@ -2367,11 +2232,9 @@ function VerifiedWingEmblem() {
 // "O banner verificador só pra mim porque vou verificado"):
 // barra retangular com degradê preto → azul-petróleo escuro e
 // pontinhos de brilho, caixinha quadrada de borda branca à
-// esquerda com o desenho do personagem equipado e o selo V
-// dourado no topo dela (pedido dele 2026-12-29: personagem
-// no lugar da asa do avatar, selo V mantido; a asa branca
-// grande continua saindo da borda direita do banner),
-// nome em maiúsculas
+// esquerda com a asa branca grande e o selo V dourado no
+// topo dela, no lugar do personagem (pedido dele 2026-12-28),
+// asa branca saindo da borda direita, nome em maiúsculas
 // logo ao lado do selo (sem repetir o V depois do nome) e o
 // "Nv.7" numa linha só no canto inferior direito, sobre a
 // asa. Quem não é verificado ganha o banner simples (classe
@@ -2420,24 +2283,19 @@ function ProfileBanner({
       {/* asa branca só no banner do verificado */}
       {verified && <ProfileWing />}
       <span
-        className={`profile-banner-avatar${!avatarId ? " emblem-only" : ""}`}
+        className={`profile-banner-avatar${verified || !avatarId ? " emblem-only" : ""}`}
         aria-hidden="true"
       >
         <span className="profile-banner-avatar-clip">
-          {avatarId ? (
-            /* desenho do personagem equipado na caixinha do
-               avatar, também no banner verificado (pedido do
-               dono 2026-12-29: personagem no lugar da asa, com
-               o selo V dourado mantido no topo da caixinha) */
+          {verified ? (
+            /* verificado: asa branca grande no lugar do
+               personagem, com o selo V dourado no topo dela */
+            <VerifiedWingEmblem />
+          ) : avatarId ? (
             <CharacterPreview
               id={avatarId}
               className="profile-banner-avatar-img"
             />
-          ) : verified ? (
-            /* verificado sem personagem pra mostrar (perfil
-               dele aberto por outro jogador): asa branca
-               grande, com o selo V dourado no topo dela */
-            <VerifiedWingEmblem />
           ) : (
             <RankEmblem
               name={rank.name}
@@ -2980,12 +2838,10 @@ function ProfileRecord({
   wins,
   losses,
   whose,
-  mode = "online",
 }: {
   wins: number;
   losses: number;
   whose: string;
-  mode?: "bot" | "online";
 }) {
   const played = wins + losses;
   const winRate = played > 0 ? Math.round((wins / played) * 100) : 0;
@@ -2993,7 +2849,7 @@ function ProfileRecord({
     <div
       className="profile-record"
       role="img"
-      aria-label={`${whose} na Ranqueada ${mode === "bot" ? "Contra Bot" : "Online"}: ${wins} vitórias, ${losses} derrotas, ${played} partidas jogadas, aproveitamento de ${winRate} por cento`}
+      aria-label={`${whose} na Ranqueada online: ${wins} vitórias, ${losses} derrotas, ${played} partidas jogadas, aproveitamento de ${winRate} por cento`}
     >
       <div className="profile-record-stat wins">
         <small>Vitórias</small>
@@ -3145,44 +3001,13 @@ function AnimalArms({
       />
       <circle cx={cx - 23} cy="86" r="8" fill={arm} stroke={outline} strokeWidth="2" />
       <circle cx={cx + 23} cy="86" r="8" fill={arm} stroke={outline} strokeWidth="2" />
-      {/* fio de luz nos braços: volume em vez de cor chapada */}
-      <path
-        d={`M${cx - 23} 86 Q${cx - 35} 100 ${cx - 28} 112 M${cx + 17} 86 Q${cx + 29} 100 ${cx + 22} 112`}
-        fill="none"
-        stroke="rgba(255,255,255,.28)"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-      {/* arma atravessada no corpo, igual à do soldado:
-          trilho, mira, parafusos, nervuras do carregador e
-          respiros do quebra-chamas — metal de verdade */}
+      {/* arma atravessada no corpo, igual à do soldado */}
       <g transform={`rotate(24 ${cx} 104)`}>
         <rect x={cx - 36} y="99" width="58" height="9" rx="4" fill={gunBody} stroke={gunStroke} strokeWidth="1.8" />
         <rect x={cx - 33} y="100.6" width="50" height="2.2" rx="1.1" fill={gunLight} />
-        <rect x={cx - 33} y="105.8" width="50" height="1.6" rx="0.8" fill="rgba(0,0,0,.55)" />
         <rect x={cx + 20} y="101" width="18" height="5" rx="2" fill={gunLight} stroke={gunStroke} strokeWidth="1.2" />
-        <path
-          d={`M${cx + 30} 101.4 v4.2 M${cx + 34} 101.4 v4.2`}
-          stroke="rgba(0,0,0,.6)"
-          strokeWidth="1.4"
-        />
         <rect x={cx - 12} y="107" width="8" height="13" rx="2" fill={gunDark} stroke={gunStroke} strokeWidth="1.2" transform={`rotate(14 ${cx - 8} 108)`} />
-        <path
-          d={`M${cx - 10.5} 109.5 l1.6 8 M${cx - 7.5} 109.8 l1.6 8`}
-          stroke="rgba(255,255,255,.25)"
-          strokeWidth="1.2"
-        />
         <rect x={cx - 8} y="93" width="12" height="6" rx="2" fill={gunDark} stroke={gunStroke} strokeWidth="1.2" />
-        <circle cx={cx + 2} cy="96" r="1.7" fill="#7dd3fc" stroke={gunStroke} strokeWidth="0.8" />
-        <path
-          d={`M${cx - 26} 97.4 h3 M${cx - 20} 97.4 h3 M${cx - 14} 97.4 h3 M${cx - 8} 97.4 h3`}
-          stroke={gunLight}
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-        <circle cx={cx - 22} cy="104.6" r="1.1" fill={gunLight} />
-        <circle cx={cx - 2} cy="104.6" r="1.1" fill={gunLight} />
-        <circle cx={cx + 14} cy="104.6" r="1.1" fill={gunLight} />
       </g>
       <circle cx={cx - 26} cy="114" r="6.5" fill={paw} stroke={outline} strokeWidth="1.8" />
       <circle cx={cx + 26} cy="114" r="6.5" fill={paw} stroke={outline} strokeWidth="1.8" />
@@ -3198,34 +3023,508 @@ function CharacterPreview({
   className?: string;
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
-  // Personagens PRO no estilo dos prompts do dono
-  // (3D-painted AAA, base metálica com aro brilhando):
-  // Rei Dourado e Bebê Stive nas artes que ele mandou/
-  // aprovou, Soldado Bravo, Soldado Verde, Raposa Brava,
-  // Robô Neon e Ninja Yoru nas artes geradas nesse mesmo
-  // estilo — todas embutidas como texto (rei-dourado-art.ts,
-  // bebe-stive-art.ts, personagens-pro-art.ts). Gatinhos e
-  // Panda seguem no desenho vetorial abaixo, com o mesmo
-  // palco PRO nos cartões.
-  const proArt: Partial<Record<CharacterId, string>> = {
-    dourado: reiDouradoImg,
-    "bebe-stive": bebeStiveImg,
-    soldado: soldadoBravoImg,
-    "soldado-verde": soldadoVerdeImg,
-    raposa: raposaBravaImg,
-    robo: roboNeonImg,
-    ninja: ninjaYoruImg,
-  };
-  const art = proArt[id];
-  if (art) {
+  if (id === "dourado") {
+    // Skin do Mestre redesenhada pra valer a pena pegar Mestre:
+    // armadura dourada metálica com degradê e brilho (peitoral,
+    // ombreiras em camadas, manoplas, grevas), capa vermelha com
+    // borda dourada, máscara dourada ornamentada, coroa alta de
+    // gemas, gema vermelha no peito e fuzil dourado detalhado —
+    // acabamento profissional, bem acima das outras skins.
+    const g = `url(#gold-${uid})`;
+    const gd = `url(#goldDark-${uid})`;
+    const cape = `url(#cape-${uid})`;
+    const gem = `url(#gem-${uid})`;
     return (
-      <img
-        src={art}
-        alt=""
-        aria-hidden="true"
-        className={`${className} personagem-pro-art`}
-        draggable={false}
-      />
+      <svg viewBox="0 0 120 140" className={className} aria-hidden="true">
+        <defs>
+          <linearGradient id={`gold-${uid}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#fff8d6" />
+            <stop offset=".28" stopColor="#fde68a" />
+            <stop offset=".52" stopColor="#facc15" />
+            <stop offset=".78" stopColor="#d97706" />
+            <stop offset="1" stopColor="#92400e" />
+          </linearGradient>
+          <linearGradient id={`goldDark-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#f59e0b" />
+            <stop offset=".55" stopColor="#b45309" />
+            <stop offset="1" stopColor="#78350f" />
+          </linearGradient>
+          <linearGradient id={`cape-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#b91c1c" />
+            <stop offset=".55" stopColor="#7f1d1d" />
+            <stop offset="1" stopColor="#450a0a" />
+          </linearGradient>
+          <radialGradient id={`gem-${uid}`} cx=".35" cy=".3" r=".9">
+            <stop offset="0" stopColor="#fecaca" />
+            <stop offset=".45" stopColor="#ef4444" />
+            <stop offset="1" stopColor="#7f1d1d" />
+          </radialGradient>
+          <radialGradient id={`halo-${uid}`} cx=".5" cy=".5" r=".5">
+            <stop offset="0" stopColor="rgba(254,243,199,.85)" />
+            <stop offset=".55" stopColor="rgba(250,204,21,.35)" />
+            <stop offset="1" stopColor="rgba(250,204,21,0)" />
+          </radialGradient>
+        </defs>
+        <circle cx="60" cy="68" r="56" fill={`url(#halo-${uid})`} />
+        <circle cx="60" cy="68" r="50" fill="none" stroke="rgba(253,230,138,.55)" strokeWidth="1.6" strokeDasharray="3 7" strokeLinecap="round" />
+        <ellipse cx="60" cy="133" rx="34" ry="5.5" fill="rgba(0,0,0,.45)" />
+        {/* capa vermelha atrás, com borda dourada */}
+        <path d="M40 46 Q16 66 20 130 Q34 120 46 131 L48 58 Z" fill={cape} stroke="#facc15" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M80 46 Q104 66 100 130 Q86 120 74 131 L72 58 Z" fill={cape} stroke="#facc15" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M34 62 Q28 94 30 122 M86 62 Q92 94 90 122" fill="none" stroke="rgba(0,0,0,.35)" strokeWidth="3" strokeLinecap="round" />
+        {/* pernas com grevas douradas + sabatões pontudos */}
+        <path d="M44 94 L56 94 L55 122 L45 122 Z" fill={g} stroke="#78350f" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M64 94 L76 94 L75 122 L65 122 Z" fill={g} stroke="#78350f" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M44 104 L56 104 M44 113 L55 113 M64 104 L76 104 M65 113 L76 113" stroke="rgba(120,53,15,.75)" strokeWidth="2" />
+        <circle cx="50" cy="97" r="4.6" fill={gd} stroke="#451a03" strokeWidth="1.6" />
+        <circle cx="70" cy="97" r="4.6" fill={gd} stroke="#451a03" strokeWidth="1.6" />
+        <path d="M40 122 L57 122 L60 132 L38 132 Q36 126 40 122 Z" fill={gd} stroke="#451a03" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M63 122 L80 122 Q84 126 82 132 L60 132 Z" fill={gd} stroke="#451a03" strokeWidth="2" strokeLinejoin="round" />
+        {/* tronco: peitoral de armadura com placas e gema central */}
+        <path d="M36 54 Q60 44 84 54 L80 96 Q60 104 40 96 Z" fill={g} stroke="#78350f" strokeWidth="2.4" strokeLinejoin="round" />
+        <path d="M40 60 Q50 54 58 62 Q50 72 41 70 Z M80 60 Q70 54 62 62 Q70 72 79 70 Z" fill="rgba(255,248,214,.5)" stroke="rgba(120,53,15,.8)" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M60 58 L60 88" stroke="rgba(120,53,15,.85)" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M44 78 Q60 84 76 78 M45 86 Q60 92 75 86" fill="none" stroke="rgba(120,53,15,.7)" strokeWidth="2" />
+        <path d="M60 64 L66 72 L60 82 L54 72 Z" fill={gem} stroke="#fde68a" strokeWidth="1.8" strokeLinejoin="round" />
+        <circle cx="57.5" cy="69" r="1.7" fill="rgba(255,255,255,.9)" />
+        <rect x="39" y="93" width="42" height="8" rx="3" fill={gd} stroke="#451a03" strokeWidth="1.8" />
+        <rect x="53" y="92" width="14" height="10" rx="3" fill={g} stroke="#451a03" strokeWidth="1.8" />
+        <path d="M60 94 L63 97 L60 100 L57 97 Z" fill={gem} />
+        {/* braços com manoplas */}
+        <path d="M38 62 Q24 76 30 96" fill="none" stroke="#d97706" strokeWidth="12" strokeLinecap="round" />
+        <path d="M82 62 Q96 76 90 96" fill="none" stroke="#d97706" strokeWidth="12" strokeLinecap="round" />
+        <path d="M36 60 Q24 74 29 93" fill="none" stroke="#fde68a" strokeWidth="4" strokeLinecap="round" opacity=".8" />
+        <path d="M84 60 Q96 74 91 93" fill="none" stroke="#fde68a" strokeWidth="4" strokeLinecap="round" opacity=".8" />
+        {/* ombreiras em camadas com ponta */}
+        <path d="M24 58 Q30 42 48 46 Q50 58 42 64 Q30 66 24 58 Z" fill={g} stroke="#78350f" strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M96 58 Q90 42 72 46 Q70 58 78 64 Q90 66 96 58 Z" fill={g} stroke="#78350f" strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M28 56 Q36 50 45 52 M92 56 Q84 50 75 52" fill="none" stroke="rgba(120,53,15,.8)" strokeWidth="2" />
+        <path d="M30 47 L26 38 L36 44 Z M90 47 L94 38 L84 44 Z" fill={gd} stroke="#451a03" strokeWidth="1.6" strokeLinejoin="round" />
+        {/* fuzil dourado atravessado, detalhado */}
+        <g transform="rotate(22 60 86)">
+          <rect x="20" y="81" width="62" height="10" rx="4" fill="#292524" stroke="#facc15" strokeWidth="1.8" />
+          <rect x="24" y="83.5" width="52" height="3" rx="1.5" fill={g} />
+          <rect x="80" y="83" width="20" height="6" rx="2.5" fill={gd} stroke="#451a03" strokeWidth="1.4" />
+          <rect x="97" y="82" width="5" height="8" rx="1.6" fill={g} stroke="#451a03" strokeWidth="1.2" />
+          <rect x="46" y="90" width="9" height="15" rx="2.5" fill={gd} stroke="#451a03" strokeWidth="1.4" transform="rotate(13 50 91)" />
+          <rect x="50" y="74" width="15" height="7" rx="3" fill="#292524" stroke="#facc15" strokeWidth="1.5" />
+          <circle cx="63" cy="77.5" r="2.4" fill="#38bdf8" stroke="#fde68a" strokeWidth="1" />
+          <path d="M34 86 L38 86 L36 90 Z" fill={gem} />
+        </g>
+        <circle cx="32" cy="98" r="6.6" fill={g} stroke="#78350f" strokeWidth="2" />
+        <circle cx="88" cy="98" r="6.6" fill={g} stroke="#78350f" strokeWidth="2" />
+        <path d="M28 95 L36 95 M84 95 L92 95" stroke="rgba(120,53,15,.8)" strokeWidth="1.8" />
+        {/* cabeça: pele com sombreamento, olhos âmbar, máscara dourada */}
+        <ellipse cx="41" cy="36" rx="3.4" ry="5" fill="#d99a68" stroke="#92400e" strokeWidth="1.4" />
+        <ellipse cx="79" cy="36" rx="3.4" ry="5" fill="#d99a68" stroke="#92400e" strokeWidth="1.4" />
+        <path d="M42 30 Q42 16 60 16 Q78 16 78 30 Q78 46 68 52 Q60 56 52 52 Q42 46 42 30 Z" fill="#e8b48c" stroke="#92400e" strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M70 20 Q78 28 76 42 Q74 50 66 53 Q74 40 70 20 Z" fill="rgba(146,64,14,.28)" />
+        <path d="M42 28 Q44 15 60 15 Q76 15 78 28 Q70 20 60 21 Q50 20 42 28 Z" fill="#292524" />
+        <path d="M45 34 L56 36 M75 34 L64 36" stroke="#292524" strokeWidth="3" strokeLinecap="round" />
+        <ellipse cx="51" cy="38.5" rx="3.6" ry="2.5" fill="#fff7ed" />
+        <ellipse cx="69" cy="38.5" rx="3.6" ry="2.5" fill="#fff7ed" />
+        <circle cx="51" cy="38.5" r="1.9" fill="#d97706" />
+        <circle cx="69" cy="38.5" r="1.9" fill="#d97706" />
+        <circle cx="51" cy="38.5" r=".9" fill="#1c0a00" />
+        <circle cx="69" cy="38.5" r=".9" fill="#1c0a00" />
+        <path d="M60 40 L58.6 45 Q60 46.4 61.6 45" fill="none" stroke="rgba(146,64,14,.8)" strokeWidth="1.7" strokeLinecap="round" />
+        <path d="M44 46 Q60 41 76 46 L74 56 Q60 62 46 56 Z" fill={g} stroke="#78350f" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M50 50 L70 50 M52 54.5 L68 54.5" stroke="rgba(120,53,15,.85)" strokeWidth="2" strokeLinecap="round" />
+        <path d="M60 45 L63 49 L60 53 L57 49 Z" fill={gem} stroke="#fde68a" strokeWidth="1.2" strokeLinejoin="round" />
+        {/* coroa alta de gemas */}
+        <path d="M40 19 L43 4 L51 14 L60 1.5 L69 14 L77 4 L80 19 Q60 24 40 19 Z" fill={g} stroke="#78350f" strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M40 19 Q60 24 80 19 L80 23 Q60 28 40 23 Z" fill={gd} stroke="#451a03" strokeWidth="1.6" strokeLinejoin="round" />
+        <circle cx="43" cy="4" r="2.6" fill={g} stroke="#78350f" strokeWidth="1.4" />
+        <circle cx="60" cy="2.6" r="3" fill={g} stroke="#78350f" strokeWidth="1.4" />
+        <circle cx="77" cy="4" r="2.6" fill={g} stroke="#78350f" strokeWidth="1.4" />
+        <path d="M50 16.5 L53 20 L50 23.5 L47 20 Z" fill="#38bdf8" stroke="#fde68a" strokeWidth="1" />
+        <path d="M60 15 L64 19.5 L60 24.5 L56 19.5 Z" fill={gem} stroke="#fde68a" strokeWidth="1.1" />
+        <path d="M70 16.5 L73 20 L70 23.5 L67 20 Z" fill="#a78bfa" stroke="#fde68a" strokeWidth="1" />
+        {/* brilhos */}
+        <path d="M18 34 L20 40 L26 42 L20 44 L18 50 L16 44 L10 42 L16 40 Z" fill="#fef3c7" opacity=".95" />
+        <path d="M100 26 L101.6 31 L106.6 32.6 L101.6 34.2 L100 39.2 L98.4 34.2 L93.4 32.6 L98.4 31 Z" fill="#fef3c7" opacity=".9" />
+        <path d="M44 56 Q40 74 44 92" fill="none" stroke="rgba(255,255,255,.75)" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === "ninja") {
+    // Ninja Yoru, a skin de quem chega no Diamante:
+    // roupa preta de ninja com faixa azul de gema na testa
+    // (pontas voando do lado), só os olhos bravos aparecendo
+    // no capuz, katana atravessada nas costas, faixa azul na
+    // cintura, shuriken no peito e a arma azul do Diamante
+    // atravessada no corpo, igual às outras skins.
+    const halo = `url(#ninjaHalo-${uid})`;
+    const gi = `url(#ninjaGi-${uid})`;
+    const gem = `url(#ninjaGem-${uid})`;
+    return (
+      <svg viewBox="0 0 120 140" className={className} aria-hidden="true">
+        <defs>
+          <radialGradient id={`ninjaHalo-${uid}`} cx=".5" cy=".5" r=".5">
+            <stop offset="0" stopColor="rgba(224,242,254,.8)" />
+            <stop offset=".55" stopColor="rgba(56,189,248,.35)" />
+            <stop offset="1" stopColor="rgba(56,189,248,0)" />
+          </radialGradient>
+          <linearGradient id={`ninjaGi-${uid}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#2b3550" />
+            <stop offset=".5" stopColor="#151b2e" />
+            <stop offset="1" stopColor="#070b16" />
+          </linearGradient>
+          <radialGradient id={`ninjaGem-${uid}`} cx=".35" cy=".3" r=".9">
+            <stop offset="0" stopColor="#f0f9ff" />
+            <stop offset=".45" stopColor="#38bdf8" />
+            <stop offset="1" stopColor="#075985" />
+          </radialGradient>
+        </defs>
+        <circle cx="60" cy="68" r="56" fill={halo} />
+        <circle cx="60" cy="68" r="50" fill="none" stroke="rgba(125,211,252,.55)" strokeWidth="1.6" strokeDasharray="3 7" strokeLinecap="round" />
+        <ellipse cx="60" cy="133" rx="34" ry="5.5" fill="rgba(0,0,0,.45)" />
+        {/* katana atravessada nas costas: cabo em cima do
+            ombro direito, lâmina saindo embaixo à esquerda */}
+        <path d="M34 116 L88 34" stroke="#0b0f1a" strokeWidth="8" strokeLinecap="round" />
+        <path d="M34 116 L88 34" stroke="#cbd5e1" strokeWidth="4.6" strokeLinecap="round" />
+        <path d="M38 110 L84 40" stroke="rgba(255,255,255,.85)" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M34 116 L27 126 L40 121 Z" fill="#e2e8f0" stroke="#0b0f1a" strokeWidth="1.6" strokeLinejoin="round" />
+        <circle cx="86" cy="37" r="5.4" fill="#0369a1" stroke="#082f49" strokeWidth="1.8" />
+        <path d="M88 34 L97 20" stroke="#082f49" strokeWidth="8.5" strokeLinecap="round" />
+        <path d="M90.5 30.5 L94.5 24 M93 26.5 L96.5 21.5" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" />
+        {/* pernas pretas com faixas enroladas + botas tabi */}
+        <rect x="42" y="92" width="15" height="34" rx="6" fill={gi} stroke="#02040a" strokeWidth="2" />
+        <rect x="63" y="92" width="15" height="34" rx="6" fill={gi} stroke="#02040a" strokeWidth="2" />
+        <path d="M42 104 L57 100 M42 114 L57 110 M63 104 L78 100 M63 114 L78 110" stroke="#334155" strokeWidth="3.4" />
+        <path d="M42 104 L57 100 M63 114 L78 110" stroke="rgba(125,211,252,.5)" strokeWidth="1.2" />
+        <rect x="38" y="124" width="21" height="10" rx="4" fill="#0b0f1a" stroke="#02040a" strokeWidth="2" />
+        <rect x="61" y="124" width="21" height="10" rx="4" fill="#0b0f1a" stroke="#02040a" strokeWidth="2" />
+        <path d="M52 124 L52 134 M75 124 L75 134" stroke="#334155" strokeWidth="2" />
+        {/* tronco: quimono preto cruzado com borda azul */}
+        <rect x="38" y="52" width="44" height="46" rx="13" fill={gi} stroke="#02040a" strokeWidth="2.4" />
+        <path d="M44 54 L72 92 M76 54 L48 92" stroke="#1e293b" strokeWidth="9" strokeLinecap="round" />
+        <path d="M44 54 L72 92 M76 54 L48 92" stroke="rgba(56,189,248,.75)" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M42 58 Q40 76 44 90" fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="3" strokeLinecap="round" />
+        {/* shuriken prateada no peito */}
+        <g transform="translate(46 66)">
+          <path d="M0 -7 L2 -2 L7 0 L2 2 L0 7 L-2 2 L-7 0 L-2 -2 Z" fill="#e2e8f0" stroke="#475569" strokeWidth="1.2" strokeLinejoin="round" />
+          <circle r="1.6" fill="#0ea5e9" />
+        </g>
+        {/* faixa azul na cintura, com nó e pontas */}
+        <rect x="38" y="90" width="44" height="8" fill="#0369a1" />
+        <rect x="38" y="90" width="44" height="2.6" fill="#38bdf8" />
+        <circle cx="60" cy="94" r="4.4" fill="#075985" stroke="#082f49" strokeWidth="1.6" />
+        <path d="M57 97 Q52 106 54 114 L59 110 Q58 103 60 98 Z M63 97 Q68 106 66 114 L61 110 Q62 103 60 98 Z" fill="#0284c7" stroke="#082f49" strokeWidth="1.4" strokeLinejoin="round" />
+        {/* braços de manga preta pra baixo, segurando a arma */}
+        <path d="M40 60 Q26 76 34 94" fill="none" stroke="#151b2e" strokeWidth="11" strokeLinecap="round" />
+        <path d="M80 60 Q94 76 86 94" fill="none" stroke="#151b2e" strokeWidth="11" strokeLinecap="round" />
+        <path d="M33 82 L41 86 M87 82 L79 86" stroke="#334155" strokeWidth="3.2" strokeLinecap="round" />
+        <circle cx="40" cy="58" r="8.5" fill="#1e293b" stroke="#02040a" strokeWidth="2" />
+        <circle cx="80" cy="58" r="8.5" fill="#1e293b" stroke="#02040a" strokeWidth="2" />
+        <path d="M34 54 Q40 50 46 54 M74 54 Q80 50 86 54" fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" />
+        {/* arma azul do Diamante atravessada no corpo */}
+        <g transform="rotate(24 60 84)">
+          <rect x="24" y="79" width="58" height="9" rx="4" fill="#16233c" stroke="#38bdf8" strokeWidth="1.8" />
+          <rect x="28" y="81.4" width="48" height="2.8" rx="1.4" fill="#38bdf8" />
+          <rect x="80" y="81" width="18" height="5" rx="2" fill="#0ea5e9" stroke="#082f49" strokeWidth="1.2" />
+          <rect x="48" y="87" width="8" height="13" rx="2" fill="#0b1526" stroke="#0369a1" strokeWidth="1.2" transform="rotate(14 52 88)" />
+          <rect x="52" y="73" width="12" height="6" rx="2" fill="#0b1526" stroke="#38bdf8" strokeWidth="1.2" />
+          <circle cx="61" cy="76" r="1.8" fill="#bae6fd" />
+        </g>
+        <circle cx="36" cy="96" r="6" fill="#0b0f1a" stroke="#02040a" strokeWidth="1.6" />
+        <circle cx="86" cy="96" r="6" fill="#0b0f1a" stroke="#02040a" strokeWidth="1.6" />
+        {/* pontas da faixa da testa voando dos lados */}
+        <path d="M42 26 Q26 30 20 48 Q30 44 34 52 Q36 38 44 32 Z" fill="#0284c7" stroke="#082f49" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M78 26 Q94 30 100 48 Q90 44 86 52 Q84 38 76 32 Z" fill="#0284c7" stroke="#082f49" strokeWidth="1.8" strokeLinejoin="round" />
+        {/* cabeça: capuz preto, só os olhos aparecendo */}
+        <circle cx="60" cy="34" r="19" fill={gi} stroke="#02040a" strokeWidth="2.4" />
+        <path d="M45 22 Q52 15 62 15 M42 30 Q44 20 52 16.5" fill="none" stroke="rgba(255,255,255,.2)" strokeWidth="2.6" strokeLinecap="round" />
+        {/* faixa azul na testa com plaquinha e gema */}
+        <path d="M41.5 27 Q60 20.5 78.5 27 L78.5 33.5 Q60 27.5 41.5 33.5 Z" fill="#0369a1" stroke="#082f49" strokeWidth="1.8" strokeLinejoin="round" />
+        <rect x="50" y="21.5" width="20" height="10" rx="3" fill="#cbd5e1" stroke="#475569" strokeWidth="1.6" />
+        <path d="M60 23.2 L63.4 26.5 L60 29.8 L56.6 26.5 Z" fill={gem} stroke="#f0f9ff" strokeWidth="1" strokeLinejoin="round" />
+        {/* faixa de pele dos olhos, bem bravos */}
+        <path d="M44 36 Q60 32.5 76 36 Q76 43 60 44.5 Q44 43 44 36 Z" fill="#e8b48c" />
+        <path d="M46.5 37.5 L56 39.5 M73.5 37.5 L64 39.5" stroke="#1c1410" strokeWidth="3" strokeLinecap="round" />
+        <ellipse cx="51.5" cy="40.5" rx="3.4" ry="2.3" fill="#f8fafc" />
+        <ellipse cx="68.5" cy="40.5" rx="3.4" ry="2.3" fill="#f8fafc" />
+        <circle cx="51.5" cy="40.5" r="1.8" fill="#0284c7" />
+        <circle cx="68.5" cy="40.5" r="1.8" fill="#0284c7" />
+        <circle cx="51.5" cy="40.5" r=".85" fill="#020617" />
+        <circle cx="68.5" cy="40.5" r=".85" fill="#020617" />
+        {/* máscara do capuz cobrindo nariz e boca */}
+        <path d="M45 44.5 Q60 48 75 44.5 Q74 54 60 55.5 Q46 54 45 44.5 Z" fill="#0d1322" stroke="#02040a" strokeWidth="1.6" strokeLinejoin="round" />
+        <path d="M50 49.5 L70 49.5 M52 52.8 L68 52.8" stroke="rgba(125,211,252,.4)" strokeWidth="1.6" strokeLinecap="round" />
+        {/* brilhos de diamante */}
+        <path d="M16 30 L17.8 36 L23.8 37.8 L17.8 39.6 L16 45.6 L14.2 39.6 L8.2 37.8 L14.2 36 Z" fill="#e0f2fe" opacity=".95" />
+        <path d="M102 62 L103.4 66.6 L108 68 L103.4 69.4 L102 74 L100.6 69.4 L96 68 L100.6 66.6 Z" fill="#bae6fd" opacity=".9" />
+      </svg>
+    );
+  }
+  if (id === "soldado" || id === "soldado-verde") {
+    // Soldado Verde: o mesmo soldado, mas de roupa verde
+    // inteira — camiseta, calça camuflada da mata, máscara,
+    // luvas e botas verdes. Os dois de capacete militar
+    // camuflado: o do Bravo no tom deserto da calça, o do
+    // Verde no verde da mata
+    const green = id === "soldado-verde";
+    const gold = false;
+    const skin = gold ? "#facc15" : "#e8b48c";
+    const shirt = gold ? "#f5c518" : green ? "#166534" : "#1d1f26";
+    const pants = gold ? "#eab308" : green ? "#4d7c0f" : "#dfcfa8";
+    const dark = gold ? "#92400e" : green ? "#052e16" : "#050607";
+    const helmet = gold ? "#f5c518" : green ? "#2f6b34" : "#a3905f";
+    const helmetDark = gold ? "#92400e" : green ? "#1e4d24" : "#6e5c3a";
+    const helmetLight = gold ? "#fde68a" : green ? "#65a30d" : "#c8b280";
+    const helmetBlotch = gold ? "#b45309" : green ? "#1a3d1e" : "#7c6540";
+    return (
+      <svg viewBox="0 0 120 140" className={className} aria-hidden="true">
+        {gold && (
+          <>
+            <circle cx="60" cy="66" r="52" fill="rgba(250,204,21,.22)" />
+            <circle cx="60" cy="66" r="40" fill="rgba(250,204,21,.18)" />
+          </>
+        )}
+        {/* pernas camufladas + botas */}
+        <rect x="42" y="92" width="15" height="34" rx="6" fill={pants} stroke={dark} strokeWidth="2" />
+        <rect x="63" y="92" width="15" height="34" rx="6" fill={pants} stroke={dark} strokeWidth="2" />
+        <ellipse cx="48" cy="108" rx="5" ry="3.4" fill={gold ? "#b45309" : green ? "#365314" : "#a9713f"} />
+        <ellipse cx="71" cy="118" rx="5" ry="3.4" fill={gold ? "#92400e" : green ? "#1a2e05" : "#7c5a33"} />
+        <ellipse cx="70" cy="102" rx="4.4" ry="3" fill={gold ? "#fde68a" : green ? "#84cc16" : "#c8a165"} />
+        <ellipse cx="47" cy="118" rx="4.2" ry="2.8" fill={green ? "#65a30d" : "none"} />
+        <ellipse cx="72" cy="108" rx="4.2" ry="2.8" fill={green ? "#2f4a0c" : "none"} />
+        <rect x="38" y="124" width="21" height="10" rx="4" fill={gold ? "#f5c518" : green ? "#365314" : "#b07a45"} stroke={dark} strokeWidth="2" />
+        <rect x="61" y="124" width="21" height="10" rx="4" fill={gold ? "#f5c518" : green ? "#365314" : "#b07a45"} stroke={dark} strokeWidth="2" />
+        {/* tronco: camiseta + suspensório */}
+        <rect x="38" y="52" width="44" height="46" rx="13" fill={shirt} stroke={dark} strokeWidth="2.4" />
+        <path d="M46 54 L54 96 M74 54 L66 96" stroke={gold ? "#b45309" : green ? "#365314" : "#a06a35"} strokeWidth="5" strokeLinecap="round" />
+        <rect x="38" y="90" width="44" height="8" fill={gold ? "#92400e" : green ? "#365314" : "#9a6a38"} />
+        <rect x="55" y="90" width="10" height="8" rx="2" fill={gold ? "#fde68a" : green ? "#a3e635" : "#3a3f47"} />
+        {/* braços */}
+        <path d="M40 60 Q26 76 34 94" fill="none" stroke={skin} strokeWidth="11" strokeLinecap="round" />
+        <path d="M80 60 Q94 76 86 94" fill="none" stroke={skin} strokeWidth="11" strokeLinecap="round" />
+        <circle cx="40" cy="58" r="8.5" fill={shirt} stroke={dark} strokeWidth="2" />
+        <circle cx="80" cy="58" r="8.5" fill={shirt} stroke={dark} strokeWidth="2" />
+        {/* fuzil atravessado */}
+        <g transform="rotate(24 60 84)">
+          <rect x="24" y="79" width="58" height="9" rx="4" fill={gold ? "#eab308" : "#22262e"} stroke={dark} strokeWidth="1.6" />
+          <rect x="80" y="81" width="18" height="5" rx="2" fill={gold ? "#facc15" : "#39404d"} />
+          <rect x="48" y="87" width="8" height="13" rx="2" fill={gold ? "#b45309" : "#161a20"} transform="rotate(14 52 88)" />
+          <rect x="52" y="73" width="12" height="6" rx="2" fill={gold ? "#b45309" : "#161a20"} />
+        </g>
+        <circle cx="36" cy="96" r="6" fill={gold ? "#eab308" : green ? "#14532d" : "#141519"} stroke={dark} strokeWidth="1.6" />
+        <circle cx="86" cy="96" r="6" fill={gold ? "#eab308" : green ? "#14532d" : "#141519"} stroke={dark} strokeWidth="1.6" />
+        {/* cabeça: capacete militar camuflado com aba e
+            jugular, olhos e máscara embaixo */}
+        <circle cx="60" cy="34" r="19" fill={skin} stroke={dark} strokeWidth="2.4" />
+        {/* jugular do capacete descendo pro queixo */}
+        <path
+          d="M40 36 Q43 50 53 55 M80 36 Q77 50 67 55"
+          fill="none"
+          stroke={helmetDark}
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+        <rect x="44" y="43" width="32" height="13" rx="6.5" fill={gold ? "#f59e0b" : green ? "#14532d" : "#101114"} />
+        {/* casco do capacete com manchas camufladas */}
+        <path
+          d="M38.5 30 Q37 8 60 7 Q83 8 81.5 30 Q60 23.5 38.5 30 Z"
+          fill={helmet}
+          stroke={dark}
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+        />
+        <ellipse cx="48" cy="16.5" rx="7" ry="4" fill={helmetBlotch} transform="rotate(-18 48 16.5)" />
+        <ellipse cx="70.5" cy="14" rx="6" ry="3.5" fill={helmetLight} transform="rotate(14 70.5 14)" />
+        <ellipse cx="62" cy="21.5" rx="7.5" ry="3.4" fill={helmetBlotch} transform="rotate(-6 62 21.5)" />
+        <ellipse cx="43.5" cy="24.5" rx="4.4" ry="2.7" fill={helmetLight} transform="rotate(-24 43.5 24.5)" />
+        <ellipse cx="76" cy="22.5" rx="4.2" ry="2.6" fill={helmetBlotch} transform="rotate(20 76 22.5)" />
+        {/* costura do meio + brilho no casco */}
+        <path d="M60 7.6 Q58.4 15 60 23" fill="none" stroke={helmetDark} strokeWidth="2" opacity=".65" />
+        <path
+          d="M45.5 21.5 Q47.5 12 56 9.6"
+          fill="none"
+          stroke="rgba(255,255,255,.4)"
+          strokeWidth="3.4"
+          strokeLinecap="round"
+        />
+        {/* aba do capacete */}
+        <ellipse cx="60" cy="29.5" rx="25.5" ry="5.2" fill={helmetDark} stroke={dark} strokeWidth="2" />
+        <path
+          d="M41 27.6 Q60 23.4 79 27.6"
+          fill="none"
+          stroke={helmetLight}
+          strokeWidth="1.8"
+          opacity=".75"
+          strokeLinecap="round"
+        />
+        {/* protetores laterais sobre as orelhas */}
+        <rect x="36.4" y="27" width="7.4" height="11.5" rx="3.4" fill={helmetDark} stroke={dark} strokeWidth="1.8" />
+        <rect x="76.2" y="27" width="7.4" height="11.5" rx="3.4" fill={helmetDark} stroke={dark} strokeWidth="1.8" />
+        <circle cx="52" cy="39" r="2.6" fill="#1c1410" />
+        <circle cx="68" cy="39" r="2.6" fill="#1c1410" />
+        <path d="M46 35.8 L57 37.6 M74 35.8 L63 37.6" stroke={dark} strokeWidth="2.6" strokeLinecap="round" />
+        {gold && (
+          <g>
+            <path
+              d="M42 20 L46 6 L54 16 L60 3 L66 16 L74 6 L78 20 Z"
+              fill="#facc15"
+              stroke="#92400e"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            <circle cx="52" cy="15" r="2.6" fill="#38bdf8" />
+            <circle cx="60" cy="12" r="2.8" fill="#f472b6" />
+            <circle cx="68" cy="15" r="2.6" fill="#a78bfa" />
+          </g>
+        )}
+      </svg>
+    );
+  }
+  if (id === "raposa") {
+    // Raposa Brava: laranjinha de focinho e bochecha brancos,
+    // orelha pontuda de ponta escura e rabo bem peludo com a
+    // ponta branca aparecendo do lado do corpo.
+    return (
+      <svg viewBox="0 0 120 140" className={className} aria-hidden="true">
+        {/* rabo peludo do lado, com a ponta branca */}
+        <path
+          d="M82 122 Q114 116 110 78 Q108 58 94 52 Q104 82 88 104 Q80 114 82 122 Z"
+          fill="#ea580c"
+          stroke="#7c2d12"
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M110 78 Q108 58 94 52 Q100 66 99 82 Q105 82 110 78 Z"
+          fill="#fff7ed"
+          stroke="#7c2d12"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        {/* corpinho laranja com barriga branca */}
+        <ellipse cx="58" cy="104" rx="27" ry="29" fill="#f97316" stroke="#7c2d12" strokeWidth="2.4" />
+        <ellipse cx="58" cy="111" rx="16" ry="19" fill="#fff7ed" />
+        {/* patinhas de baixo escuras, igual à raposa de verdade */}
+        <ellipse cx="40" cy="131" rx="11" ry="6.5" fill="#292524" stroke="#0c0a09" strokeWidth="2" />
+        <ellipse cx="76" cy="131" rx="11" ry="6.5" fill="#292524" stroke="#0c0a09" strokeWidth="2" />
+        <path d="M36 128 v5 M43 128 v5 M72 128 v5 M79 128 v5" stroke="rgba(255,255,255,.35)" strokeWidth="1.6" strokeLinecap="round" />
+        {/* braços pra baixo segurando a arma, patinha escura */}
+        <AnimalArms cx={58} arm="#f97316" outline="#7c2d12" paw="#292524" />
+        {/* coleirinha verde-azulada com sininho */}
+        <path d="M40 78 Q58 88 76 78" fill="none" stroke="#0f766e" strokeWidth="5" strokeLinecap="round" />
+        <circle cx="58" cy="85" r="4.6" fill="#facc15" stroke="#92400e" strokeWidth="1.4" />
+        {/* orelhas pontudas de ponta escura */}
+        <path d="M28 40 L20 6 L52 22 Z" fill="#f97316" stroke="#7c2d12" strokeWidth="2.4" strokeLinejoin="round" />
+        <path d="M88 40 L96 6 L64 22 Z" fill="#f97316" stroke="#7c2d12" strokeWidth="2.4" strokeLinejoin="round" />
+        <path d="M20 6 L27 20 L35 14 Z" fill="#292524" />
+        <path d="M96 6 L89 20 L81 14 Z" fill="#292524" />
+        <path d="M31 33 L27 16 L45 24 Z" fill="#ffedd5" />
+        <path d="M85 33 L89 16 L71 24 Z" fill="#ffedd5" />
+        {/* cabecinha laranja com bochecha e focinho brancos */}
+        <ellipse cx="58" cy="52" rx="35" ry="31" fill="#f97316" stroke="#7c2d12" strokeWidth="2.4" />
+        <path d="M25 58 L14 66 L27 70 Z M91 58 L102 66 L89 70 Z" fill="#fff7ed" stroke="#7c2d12" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M30 62 Q58 48 86 62 Q84 82 58 84 Q32 82 30 62 Z" fill="#fff7ed" />
+        <ellipse cx="44" cy="36" rx="13" ry="7" fill="rgba(255,255,255,.28)" transform="rotate(-18 44 36)" />
+        {/* olhos âmbar bem espertos, sobrancelha de brava */}
+        <ellipse cx="43" cy="51" rx="8.2" ry="9.2" fill="#f59e0b" stroke="#7c2d12" strokeWidth="1.6" />
+        <ellipse cx="73" cy="51" rx="8.2" ry="9.2" fill="#f59e0b" stroke="#7c2d12" strokeWidth="1.6" />
+        <ellipse cx="43" cy="51" rx="2.2" ry="6.6" fill="#0b0b0d" />
+        <ellipse cx="73" cy="51" rx="2.2" ry="6.6" fill="#0b0b0d" />
+        <circle cx="40" cy="46" r="1.8" fill="rgba(255,255,255,.95)" />
+        <circle cx="70" cy="46" r="1.8" fill="rgba(255,255,255,.95)" />
+        <path d="M33 39 L52 44 M83 39 L64 44" stroke="#7c2d12" strokeWidth="3.4" strokeLinecap="round" />
+        {/* focinho: nariz preto e boquinha esperta */}
+        <path d="M52 66 h12 l-6 7 Z" fill="#17181d" stroke="#0c0a09" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M58 73 q0 4 -5 4.5 M58 73 q0 4 5 4.5" fill="none" stroke="rgba(41,37,36,.65)" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === "robo") {
+    // Robô Neon: metal cinza-azulado, visor escuro com olhos
+    // ciano brilhando, anteninha com bolinha de luz, núcleo
+    // aceso no peito e detalhe neon nos pés e nos ombros.
+    const metal = `url(#metal-${uid})`;
+    return (
+      <svg viewBox="0 0 120 140" className={className} aria-hidden="true">
+        <defs>
+          <linearGradient id={`metal-${uid}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#e2e8f0" />
+            <stop offset=".45" stopColor="#94a3b8" />
+            <stop offset="1" stopColor="#475569" />
+          </linearGradient>
+          <radialGradient id={`core-${uid}`} cx=".4" cy=".35" r=".9">
+            <stop offset="0" stopColor="#ecfeff" />
+            <stop offset=".45" stopColor="#22d3ee" />
+            <stop offset="1" stopColor="#0369a1" />
+          </radialGradient>
+        </defs>
+        <ellipse cx="60" cy="134" rx="32" ry="5" fill="rgba(0,0,0,.4)" />
+        {/* perninhas e pés de metal com faixa neon */}
+        <rect x="42" y="108" width="13" height="18" rx="5" fill={metal} stroke="#1e293b" strokeWidth="2" />
+        <rect x="65" y="108" width="13" height="18" rx="5" fill={metal} stroke="#1e293b" strokeWidth="2" />
+        <rect x="36" y="124" width="24" height="11" rx="5" fill="#1e293b" stroke="#0f172a" strokeWidth="2" />
+        <rect x="60" y="124" width="24" height="11" rx="5" fill="#1e293b" stroke="#0f172a" strokeWidth="2" />
+        <rect x="39" y="128" width="18" height="3" rx="1.5" fill="#22d3ee" />
+        <rect x="63" y="128" width="18" height="3" rx="1.5" fill="#22d3ee" />
+        {/* bracinhos articulados */}
+        <path d="M38 82 Q24 92 28 108" fill="none" stroke="#1e293b" strokeWidth="14" strokeLinecap="round" />
+        <path d="M38 82 Q24 92 28 108" fill="none" stroke="#94a3b8" strokeWidth="10" strokeLinecap="round" />
+        <path d="M82 82 Q96 92 92 108" fill="none" stroke="#1e293b" strokeWidth="14" strokeLinecap="round" />
+        <path d="M82 82 Q96 92 92 108" fill="none" stroke="#94a3b8" strokeWidth="10" strokeLinecap="round" />
+        <circle cx="29" cy="111" r="7" fill={metal} stroke="#1e293b" strokeWidth="2" />
+        <circle cx="91" cy="111" r="7" fill={metal} stroke="#1e293b" strokeWidth="2" />
+        <path d="M25 111 h8 M87 111 h8" stroke="#22d3ee" strokeWidth="2.4" strokeLinecap="round" />
+        {/* corpo de metal com núcleo neon no peito */}
+        <rect x="34" y="74" width="52" height="42" rx="14" fill={metal} stroke="#1e293b" strokeWidth="2.4" />
+        <rect x="34" y="74" width="52" height="12" rx="6" fill="rgba(255,255,255,.35)" />
+        <circle cx="60" cy="94" r="11" fill="#0f172a" stroke="#22d3ee" strokeWidth="2" />
+        <circle cx="60" cy="94" r="7" fill={`url(#core-${uid})`} />
+        <circle cx="57.5" cy="91.5" r="2" fill="rgba(255,255,255,.95)" />
+        <path d="M42 108 h10 M68 108 h10" stroke="rgba(15,23,42,.55)" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="43" cy="82" r="2.6" fill="#f472b6" />
+        <circle cx="77" cy="82" r="2.6" fill="#facc15" />
+        {/* ombreiras com luzinha */}
+        <circle cx="35" cy="78" r="10" fill={metal} stroke="#1e293b" strokeWidth="2.2" />
+        <circle cx="85" cy="78" r="10" fill={metal} stroke="#1e293b" strokeWidth="2.2" />
+        <circle cx="35" cy="78" r="3.4" fill="#22d3ee" />
+        <circle cx="85" cy="78" r="3.4" fill="#22d3ee" />
+        {/* arminha ciano/neon atravessada no corpo, nas
+            mãozinhas de metal — combina com as luzes dele */}
+        <g transform="rotate(20 60 104)">
+          <rect x="30" y="99" width="52" height="9" rx="4" fill="#164e63" stroke="#22d3ee" strokeWidth="2" />
+          <rect x="34" y="101" width="42" height="2.6" rx="1.3" fill="#67e8f9" />
+          <rect x="80" y="100.5" width="15" height="6" rx="2.5" fill="#0e7490" stroke="#22d3ee" strokeWidth="1.6" />
+          <rect x="92" y="99.5" width="4" height="8" rx="1.6" fill="#a5f3fc" />
+          <rect x="50" y="107" width="8" height="12" rx="2" fill="#155e75" stroke="#22d3ee" strokeWidth="1.4" transform="rotate(14 54 108)" />
+          <rect x="54" y="93" width="11" height="6" rx="2" fill="#164e63" stroke="#22d3ee" strokeWidth="1.4" />
+          <circle cx="62" cy="96" r="1.8" fill="#ecfeff" />
+        </g>
+        <circle cx="37" cy="96" r="6.4" fill={metal} stroke="#1e293b" strokeWidth="2" />
+        <circle cx="85" cy="112" r="6.4" fill={metal} stroke="#1e293b" strokeWidth="2" />
+        <path d="M33.5 96 h7 M81.5 112 h7" stroke="#22d3ee" strokeWidth="2.2" strokeLinecap="round" />
+        {/* pescoço */}
+        <rect x="52" y="66" width="16" height="10" rx="3" fill="#475569" stroke="#1e293b" strokeWidth="1.8" />
+        <path d="M52 70 h16" stroke="#22d3ee" strokeWidth="2" />
+        {/* anteninha com bolinha de luz */}
+        <path d="M60 22 Q60 12 68 8" fill="none" stroke="#475569" strokeWidth="4" strokeLinecap="round" />
+        <circle cx="70" cy="8" r="9" fill="rgba(34,211,238,.3)" />
+        <circle cx="70" cy="8" r="5" fill="#22d3ee" stroke="#0369a1" strokeWidth="1.6" />
+        <circle cx="68.4" cy="6.4" r="1.6" fill="#ecfeff" />
+        {/* tampinhas de ouvido de metal */}
+        <circle cx="25" cy="46" r="8" fill={metal} stroke="#1e293b" strokeWidth="2.2" />
+        <circle cx="95" cy="46" r="8" fill={metal} stroke="#1e293b" strokeWidth="2.2" />
+        <circle cx="25" cy="46" r="3.2" fill="#22d3ee" />
+        <circle cx="95" cy="46" r="3.2" fill="#22d3ee" />
+        {/* cabecinha quadrada de metal com visor neon */}
+        <rect x="28" y="20" width="64" height="50" rx="16" fill={metal} stroke="#1e293b" strokeWidth="2.6" />
+        <rect x="28" y="20" width="64" height="14" rx="7" fill="rgba(255,255,255,.4)" />
+        <rect x="36" y="34" width="48" height="24" rx="12" fill="#0b1220" stroke="#22d3ee" strokeWidth="2" />
+        <rect x="44" y="42" width="10" height="8" rx="4" fill="#22d3ee" />
+        <rect x="66" y="42" width="10" height="8" rx="4" fill="#22d3ee" />
+        <circle cx="47" cy="44.5" r="1.6" fill="#ecfeff" />
+        <circle cx="69" cy="44.5" r="1.6" fill="#ecfeff" />
+        {/* boquinha de gradezinha */}
+        <path d="M50 63 h20 M54 60.5 v5 M60 60.5 v5 M66 60.5 v5" stroke="rgba(15,23,42,.65)" strokeWidth="2.2" strokeLinecap="round" />
+        <circle cx="38" cy="27" r="2" fill="rgba(15,23,42,.5)" />
+        <circle cx="82" cy="27" r="2" fill="rgba(15,23,42,.5)" />
+      </svg>
     );
   }
   const panda = id === "panda";
@@ -3237,25 +3536,8 @@ function CharacterPreview({
   // braço do gatinho preto um tiquinho mais claro que o corpo,
   // pra aparecer contra o fundo escuro do cartão
   const arm = panda ? "#17181d" : white ? fur : "#2b2e36";
-  const furHi = panda || white ? "#ffffff" : "#454a57";
-  const furLo = panda || white ? "#cbd5e1" : "#050607";
-  const furG = `url(#fur-${uid})`;
-  const bellyG = `url(#belly-${uid})`;
   return (
     <svg viewBox="0 0 120 140" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id={`fur-${uid}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor={furHi} />
-          <stop offset=".5" stopColor={fur} />
-          <stop offset="1" stopColor={furLo} />
-        </linearGradient>
-        <radialGradient id={`belly-${uid}`} cx=".4" cy=".3" r=".95">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset=".55" stopColor={belly} />
-          <stop offset="1" stopColor={panda || white ? "#cbd5e1" : "#101116"} />
-        </radialGradient>
-      </defs>
-      <ellipse cx="60" cy="136" rx="32" ry="5" fill="rgba(0,0,0,.45)" />
       {/* rabinho do lado */}
       {!panda && (
         <path
@@ -3267,11 +3549,8 @@ function CharacterPreview({
         />
       )}
       {/* corpinho */}
-      <ellipse cx="60" cy="104" rx="27" ry="29" fill={furG} stroke={furDark} strokeWidth="2.4" />
-      <ellipse cx="60" cy="110" rx="16" ry="19" fill={bellyG} />
-      {/* fios de pelo: luz de um lado, sombra do outro */}
-      <path d="M38 88 Q35 104 39 120" fill="none" stroke="rgba(255,255,255,.30)" strokeWidth="2" strokeLinecap="round" />
-      <path d="M82 88 Q85 104 81 120" fill="none" stroke="rgba(0,0,0,.35)" strokeWidth="2" strokeLinecap="round" />
+      <ellipse cx="60" cy="104" rx="27" ry="29" fill={fur} stroke={furDark} strokeWidth="2.4" />
+      <ellipse cx="60" cy="110" rx="16" ry="19" fill={belly} />
       {/* patinhas de baixo */}
       <ellipse cx="42" cy="131" rx="11" ry="6.5" fill={panda ? "#17181d" : fur} stroke={furDark} strokeWidth="2" />
       <ellipse cx="78" cy="131" rx="11" ry="6.5" fill={panda ? "#17181d" : fur} stroke={furDark} strokeWidth="2" />
@@ -3317,16 +3596,14 @@ function CharacterPreview({
         </>
       ) : (
         <>
-          <path d="M30 38 L24 8 L52 22 Z" fill={furG} stroke={furDark} strokeWidth="2.4" strokeLinejoin="round" />
-          <path d="M90 38 L96 8 L68 22 Z" fill={furG} stroke={furDark} strokeWidth="2.4" strokeLinejoin="round" />
+          <path d="M30 38 L24 8 L52 22 Z" fill={fur} stroke={furDark} strokeWidth="2.4" strokeLinejoin="round" />
+          <path d="M90 38 L96 8 L68 22 Z" fill={fur} stroke={furDark} strokeWidth="2.4" strokeLinejoin="round" />
           <path d="M33 32 L29.5 16 L46 24 Z" fill="#f9a8c9" />
           <path d="M87 32 L90.5 16 L74 24 Z" fill="#f9a8c9" />
         </>
       )}
       {/* cabecinha grande */}
-      <ellipse cx="60" cy="52" rx="35" ry="31" fill={furG} stroke={furDark} strokeWidth="2.4" />
-      <path d="M31 40 Q28 58 36 72" fill="none" stroke="rgba(255,255,255,.28)" strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M89 40 Q92 58 84 72" fill="none" stroke="rgba(0,0,0,.32)" strokeWidth="2.4" strokeLinecap="round" />
+      <ellipse cx="60" cy="52" rx="35" ry="31" fill={fur} stroke={furDark} strokeWidth="2.4" />
       {!panda && !white && (
         <ellipse cx="46" cy="36" rx="13" ry="7" fill="rgba(255,255,255,.14)" transform="rotate(-18 46 36)" />
       )}
@@ -3762,31 +4039,6 @@ function BravoGame() {
   const [homeMode, setHomeMode] = useState<
     "bot" | "local" | "online" | "sala"
   >("online");
-  // dois tipos de ranqueada (v226), escolhidos no lobby:
-  // "bot" contra a IA, "online" só contra pessoa real.
-  // Pontos/histórico/Top separados por modo. O modo
-  // escolhido fica salvo no perfil (settings.rankedKind):
-  // é ele que decide qual patente/pontos o menu mostra, e
-  // sair e reabrir o jogo mantém a patente colocada no menu
-  // em vez de voltar sempre pra Ranqueada Online.
-  const [rankedKind, setRankedKind] = useState<RankedKind>(
-    () => settings.rankedKind,
-  );
-  const rankedKindRef = useRef(rankedKind);
-  rankedKindRef.current = rankedKind;
-  const pickRankedKind = useCallback((kind: RankedKind) => {
-    setRankedKind(kind);
-    rankedKindRef.current = kind;
-    updateSettings({ rankedKind: kind });
-    // grava na conta na hora, sem esperar o salvamento
-    // agendado: sair do jogo logo depois de tocar no modo
-    // não perde a escolha (e a cópia no aparelho segura
-    // mesmo se a rede não deixar gravar agora)
-    void flushProfileSettings();
-  }, []);
-  const [topMode, setTopMode] = useState<RankedKind>("online");
-  const topModeRef = useRef(topMode);
-  topModeRef.current = topMode;
   // desenho do visual equipado (soldado, animal ou Ninja),
   // salvo no perfil; o do vermelho é o visual do segundo
   // jogador do X1 Local, escolhido na mesma lista unificada
@@ -3830,10 +4082,9 @@ function BravoGame() {
   const [difficulty, setDifficulty] = useState<Difficulty>(
     () => settings.difficulty,
   );
-  // dificuldade do Bot escolhida só na tela Contra Bot
-  // (Fácil/Normal/Difícil; no lobby não tem mais seletor):
-  // vale na hora e fica salva no perfil; a Ranqueada segue
-  // automática pela patente
+  // nível do Bot escolhido no menu (pílulas Fácil/Normal/
+  // Difícil) ou nos Ajustes: vale na hora e fica salvo na
+  // perfil; a Ranqueada segue automática pela patente
   const pickDifficulty = useCallback((value: Difficulty) => {
     setDifficulty(value);
     updateSettings({ difficulty: value });
@@ -3842,22 +4093,7 @@ function BravoGame() {
   const [joinCode, setJoinCode] = useState("");
   // busca de partida online (matchmaking): procurando adversário agora
   const [searching, setSearching] = useState(false);
-  // busca em andamento é de qual ranqueada: bot conta 10s e
-  // entra contra a IA; online procura pessoa real por 20s
-  const [searchKind, setSearchKind] = useState<RankedKind>("online");
-  const searchKindRef = useRef<RankedKind>("online");
-  // online procurou 20s e não achou ninguém: fica na tela
-  // da busca mostrando "Adversário não encontrado", sem
-  // cair pra IA e sem perder ponto
-  const [searchNotFound, setSearchNotFound] = useState(false);
   const [searchSecs, setSearchSecs] = useState(0);
-  // COMEÇAR apertado com o resultado da ranqueada anterior
-  // ainda registrando no servidor: guarda o tipo escolhido e
-  // entra sozinho assim que o registro fechar, em vez de o
-  // botão parecer morto (o aviso dessa trava não aparecia na
-  // tela da ranqueada e nada acontecia ao apertar)
-  const [rankedWaiting, setRankedWaiting] = useState<RankedKind | null>(null);
-  const rankedWaitStartRef = useRef<(kind: RankedKind) => void>(() => {});
   const searchIdRef = useRef(0);
   const searchStartRef = useRef(0);
   const searchStartDateRef = useRef(0);
@@ -3997,17 +4233,9 @@ function BravoGame() {
   // rendeu (+pontos, -pontos ou 0 no piso de 1.000), pra tela final
   const tokenRef = useRef(loadToken());
   const [points, setPoints] = useState<number>(() => loadPoints());
-  // pontos da Ranqueada Contra Bot, separados dos do Online
-  const [pointsBot, setPointsBot] = useState<number>(
-    () => savedGame.pointsBot ?? loadPoints(),
-  );
-  const pointsBotRef = useRef<number | null>(null);
-  if (pointsBotRef.current === null) pointsBotRef.current = pointsBot;
   // XP do nível do perfil (servidor manda; aqui é só o cache pra
   // mostrar nome + patente + nível lá em cima já na abertura)
   const [profileXp, setProfileXp] = useState<number>(() => loadXp());
-  const profileXpRef = useRef<number | null>(null);
-  if (profileXpRef.current === null) profileXpRef.current = profileXp;
   // XP só sobe na mesma conta: sync com cópia velha do
   // servidor não derruba o nível na tela. `force` é a troca
   // de conta (adotar o perfil que entrou, mesmo com XP menor
@@ -4019,7 +4247,6 @@ function BravoGame() {
       const next = force
         ? incoming
         : Math.max(incoming, savedGame.xp ?? 0);
-      profileXpRef.current = next;
       setProfileXp(next);
       try {
         savedGame.xp = next;
@@ -4084,61 +4311,8 @@ function BravoGame() {
     },
     [],
   );
-  const [botWins, setBotWins] = useState<number>(
-    () => savedGame.winsBot ?? loadRecordCount("wins"),
-  );
-  const [botLosses, setBotLosses] = useState<number>(
-    () => savedGame.lossesBot ?? loadRecordCount("losses"),
-  );
-  const applyBotRecord = useCallback(
-    (
-      wins: number | null | undefined,
-      losses: number | null | undefined,
-      force = false,
-    ) => {
-      if (wins !== null && wins !== undefined && Number.isFinite(wins)) {
-        const incoming = Math.max(0, Math.floor(wins));
-        const next = force
-          ? incoming
-          : Math.max(incoming, savedGame.winsBot ?? 0);
-        setBotWins(next);
-        savedGame.winsBot = next;
-      }
-      if (losses !== null && losses !== undefined && Number.isFinite(losses)) {
-        const incoming = Math.max(0, Math.floor(losses));
-        const next = force
-          ? incoming
-          : Math.max(incoming, savedGame.lossesBot ?? 0);
-        setBotLosses(next);
-        savedGame.lossesBot = next;
-      }
-    },
-    [],
-  );
   const pointsRef = useRef<number | null>(null);
   if (pointsRef.current === null) pointsRef.current = points;
-  // pontos do modo: Online e Bot separados, nunca misturam
-  const pointsForKind = useCallback(
-    (kind: RankedKind): number =>
-      normalizePoints(
-        (kind === "bot" ? pointsBotRef.current : pointsRef.current) ??
-          START_POINTS,
-      ),
-    [],
-  );
-  const setPointsForKind = useCallback((kind: RankedKind, total: number) => {
-    const next = normalizePoints(total);
-    if (kind === "bot") {
-      pointsBotRef.current = next;
-      setPointsBot(next);
-      savedGame.pointsBot = next;
-    } else {
-      pointsRef.current = next;
-      setPoints(next);
-      savedGame.points = next;
-    }
-    return next;
-  }, []);
   // resultado da última partida ranqueada, fotografado na hora em
   // que os pontos são dados: a tela final anima a partir daqui e
   // nenhuma atualização posterior de pontos quebra a contagem
@@ -4175,15 +4349,6 @@ function BravoGame() {
     playerId: number | null;
     position: number | null;
     returnTo: "ranking" | "friends";
-    // modo do Top de onde ele foi aberto (pontos/histórico
-    // mostrados são desse modo) + números do outro modo
-    mode?: RankedKind;
-    pointsBot?: number;
-    winsBot?: number;
-    lossesBot?: number;
-    pointsOnline?: number;
-    winsOnline?: number;
-    lossesOnline?: number;
   } | null>(null);
   const [rankBusy, setRankBusy] = useState(false);
   const [rankError, setRankError] = useState("");
@@ -4295,7 +4460,7 @@ function BravoGame() {
     // só na abertura: depois o campo é do jogador
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // conta criada/senha definida no menu principal vira toast
+  // boas-vindas/perfil criada no menu principal vira toast
   // discreto flutuando sobre a arte (não empurra nada do
   // layout) e some sozinho em 3 segundos; tocar nele fecha
   // antes. Fora do menu (perfis) o aviso fica como está.
@@ -4362,7 +4527,6 @@ function BravoGame() {
         .saveProfile({
           profileKey: proof.profileKey,
           points: total,
-          pointsBot: pointsBotRef.current ?? total,
         })
         .catch(() => {});
     },
@@ -4378,8 +4542,7 @@ function BravoGame() {
   }, [saveProfilePoints]);
   // manda nome + pontos pro servidor e guarda a tabela que volta;
   // sem internet só falha em silêncio (o próximo sync acerta)
-  const syncProfile = useCallback(
-    async (name: string, total: number, mode?: RankedKind) => {
+  const syncProfile = useCallback(async (name: string, total: number) => {
     // abandono da chave do perfil anterior ainda descontando: mandar o
     // total antigo pro ranking ressuscitaria os pontos
     if (rankedGateRef.current) return null;
@@ -4391,8 +4554,6 @@ function BravoGame() {
         token: tokenRef.current,
         name,
         points: total,
-        pointsBot: pointsBotRef.current ?? total,
-        mode: mode ?? topModeRef.current,
         ...(proof.profileKey ? { profileKey: proof.profileKey } : {}),
         country: countryRef.current,
       });
@@ -4406,18 +4567,7 @@ function BravoGame() {
         meEntry.name.trim().toLowerCase() === name.trim().toLowerCase()
       ) {
         applyProfileXp(res.myXp);
-        // zero das estatísticas online do dono: o servidor
-        // avisa e o histórico dele vale como veio (0), sem o
-        // "só sobe" daqui segurar as vitórias antigas na
-        // tela — era isso que mantinha 7V no Render mesmo
-        // com o servidor já zerado. Bot segue só subindo.
-        applyOnlineRecord(
-          res.myWins,
-          res.myLosses,
-          res.myCountry,
-          res.myOnlineStatsReset === true,
-        );
-        applyBotRecord(res.myWinsBot, res.myLossesBot);
+        applyOnlineRecord(res.myWins, res.myLosses, res.myCountry);
       }
       if (res.nameReserved) {
         // nome já é de um perfil (ou tá cortado): o servidor não
@@ -4448,23 +4598,17 @@ function BravoGame() {
     } catch {
       return null;
     }
-    },
-    [profileProof, applyProfileXp, applyOnlineRecord, applyBotRecord],
-  );
+  }, [profileProof, applyProfileXp, applyOnlineRecord]);
   // trava pra partido contar pontos uma vez só (o sync online repete
   // o fim de partida várias vezes; partida nova libera de novo)
   const pointsAwardedRef = useRef(false);
   // adota o total que o servidor devolveu depois de aplicar o
   // ganho/perda da ranqueada: é a pontuação nova, já descontada
   const adoptServerPoints = useCallback(
-    (
-      total: number,
-      delta?: number,
-      xp?: number,
-      xpGain?: number,
-      kind: RankedKind = "online",
-    ) => {
-      const next = setPointsForKind(kind, total);
+    (total: number, delta?: number, xp?: number, xpGain?: number) => {
+      const next = normalizePoints(total);
+      pointsRef.current = next;
+      setPoints(next);
       pointsSeqRef.current += 1;
       if (delta !== undefined) {
         setPointsResult({
@@ -4477,8 +4621,13 @@ function BravoGame() {
       }
       pendingProfileSaveRef.current = null;
       applyProfileXp(xp);
+      try {
+        savedGame.points = next;
+      } catch {
+        /* sem salvar, vale só nesta abertura */
+      }
     },
-    [applyProfileXp, setPointsForKind],
+    [applyProfileXp],
   );
   const rankedArgs = useCallback(
     (pending: RankedPending) => ({
@@ -4529,38 +4678,14 @@ function BravoGame() {
           saveRankedPending(null);
         }
         // adota o total do servidor, menos se outra partida já
-        // mexeu nos pontos enquanto o aviso ia e voltava. XP e
-        // histórico entram sempre (só sobem na mesma conta):
-        // partida fechada pela varredura/outro aviso volta com
-        // o XP dela e ele conta na tela/perfil na hora
-        if (res.ok) {
-          if (pending.kind === "bot") {
-            applyBotRecord(res.wins, res.losses);
-          } else {
-            // zero das estatísticas online do dono: histórico
-            // que recomeçou do 0 vale como veio do servidor,
-            // sem somar as vitórias antigas deste aparelho
-            applyOnlineRecord(
-              res.wins,
-              res.losses,
-              undefined,
-              res.onlineStatsReset === true,
-            );
-          }
-        }
-        if (res.ok && res.status !== "cancelled") applyProfileXp(res.xp);
+        // mexeu nos pontos enquanto o aviso ia e voltava
+        if (res.ok) applyOnlineRecord(res.wins, res.losses);
         if (
           res.ok &&
           (res.status === "won" || res.status === "lost" || res.status === "forfeited") &&
           pointsSeqRef.current === seqAtStart
         ) {
-          adoptServerPoints(
-            res.points,
-            res.delta,
-            res.xp,
-            res.xpGain,
-            pending.kind,
-          );
+          adoptServerPoints(res.points, res.delta, res.xp, res.xpGain);
         }
         return res;
       } catch {
@@ -4576,27 +4701,8 @@ function BravoGame() {
       });
       return run;
     },
-    [
-      rankedArgs,
-      adoptServerPoints,
-      applyOnlineRecord,
-      applyBotRecord,
-      applyProfileXp,
-    ],
+    [rankedArgs, adoptServerPoints, applyOnlineRecord],
   );
-  // desfecho que o servidor ainda não fechou (vitória rápida
-  // na trava anti-hacker, rede falhou): tenta de novo a cada
-  // 8s em qualquer tela — antes só tentava no menu, e quem
-  // ficava na tela final/perfil via pontos sem o XP contar
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      const retry = rankedRetryRef.current;
-      if (retry) {
-        void settleRankedOnServer(retry.action, retry.pending, retry.outcome);
-      }
-    }, 8_000);
-    return () => window.clearInterval(id);
-  }, [settleRankedOnServer]);
   // registra a ranqueada no servidor na hora em que ela começa:
   // é esse registro que faz fechar o jogo no meio descontar a
   // derrota mesmo sem voltar pro menu. Se o fechamento da
@@ -4650,14 +4756,9 @@ function BravoGame() {
   const applyMatchPoints = useCallback(
     (
       won: boolean,
-      opts?: {
-        skipServerSync?: boolean;
-        xpGain?: number;
-        kind?: RankedKind;
-      },
+      opts?: { skipServerSync?: boolean },
     ): { delta: number; total: number } => {
-      const kind = opts?.kind ?? "online";
-      const prev = pointsForKind(kind);
+      const prev = normalizePoints(pointsRef.current ?? START_POINTS);
       // ganho/perda conforme a patente atual: baixa ganha muito e
       // perde pouco; alta aperta. Piso de 1.000 (Bronze I)
       const current = rankOf(prev);
@@ -4665,54 +4766,34 @@ function BravoGame() {
         START_POINTS,
         prev + (won ? current.win : -current.loss),
       );
-      setPointsForKind(kind, next);
+      pointsRef.current = next;
+      setPoints(next);
       pointsSeqRef.current += 1;
-      // XP da partida já aparece na tela final e no nível do
-      // perfil (vitória +60, derrota jogada até o fim +25,
-      // abandono 0), sem esperar o servidor fechar o desfecho
-      // — ele pode demorar na trava de vitória rápida/rede, e
-      // era isso que fazia parecer que o XP não contava. Só a
-      // tela adianta: o cache salvo só grava quando o servidor
-      // confirma (applyProfileXp no settle), e se ele fechar
-      // diferente o próximo sync acerta o nível mostrado.
-      const xpGain = opts?.xpGain ?? 0;
-      const xpTotal = (profileXpRef.current ?? 0) + xpGain;
-      if (xpGain > 0) {
-        profileXpRef.current = xpTotal;
-        setProfileXp(xpTotal);
-      }
-      setPointsResult({
-        delta: next - prev,
-        total: next,
-        seq: pointsSeqRef.current,
-        xpGain,
-        xpTotal,
-      });
+      setPointsResult({ delta: next - prev, total: next, seq: pointsSeqRef.current });
       saveRankedPending(null);
       rankedMatchRef.current = null;
       rankedActiveRef.current = false;
+      try {
+        savedGame.points = next;
+      } catch {
+        /* sem salvar, vale só nesta abertura */
+      }
       if (!opts?.skipServerSync) {
         // já atualiza o ranking global e o perfil com o total novo
         const name = playerNameRef.current;
-        if (name) {
-          void syncProfile(name, pointsForKind("online"), kind);
-        }
-        saveProfilePoints(pointsForKind("online"));
+        if (name) void syncProfile(name, next);
+        saveProfilePoints(next);
       }
       return { delta: next - prev, total: next };
     },
-    [syncProfile, saveProfilePoints, pointsForKind, setPointsForKind],
+    [syncProfile, saveProfilePoints],
   );
   const awardPoints = useCallback(
     (won: boolean) => {
       if (pointsAwardedRef.current) return;
       pointsAwardedRef.current = true;
       const pending = rankedMatchRef.current;
-      applyMatchPoints(won, {
-        skipServerSync: !!pending?.matchId,
-        xpGain: won ? 60 : 25,
-        kind: pending?.kind ?? "online",
-      });
+      applyMatchPoints(won, { skipServerSync: !!pending?.matchId });
       if (pending?.matchId) {
         // pendência salva com o desfecho até o servidor
         // confirmar: fechar o jogo na tela final não desfaz
@@ -4743,11 +4824,9 @@ function BravoGame() {
     pointsAwardedRef.current = true;
     forfeitedRef.current = true;
     const pending = rankedMatchRef.current;
-    const kind = pending?.kind ?? "online";
-    const rankLabel = rankOf(pointsForKind(kind)).label;
+    const rankLabel = rankOf(pointsRef.current ?? START_POINTS).label;
     const res = applyMatchPoints(false, {
       skipServerSync: !!pending?.matchId,
-      kind,
     });
     showForfeitMsg(res, rankLabel, false);
     if (pending?.matchId) {
@@ -4764,7 +4843,7 @@ function BravoGame() {
         }
       });
     }
-  }, [applyMatchPoints, showForfeitMsg, settleRankedOnServer, pointsForKind]);
+  }, [applyMatchPoints, showForfeitMsg, settleRankedOnServer]);
   // perda devendo de abandono fechando o jogo (detectado ao abrir
   // ou ao começar outra partida): desconta no servidor e mostra
   // o aviso com a pontuação nova já descontada ao voltar
@@ -4822,18 +4901,10 @@ function BravoGame() {
     forfeitOwedRef.current = false;
     owedPendingRef.current = null;
     rankedGateRef.current = false;
-    const kind = pending?.kind ?? "online";
-    const rankLabel = rankOf(pointsForKind(kind)).label;
-    const res = applyMatchPoints(false, { kind });
+    const rankLabel = rankOf(pointsRef.current ?? START_POINTS).label;
+    const res = applyMatchPoints(false);
     showForfeitMsg(res, rankLabel, true);
-  }, [
-    applyMatchPoints,
-    showForfeitMsg,
-    settleRankedOnServer,
-    syncProfile,
-    saveProfilePoints,
-    pointsForKind,
-  ]);
+  }, [applyMatchPoints, showForfeitMsg, settleRankedOnServer, syncProfile, saveProfilePoints]);
   // começar outra partida (treino, local, busca nova, sala por
   // código) com ranqueada pendente de outra chave do perfil = abandonou
   // ela: perde a derrota no servidor, sem voltar pra sala dela
@@ -5469,9 +5540,9 @@ function BravoGame() {
         // o nome do rival real chega pelo sync (setOppName)
         myName: playerNameRef.current,
         myVerified: myVerifiedRef.current,
-        myReward: rewardForPoints(Math.max(pointsForKind("online"), pointsForKind("bot"))),
-        myCharacter: resolveLoadout(character, skin, Math.max(pointsForKind("online"), pointsForKind("bot")), Math.max(onlineWins, botWins)).character,
-        mySkin: resolveLoadout(character, skin, Math.max(pointsForKind("online"), pointsForKind("bot")), Math.max(onlineWins, botWins)).skin,
+        myReward: rewardForPoints(pointsRef.current ?? START_POINTS),
+        myCharacter: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).character,
+        mySkin: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).skin,
         weapon,
         fpsCap,
         graphics,
@@ -5827,18 +5898,10 @@ function BravoGame() {
     setRankError("");
     try {
       if (playerNameRef.current && !rankedGateRef.current) {
-        const res = await syncProfile(
-          playerNameRef.current,
-          pointsRef.current ?? START_POINTS,
-          topModeRef.current,
-        );
+        const res = await syncProfile(playerNameRef.current, pointsRef.current ?? START_POINTS);
         if (!res) throw new Error("sync");
       } else {
-        const board = await api.getLeaderboard({
-          token: tokenRef.current,
-          mode: topModeRef.current,
-          name: playerNameRef.current || undefined,
-        });
+        const board = await api.getLeaderboard({ token: tokenRef.current });
         setLeaderboard(board);
         const meEntry = board.players.find((pl) => pl.me);
         if (
@@ -5847,13 +5910,7 @@ function BravoGame() {
             playerNameRef.current.trim().toLowerCase()
         ) {
           applyProfileXp(board.myXp);
-          applyOnlineRecord(
-            board.myWins,
-            board.myLosses,
-            board.myCountry,
-            board.myOnlineStatsReset === true,
-          );
-          applyBotRecord(board.myWinsBot, board.myLossesBot);
+          applyOnlineRecord(board.myWins, board.myLosses, board.myCountry);
         }
       }
     } catch {
@@ -5861,9 +5918,9 @@ function BravoGame() {
     } finally {
       setRankBusy(false);
     }
-  }, [syncProfile, applyProfileXp, applyOnlineRecord, applyBotRecord]);
+  }, [syncProfile, applyProfileXp, applyOnlineRecord]);
 
-  // abrir o Top Global ou o perfil já busca os dados mais
+  // abrir o Top Regional ou o perfil já busca os dados mais
   // novos do servidor (tabela, vitórias/derrotas e país)
   useEffect(() => {
     if (
@@ -5871,7 +5928,7 @@ function BravoGame() {
       (menuView === "ranking" || menuView === "profile")
     )
       void refreshLeaderboard();
-  }, [screen, menuView, topMode, refreshLeaderboard]);
+  }, [screen, menuView, refreshLeaderboard]);
 
   // trocar o país do perfil: mostra na hora, guarda neste
   // aparelho e salva no perfil no servidor (vale em outro
@@ -6005,13 +6062,6 @@ function BravoGame() {
         playerId: card.playerId,
         position: null,
         returnTo: "friends",
-        mode: "online",
-        pointsBot: card.pointsBot,
-        winsBot: card.winsBot,
-        lossesBot: card.lossesBot,
-        pointsOnline: card.points,
-        winsOnline: card.wins,
-        lossesOnline: card.losses,
       });
     }
     setMenuView("profile");
@@ -6090,11 +6140,6 @@ function BravoGame() {
     setMusicOn(settings.musicOn);
     setArena(settings.arena);
     setDifficulty(settings.difficulty);
-    // modo ranqueado salvo no perfil: a patente do menu
-    // volta a que ele colocou (cópia do aparelho na hora,
-    // conta confirma logo em seguida)
-    setRankedKind(settings.rankedKind);
-    rankedKindRef.current = settings.rankedKind;
     setControlsLayout(loadControlsLayout());
     setControlsOpacity(loadControlsOpacity());
     setCharacter(loadCharacter("character"));
@@ -6116,12 +6161,6 @@ function BravoGame() {
         xp?: number;
         wins?: number;
         losses?: number;
-        // servidor avisou: histórico do online desta conta
-        // foi zerado a pedido do dono e vale como veio
-        onlineStatsReset?: boolean;
-        pointsBot?: number;
-        winsBot?: number;
-        lossesBot?: number;
         country?: string;
         playerId?: number | null;
       },
@@ -6131,12 +6170,6 @@ function BravoGame() {
     ) => {
       let total = normalizePoints(rawTotal);
       let adoptedStats = stats;
-      // zero das estatísticas online do dono adotado do
-      // servidor: o cache deste aparelho precisa gravar o
-      // zero por cima do histórico antigo (saveProgressCache
-      // com force abaixo), senão a trava de cópia velha
-      // guardava o 8V/1D aqui pra sempre
-      let ownerOnlineStatsResetAdopted = false;
       // Trava contra cópia velha ao reentrar (v215): se o
       // servidor devolver esta conta atrás em TUDO do
       // progresso que este aparelho já viu ela ter (pontos,
@@ -6153,82 +6186,14 @@ function BravoGame() {
           xp: Math.max(0, Math.floor(stats.xp ?? 0)),
           wins: Math.max(0, Math.floor(stats.wins ?? 0)),
           losses: Math.max(0, Math.floor(stats.losses ?? 0)),
-          pointsBot: normalizePoints(stats.pointsBot ?? total),
-          winsBot: Math.max(0, Math.floor(stats.winsBot ?? stats.wins ?? 0)),
-          lossesBot: Math.max(
-            0,
-            Math.floor(stats.lossesBot ?? stats.losses ?? 0),
-          ),
         };
-        // exceção da restauração pedida pelo dono
-        // (2026-12-29 à noite): a conta exata dele volta do
-        // servidor com a Ranqueada Contra Bot em Platina IV,
-        // 2.655 pontos — se este aparelho tinha total maior
-        // do modo bot guardado, o servidor está atrás SÓ nos
-        // pontos do bot (online, XP e histórico iguais ou na
-        // frente) e isso é a restauração valendo, não
-        // snapshot velho: adota os 2.655 em vez de
-        // ressuscitar o total anterior daqui. Cache com o
-        // 1.000 zerado também adota: servidor na frente no
-        // modo bot nunca é cópia velha.
-        const ownerBotAdjustment =
-          name
-            .trim()
-            .normalize("NFKD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .toLowerCase() === "danielserra" &&
-          fromServer.pointsBot === 2655 &&
-          cached !== null &&
-          (cached.pointsBot ?? cached.points) > 2655 &&
-          fromServer.points >= cached.points &&
-          fromServer.xp >= cached.xp &&
-          fromServer.wins >= cached.wins &&
-          fromServer.losses >= cached.losses &&
-          fromServer.winsBot >= (cached.winsBot ?? cached.wins) &&
-          fromServer.lossesBot >= (cached.lossesBot ?? cached.losses);
-        // exceção do zero das estatísticas online pedido
-        // pelo dono (2026-12-29): o servidor avisa
-        // (onlineStatsReset) que o histórico do online da
-        // conta exata dele foi zerado e vale como veio — sem
-        // o aviso, a comparação com o cache falhava quando
-        // os pontos do online também tinham zerado pra
-        // Bronze I (servidor "atrás" nos pontos e nas
-        // vitórias parecia snapshot velho) e o aparelho
-        // ressuscitava as 7 vitórias guardadas aqui, que foi
-        // o que manteve 7V/0D no Render. A comparação antiga
-        // fica como reserva pra servidor sem o aviso.
-        const ownerOnlineStatsReset =
-          stats.onlineStatsReset === true ||
-          (name
-            .trim()
-            .normalize("NFKD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .toLowerCase() === "danielserra" &&
-            fromServer.wins === 0 &&
-            fromServer.losses === 0 &&
-            cached !== null &&
-            (cached.wins > 0 || cached.losses > 0) &&
-            fromServer.points >= cached.points &&
-            fromServer.xp >= cached.xp &&
-            fromServer.pointsBot >= (cached.pointsBot ?? cached.points) &&
-            fromServer.winsBot >= (cached.winsBot ?? cached.wins) &&
-            fromServer.lossesBot >= (cached.lossesBot ?? cached.losses));
-        ownerOnlineStatsResetAdopted = ownerOnlineStatsReset;
-        if (
-          cached &&
-          !ownerBotAdjustment &&
-          !ownerOnlineStatsReset &&
-          progressIsStaleCopy(fromServer, cached)
-        ) {
+        if (cached && progressIsStaleCopy(fromServer, cached)) {
           total = normalizePoints(cached.points);
           adoptedStats = {
             ...stats,
             xp: cached.xp,
             wins: cached.wins,
             losses: cached.losses,
-            pointsBot: cached.pointsBot ?? cached.points,
-            winsBot: cached.winsBot ?? cached.wins,
-            lossesBot: cached.lossesBot ?? cached.losses,
           };
         }
       }
@@ -6264,40 +6229,16 @@ function BravoGame() {
         adoptedStats?.country,
         true,
       );
-      const totalBot = normalizePoints(adoptedStats?.pointsBot ?? total);
-      applyBotRecord(
-        adoptedStats?.winsBot ?? adoptedStats?.wins ?? 0,
-        adoptedStats?.lossesBot ?? adoptedStats?.losses ?? 0,
-        true,
-      );
-      saveProgressCache(
-        name,
-        {
-          points: total,
-          xp: Math.max(0, Math.floor(adoptedStats?.xp ?? 0)),
-          wins: Math.max(0, Math.floor(adoptedStats?.wins ?? 0)),
-          losses: Math.max(0, Math.floor(adoptedStats?.losses ?? 0)),
-          pointsBot: totalBot,
-          winsBot: Math.max(
-            0,
-            Math.floor(adoptedStats?.winsBot ?? adoptedStats?.wins ?? 0),
-          ),
-          lossesBot: Math.max(
-            0,
-            Math.floor(adoptedStats?.lossesBot ?? adoptedStats?.losses ?? 0),
-          ),
-        },
-        // zero das estatísticas online do dono: cache grava
-        // o 0 por cima do histórico antigo guardado aqui
-        ownerOnlineStatsResetAdopted,
-      );
+      saveProgressCache(name, {
+        points: total,
+        xp: Math.max(0, Math.floor(adoptedStats?.xp ?? 0)),
+        wins: Math.max(0, Math.floor(adoptedStats?.wins ?? 0)),
+        losses: Math.max(0, Math.floor(adoptedStats?.losses ?? 0)),
+      });
       setPlayerName(name);
       setNameDraft(name);
       pointsRef.current = total;
       setPoints(total);
-      pointsBotRef.current = totalBot;
-      setPointsBot(totalBot);
-      savedGame.pointsBot = totalBot;
       savedGame.savedProfileKey = profileKey;
       savedGame.playerName = name;
       savedGame.points = total;
@@ -6338,7 +6279,6 @@ function BravoGame() {
       applyProfileSettings,
       applyProfileXp,
       applyOnlineRecord,
-      applyBotRecord,
     ],
   );
 
@@ -6354,21 +6294,8 @@ function BravoGame() {
       xp: profileXp,
       wins: onlineWins,
       losses: onlineLosses,
-      pointsBot,
-      winsBot: botWins,
-      lossesBot: botLosses,
     });
-  }, [
-    loggedIn,
-    playerName,
-    points,
-    pointsBot,
-    profileXp,
-    onlineWins,
-    onlineLosses,
-    botWins,
-    botLosses,
-  ]);
+  }, [loggedIn, playerName, points, profileXp, onlineWins, onlineLosses]);
 
   // perfil salvo neste aparelho: busca nome, pontos e se já
   // tem senha. Com senha definida, abre o menu direto pela
@@ -6410,10 +6337,6 @@ function BravoGame() {
               xp: res.xp,
               wins: res.wins,
               losses: res.losses,
-              onlineStatsReset: res.onlineStatsReset,
-              pointsBot: res.pointsBot,
-              winsBot: res.winsBot,
-              lossesBot: res.lossesBot,
               country: res.country,
               playerId: res.playerId,
             },
@@ -6649,25 +6572,20 @@ function BravoGame() {
           xp: res.xp,
           wins: res.wins,
           losses: res.losses,
-          onlineStatsReset: res.onlineStatsReset,
-          pointsBot: res.pointsBot,
-          winsBot: res.winsBot,
-          lossesBot: res.lossesBot,
           country: res.country,
           playerId: res.playerId,
         },
         !res.created,
       );
       if (musicOn) startMenuMusicFromTap();
-      // sem aviso de "bem-vindo de volta" ao entrar: só conta
-      // criada / senha definida avisam, porque é informação
-      // que ele precisa guardar (senha)
+      // aviso curto e dispensável sobre o menu (não empurra o
+      // JOGAR pra fora da tela)
       setProfileMsg(
         res.created
           ? `Conta criada, ${res.name}! Guarda tua senha — é ela que abre teu perfil em outro celular. ✖`
           : res.passwordDefined
             ? `Senha definida, ${res.name}! Agora é só entrar com esse nome e senha em qualquer celular. Teus pontos e teu HUD continuaram. ✖`
-            : "",
+            : `Bem-vindo de volta, ${res.name}! Teu perfil continua de onde estava. ✖`,
       );
     } catch (err) {
       setProfileError(profileActionErrorMessage(err));
@@ -6979,9 +6897,9 @@ function BravoGame() {
       myName: playerNameRef.current,
       oppName: botName,
       myVerified: myVerifiedRef.current,
-        myReward: rewardForPoints(Math.max(pointsForKind("online"), pointsForKind("bot"))),
-        myCharacter: resolveLoadout(character, skin, Math.max(pointsForKind("online"), pointsForKind("bot")), Math.max(onlineWins, botWins)).character,
-        mySkin: resolveLoadout(character, skin, Math.max(pointsForKind("online"), pointsForKind("bot")), Math.max(onlineWins, botWins)).skin,
+        myReward: rewardForPoints(pointsRef.current ?? START_POINTS),
+        myCharacter: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).character,
+        mySkin: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).skin,
       weapon,
       fpsCap,
       graphics,
@@ -7062,7 +6980,6 @@ function BravoGame() {
       "gata-branca",
       "panda",
       "raposa",
-      "bebe-stive",
       "robo",
     ];
     const pickChar = () =>
@@ -7075,9 +6992,9 @@ function BravoGame() {
       localSlot: 0,
       myName: playerNameRef.current,
       myVerified: myVerifiedRef.current,
-      myReward: rewardForPoints(Math.max(pointsForKind("online"), pointsForKind("bot"))),
-      myCharacter: resolveLoadout(character, skin, Math.max(pointsForKind("online"), pointsForKind("bot")), Math.max(onlineWins, botWins)).character,
-      mySkin: resolveLoadout(character, skin, Math.max(pointsForKind("online"), pointsForKind("bot")), Math.max(onlineWins, botWins)).skin,
+      myReward: rewardForPoints(pointsRef.current ?? START_POINTS),
+      myCharacter: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).character,
+      mySkin: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).skin,
       weapon,
       fpsCap,
       graphics,
@@ -7105,110 +7022,53 @@ function BravoGame() {
     setScreen("bot");
   };
 
-  // ---------- os dois tipos de ranqueada (v226) ----------
-  // RANQUEADA CONTRA BOT: COMEÇAR conta 10s e entra direto contra a
-  // IA no nível da patente do modo bot (nome brasileiro, sem
-  // "BOT"), valendo pontos/XP do modo bot. RANQUEADA ONLINE:
-  // procura pessoa real por 20s; se não achar, mostra
-  // "Adversário não encontrado" — nunca cai pra IA e não
-  // perde ponto. Cancelar qualquer busca também não perde:
-  // nada foi registrado ainda.
+  // ---------- busca da Ranqueada online ----------
+  // COMEÇAR procura outro jogador de verdade por até 10
+  // segundos; se não achar ninguém, cai contra a IA no nível
+  // da patente (nome brasileiro, sem "BOT" no nome). Cancelar
+  // na busca não perde pontos: nada foi registrado ainda.
   //
   // O prazo NÃO depende de um relógio só: é conferido por
   // quadros, intervalo e timer, nos dois relógios do aparelho
   // (performance.now e Date.now) — relógio congelado já travou
   // espera no celular, com o contador parado e sem entrar em
   // partida nenhuma.
-  const enterRankedBot = (id: number) => {
-    if (searchIdRef.current !== id) return;
-    searchIdRef.current += 1;
-    setSearching(false);
-    startBot(pointsForKind("bot"));
-  };
-  const onlineNotFound = (id: number) => {
+  const fallBackToBot = (id: number) => {
     if (searchIdRef.current !== id) return;
     searchIdRef.current += 1;
     void api.cancelMatch({ token: tokenRef.current }).catch(() => {});
     setSearching(false);
-    setSearchNotFound(true);
+    startBot(pointsRef.current ?? START_POINTS);
   };
   searchFallbackRef.current = () => {
-    if (!searching) return;
-    if (searchKindRef.current === "bot") {
-      enterRankedBot(searchIdRef.current);
-    } else {
-      onlineNotFound(searchIdRef.current);
-    }
+    if (searching) fallBackToBot(searchIdRef.current);
   };
 
-  // resultado da ranqueada anterior ainda registrando no
-  // servidor (vitória na trava de tempo, rede lenta): começar
-  // outra agora misturaria os pontos e o servidor fecharia a
-  // antiga como abandono. Em vez de o COMEÇAR não fazer nada,
-  // ele espera o registro fechar e entra sozinho (efeito
-  // abaixo), com o aviso visível na tela da ranqueada.
-  // Pendência sem nada devendo não trava ninguém.
-  const rankedGateBlocked = (kind: RankedKind): boolean => {
-    if (owedPendingRef.current && !forfeitOwedRef.current) {
-      owedPendingRef.current = null;
-    }
-    if (!rankedRetryRef.current && !owedPendingRef.current) return false;
-    applyOwedForfeit();
-    const retry = rankedRetryRef.current;
-    if (retry) {
-      void settleRankedOnServer(retry.action, retry.pending, retry.outcome);
-    }
-    setRankedWaiting(kind);
-    setError(
-      "Registrando o resultado da última ranqueada no servidor… entra sozinho já já, sem apertar de novo.",
-    );
-    return true;
-  };
-
-  // Ranqueada Contra Bot: contagem de 10s na tela da ranqueada e
-  // entra contra a IA. Só com perfil aberto, igual à Online.
-  const startRankedBot = () => {
-    unlockAudio();
-    if (!requireProfileForRanked("play")) return;
-    if (rankedGateBlocked("bot")) return;
-    if (searching) return;
-    setRankedWaiting(null);
-    setError("");
-    setSearchNotFound(false);
-    searchIdRef.current += 1;
-    searchStartRef.current = performance.now();
-    searchStartDateRef.current = Date.now();
-    searchKindRef.current = "bot";
-    setSearchKind("bot");
-    setSearchSecs(0);
-    setSearching(true);
-  };
-
-  // Ranqueada Online: COMEÇAR entra na fila do servidor
+  // Ranqueada online: COMEÇAR entra na fila do servidor
   // (findMatch) e espera parear com outro jogador (pollMatch,
-  // espera longa no servidor) por até 20s. Pareou: entra na
-  // sala ranqueada contra a pessoa. Não pareou: "Adversário
-  // não encontrado", sem IA e sem perder ponto. Vale
-  // pontos/XP/patente do modo online, e o Top Global Online
-  // é a disputa entre contas reais, uma linha por conta.
+  // espera longa no servidor). Pareou: entra na sala ranqueada
+  // contra a pessoa. Não pareou em 10 segundos: o prazo da
+  // busca cai contra a IA. Vale pontos/XP/patente pela tabela
+  // da patente atual nos dois casos, e o Top Regional é a
+  // disputa entre contas reais, uma linha por conta.
   const startRankedOnline = () => {
     unlockAudio();
     // Ranqueada online só com perfil aberto: sem perfil,
     // aparece a tela de Entrar/Criar Conta e a busca nem começa
     if (!requireProfileForRanked("play")) return;
     // resultado da ranqueada anterior ainda registrando no
-    // servidor: espera ele fechar e entra sozinho, com aviso
-    if (rankedGateBlocked("online")) return;
+    // servidor: espera ele fechar pra não misturar as partidas
+    if (rankedRetryRef.current || owedPendingRef.current) {
+      applyOwedForfeit();
+      setError("Espera um pouquinho: o resultado da última ranqueada ainda tá registrando no servidor. Tenta de novo já já!");
+      return;
+    }
     if (searching) return;
-    setRankedWaiting(null);
     setError("");
-    setSearchNotFound(false);
     searchIdRef.current += 1;
     const id = searchIdRef.current;
     searchStartRef.current = performance.now();
     searchStartDateRef.current = Date.now();
-    searchKindRef.current = "online";
-    setSearchKind("online");
     setSearchSecs(0);
     setSearching(true);
     const enterMatched = (code: string, slot: number, matchedArena: ArenaId) => {
@@ -7251,7 +7111,7 @@ function BravoGame() {
           return;
         }
         // na fila: espera o servidor parear, em esperas longas
-        // de até 4s, até o prazo de 20s mostrar que não achou
+        // de até 4s, até o prazo de 10s cair contra a IA
         while (searchIdRef.current === id) {
           const poll = await api.pollMatch({
             token: tokenRef.current,
@@ -7265,64 +7125,23 @@ function BravoGame() {
           if (poll.status === "gone") return;
         }
       } catch {
-        // sem conexão na busca: o prazo de 20s encerra com
-        // "Adversário não encontrado", sem cair pra IA
+        // sem conexão na busca: o prazo de 10s ainda cai contra
+        // a IA, igual a não achar ninguém
       }
     })();
   };
   // quem entrou na conta pela trava da ranqueada já cai direto
-  // na busca do tipo escolhido no lobby
-  rankedPlayRef.current = () =>
-    rankedKindRef.current === "bot" ? startRankedBot() : startRankedOnline();
-  const startRanked = () =>
-    rankedKind === "bot" ? startRankedBot() : startRankedOnline();
-  rankedWaitStartRef.current = (kind) =>
-    kind === "bot" ? startRankedBot() : startRankedOnline();
+  // na busca online
+  rankedPlayRef.current = () => startRankedOnline();
 
-  // COMEÇAR esperando o registro da ranqueada anterior
-  // fechar: confere a cada segundo e entra sozinho assim que
-  // liberar. Sair da tela da ranqueada cancela a espera;
-  // depois de 90s sem liberar (sem conexão), avisa e devolve
-  // o botão pra tentar de novo.
-  useEffect(() => {
-    if (!rankedWaiting) return;
-    const kind = rankedWaiting;
-    const startedAt = Date.now();
-    const id = window.setInterval(() => {
-      if (menuView !== "online") {
-        setRankedWaiting(null);
-        return;
-      }
-      if (owedPendingRef.current && !forfeitOwedRef.current) {
-        owedPendingRef.current = null;
-      }
-      if (!rankedRetryRef.current && !owedPendingRef.current) {
-        setRankedWaiting(null);
-        setError("");
-        rankedWaitStartRef.current(kind);
-      } else if (Date.now() - startedAt > 90_000) {
-        setRankedWaiting(null);
-        setError(
-          "O resultado da última ranqueada ainda não registrou. Confere a internet e toca em COMEÇAR de novo!",
-        );
-      }
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [rankedWaiting, menuView]);
-
-  // contador da busca + prazo (bot 10s entra na IA; online
-  // 20s mostra "Adversário não encontrado"), conferido por
+  // contador da busca + prazo pra cair contra o Bot, conferido por
   // vários relógios ao mesmo tempo (quadros, intervalo e timer do
   // prazo, nos dois relógios do aparelho): um relógio só já ficou
   // congelado no celular com o contador parado e a busca nunca
   // entrava em partida. Voltou de segundo plano com o prazo
-  // vencido? Resolve na hora, sem esperar o servidor.
+  // vencido? Cai contra o Bot na hora, sem esperar o servidor.
   useEffect(() => {
     if (!searching) return;
-    const limitMs =
-      searchKindRef.current === "bot"
-        ? RANKED_BOT_COUNTDOWN_MS
-        : RANKED_ONLINE_SEARCH_MS;
     let raf = 0;
     let lastSecs = -1;
     const checkDeadline = () => {
@@ -7331,12 +7150,12 @@ function BravoGame() {
         performance.now() - searchStartRef.current,
         Date.now() - searchStartDateRef.current,
       );
-      const secs = Math.min(limitMs / 1000, Math.floor(elapsed / 1000));
+      const secs = Math.min(RANKED_SEARCH_MS / 1000, Math.floor(elapsed / 1000));
       if (secs !== lastSecs) {
         lastSecs = secs;
         setSearchSecs(secs);
       }
-      if (elapsed >= limitMs) {
+      if (elapsed >= RANKED_SEARCH_MS) {
         searchFallbackRef.current();
         return true;
       }
@@ -7349,7 +7168,7 @@ function BravoGame() {
     const interval = window.setInterval(checkDeadline, 250);
     const remaining = Math.max(
       0,
-      limitMs -
+      RANKED_SEARCH_MS -
         Math.max(
           performance.now() - searchStartRef.current,
           Date.now() - searchStartDateRef.current,
@@ -7376,13 +7195,7 @@ function BravoGame() {
     unlockAudio();
     searchIdRef.current += 1;
     setSearching(false);
-    setSearchNotFound(false);
-    setRankedWaiting(null);
-    // cancelar não perde ponto em nenhum dos dois tipos;
-    // só a busca online tem fila no servidor pra sair
-    if (searchKindRef.current === "online") {
-      void api.cancelMatch({ token: tokenRef.current }).catch(() => {});
-    }
+    void api.cancelMatch({ token: tokenRef.current }).catch(() => {});
   };
 
   const pickRedWeapon = (w: WeaponId) => {
@@ -7416,9 +7229,9 @@ function BravoGame() {
       // cadastrado continua "VERMELHO" na barrinha
       myName: playerNameRef.current,
       myVerified: myVerifiedRef.current,
-        myReward: rewardForPoints(Math.max(pointsForKind("online"), pointsForKind("bot"))),
-        myCharacter: resolveLoadout(character, skin, Math.max(pointsForKind("online"), pointsForKind("bot")), Math.max(onlineWins, botWins)).character,
-        mySkin: resolveLoadout(character, skin, Math.max(pointsForKind("online"), pointsForKind("bot")), Math.max(onlineWins, botWins)).skin,
+        myReward: rewardForPoints(pointsRef.current ?? START_POINTS),
+        myCharacter: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).character,
+        mySkin: resolveLoadout(character, skin, pointsRef.current ?? START_POINTS, onlineWins).skin,
       weapon,
       fpsCap,
       graphics,
@@ -7430,8 +7243,8 @@ function BravoGame() {
       oppCharacter: resolveLoadout(
         redCharacter,
         "padrao",
-        Math.max(pointsForKind("online"), pointsForKind("bot")),
-        Math.max(onlineWins, botWins),
+        pointsRef.current ?? START_POINTS,
+        onlineWins,
       ).character,
       onLocalMatchEnd: (winner, me, opp) => {
         // mesmo celular é amistoso: não conta pontos nem patente
@@ -7466,7 +7279,6 @@ function BravoGame() {
     setHomeMode("online");
     setMenuView("online");
     if (wasRanked) {
-      pickRankedKind("online");
       startRankedOnline();
     } else {
       await createRoom();
@@ -7477,14 +7289,12 @@ function BravoGame() {
     if (botEnd?.duo) {
       startDuo();
     } else if (botEnd?.ranked) {
-      // Ranqueada Contra Bot: revanche (só na derrota) é nova
-      // contagem da Ranqueada Contra Bot, nunca treino disfarçado
-      // nem busca online
+      // caiu contra a IA na busca: revanche é nova busca
+      // ranqueada, nunca treino disfarçado
       backToMenu();
       setHomeMode("online");
-      pickRankedKind("bot");
       setMenuView("online");
-      startRankedBot();
+      startRankedOnline();
     } else {
       startBot();
     }
@@ -7823,8 +7633,7 @@ function BravoGame() {
           </p>
 
           <p className="lobby-footer-credit nick-footer">
-            Rush Strike · Jogo criado por Daniel Serra · {GAME_VERSION} ·{" "}
-            {BUILD_MARKER}
+            Rush Strike · Jogo criado por Daniel Serra · {GAME_VERSION}
           </p>
         </form>
       </div>
@@ -7835,14 +7644,10 @@ function BravoGame() {
   // ou contra o Bot da busca): sair perde os pontos de derrota da
   // patente, e a confirmação de sair avisa o valor exato que sai
   // (no piso de 1.000 a perda real é menor, até zero)
-  const bestPoints = Math.max(points, pointsBot);
-  const rankedWins = Math.max(onlineWins, botWins);
-  const liveRankedPoints =
-    screen === "bot" && botRanked ? pointsBot : points;
-  const currentRank = rankOf(liveRankedPoints);
+  const currentRank = rankOf(points);
   const rankedLossNow = Math.min(
     currentRank.loss,
-    Math.max(0, liveRankedPoints - START_POINTS),
+    Math.max(0, points - START_POINTS),
   );
   const onlineRankedLive =
     screen === "online" &&
@@ -7860,7 +7665,7 @@ function BravoGame() {
   // caiu de patente, entra o Soldado Bravo até subir de novo
   // (a escolha continua guardada no perfil)
   const { character: effectiveCharacter, skin: effectiveSkin } =
-    resolveLoadout(character, skin, bestPoints, rankedWins);
+    resolveLoadout(character, skin, points, onlineWins);
   const equippedVisualId: VisualId =
     effectiveSkin === "dourada"
       ? "dourada"
@@ -8135,7 +7940,7 @@ function BravoGame() {
         <img
           src={
             {
-              classica: arenaBaseMilitarImg,
+              classica: arenaNeonImg,
               "ferro-velho": arenaFerroVelhoImg,
               "pos-apocalipse": arenaApocalipseImg,
               "porto-pirata": arenaPortoPirataImg,
@@ -8291,9 +8096,7 @@ function BravoGame() {
               <div className="lobby-tint" aria-hidden="true" />
               <div className="home-menu">
                 {(() => {
-                  const lobbyPoints =
-                    rankedKind === "bot" ? pointsBot : points;
-                  const rank = rankOf(lobbyPoints);
+                  const rank = rankOf(points);
                   const lvl = profileLevel(profileXp);
                   const modes = [
                     {
@@ -8311,6 +8114,13 @@ function BravoGame() {
                       aria: "X1 Local, dois jogadores no mesmo dispositivo",
                     },
                     {
+                      id: "online" as const,
+                      label: "Ranqueada",
+                      sub: "Vale rank",
+                      icon: "globo" as LobbyIconName,
+                      aria: "Ranqueada online, valendo rank",
+                    },
+                    {
                       id: "sala" as const,
                       label: "Sala X1",
                       sub: "Com código",
@@ -8319,14 +8129,14 @@ function BravoGame() {
                     },
                   ];
                   const selectedMode =
-                    modes.find((m) => m.id === homeMode) ?? modes[0]!;
+                    modes.find((m) => m.id === homeMode) ?? modes[2]!;
                   const arenas = [
                     {
                       id: "classica" as const,
-                      label: "Base no Deserto",
-                      img: arenaBaseMilitarImg,
-                      icon: "escudo" as LobbyIconName,
-                      color: "#b7c26a",
+                      label: "Neon",
+                      img: arenaNeonImg,
+                      icon: "raio" as LobbyIconName,
+                      color: "#22d3ee",
                     },
                     {
                       id: "ferro-velho" as const,
@@ -8383,7 +8193,6 @@ function BravoGame() {
                       setError("");
                       setMenuView("sala");
                     } else if (requireProfileForRanked("view")) {
-                      setSearchNotFound(false);
                       setMenuView("online");
                     }
                   };
@@ -8454,10 +8263,10 @@ function BravoGame() {
                         </button>
                         <span
                           className="lobby-points"
-                          aria-label={`${fmtPoints(lobbyPoints)} pontos na Ranqueada ${rankedKind === "bot" ? "Contra Bot" : "Online"}`}
+                          aria-label={`${fmtPoints(points)} pontos`}
                         >
                           <LobbyIcon name="estrela" />
-                          {fmtPoints(lobbyPoints)}
+                          {fmtPoints(points)}
                           <small>Pontos</small>
                         </span>
                         <button
@@ -8535,15 +8344,14 @@ function BravoGame() {
                         <button
                           type="button"
                           className="lobby-side-btn"
-                          aria-label="Top Global, classificação dos melhores jogadores da Ranqueada Contra Bot e da Ranqueada Online"
+                          aria-label="Top Regional, classificação dos melhores jogadores"
                           onClick={() => {
                             unlockAudio();
-                            setTopMode(rankedKind);
                             setMenuView("ranking");
                           }}
                         >
                           <LobbyIcon name="trofeu" />
-                          <span>Top Global</span>
+                          <span>Top Regional</span>
                         </button>
                         <button
                           type="button"
@@ -8578,7 +8386,9 @@ function BravoGame() {
                       </div>
 
                       {/* painel de baixo: mapa, modo e JOGAR */}
-                      <div className="lobby-dock">
+                      <div
+                        className={`lobby-dock${homeMode === "bot" ? " has-difficulty" : ""}`}
+                      >
                         <div className="lobby-dock-head">
                           <span>Arena da 1ª rodada</span>
                           <small>Muda a cada rodada</small>
@@ -8649,57 +8459,43 @@ function BravoGame() {
                               <small>{m.sub}</small>
                             </button>
                           ))}
-                          {/* fileira de modos só com BOT,
-                              X1 LOCAL e SALA X1: apertar só
-                              seleciona, JOGAR abre a tela do
-                              modo. Ranqueada não fica aqui —
-                              ela mora nos dois botões logo
-                              abaixo, sempre visíveis */}
+                          {/* SALA X1 é o 4º modo da lista
+                              acima (v204): apertar só seleciona,
+                              JOGAR abre a SALA PRIVADA */}
                         </div>
 
-                        <div
-                          className="lobby-ranked-kind"
-                          role="group"
-                          aria-label="Tipo de ranqueada"
-                        >
-                          <button
-                            type="button"
-                            className={`lobby-ranked-kind-btn${homeMode === "online" && rankedKind === "bot" ? " on" : ""}`}
-                            aria-pressed={homeMode === "online" && rankedKind === "bot"}
-                            aria-label={`Ranqueada Contra Bot, valendo pontos e XP${homeMode === "online" && rankedKind === "bot" ? ", selecionada" : ""}`}
-                            onClick={() => {
-                              unlockAudio();
-                              setHomeMode("online");
-                              pickRankedKind("bot");
-                              setSearchNotFound(false);
-                            }}
+                        {homeMode === "bot" && (
+                          <div
+                            className="lobby-difficulty"
+                            role="group"
+                            aria-label="Nível do Bot"
                           >
-                            <LobbyIcon name="robo" />
-                            <span>
-                              <b>RANQUEADA CONTRA BOT</b>
+                            <span className="lobby-difficulty-label">
+                              Nível do Bot
                             </span>
-                          </button>
-                          <button
-                            type="button"
-                            className={`lobby-ranked-kind-btn${homeMode === "online" && rankedKind === "online" ? " on" : ""}`}
-                            aria-pressed={homeMode === "online" && rankedKind === "online"}
-                            aria-label={`Ranqueada Online, contra pessoas reais, valendo pontos e XP${homeMode === "online" && rankedKind === "online" ? ", selecionada" : ""}`}
-                            onClick={() => {
-                              unlockAudio();
-                              setHomeMode("online");
-                              pickRankedKind("online");
-                              setSearchNotFound(false);
-                            }}
-                          >
-                            <LobbyIcon name="globo" />
-                            <span>
-                              <b>RANQUEADA ONLINE</b>
-                              <small>
-                                Pessoas reais · ★ {fmtPoints(points)}
-                              </small>
-                            </span>
-                          </button>
-                        </div>
+                            {(
+                              [
+                                ["facil", "Fácil"],
+                                ["normal", "Normal"],
+                                ["dificil", "Difícil"],
+                              ] as [Difficulty, string][]
+                            ).map(([value, label]) => (
+                              <button
+                                key={value}
+                                type="button"
+                                className={`lobby-difficulty-btn${difficulty === value ? " on" : ""}`}
+                                aria-pressed={difficulty === value}
+                                aria-label={`Nível do Bot ${label}${difficulty === value ? ", selecionado" : ""}`}
+                                onClick={() => {
+                                  unlockAudio();
+                                  pickDifficulty(value);
+                                }}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
 
                         <div className="lobby-play-row">
                           <button
@@ -8709,7 +8505,7 @@ function BravoGame() {
                               homeMode === "bot"
                                 ? "Jogar contra o Bot: escolher arma e dificuldade"
                                 : homeMode === "online"
-                                  ? `Jogar Ranqueada ${rankedKind === "bot" ? "Contra Bot" : "Online"}: escolher a arma antes de começar`
+                                  ? "Jogar Ranqueada online: escolher a arma antes de começar"
                                   : homeMode === "sala"
                                     ? "Jogar Sala X1: abrir a Sala Privada pra criar com código ou entrar com o código de um amigo"
                                     : `Jogar ${selectedMode.aria}`
@@ -8719,11 +8515,7 @@ function BravoGame() {
                             <LobbyIcon name="play" className="lobby-play-icon" />
                             <span className="lobby-play-text">
                               <b>JOGAR</b>
-                              <small>
-                                {homeMode === "online"
-                                  ? `RANQUEADA ${rankedKind === "bot" ? "CONTRA BOT" : "ONLINE"}`
-                                  : selectedMode.label}
-                              </small>
+                              <small>{selectedMode.label}</small>
                             </span>
                           </button>
                         </div>
@@ -8732,8 +8524,7 @@ function BravoGame() {
                       {/* crédito e versão discretos no rodapé
                           da tela inicial, longe do logo */}
                       <p className="lobby-footer-credit">
-                        Jogo criado por Daniel Serra · {GAME_VERSION} ·{" "}
-                        {BUILD_MARKER}
+                        Jogo criado por Daniel Serra · {GAME_VERSION}
                       </p>
                     </>
                   );
@@ -8753,13 +8544,12 @@ function BravoGame() {
                     menuView === "profile" && viewedProfile
                       ? viewedProfile.returnTo === "friends"
                         ? "Voltar aos Amigos"
-                        : "Voltar ao Top Global"
+                        : "Voltar ao Top Regional"
                       : "Voltar ao menu"
                   }
                   onClick={() => {
                     unlockAudio();
-                    if (searching || rankedWaiting) cancelMatchmaking();
-                    setSearchNotFound(false);
+                    if (searching) cancelMatchmaking();
                     if (menuView === "profile" && viewedProfile) {
                       setMenuView(viewedProfile.returnTo);
                       setViewedProfile(null);
@@ -8796,10 +8586,7 @@ function BravoGame() {
               )}
               {menuView === "online" && (
                 <h1 className="game-title small ranked-title">
-                  RANQUEADA{" "}
-                  <span className="a">
-                    {rankedKind === "bot" ? "CONTRA BOT" : "ONLINE"}
-                  </span>
+                  RANQUEADA <span className="a">BR</span>
                 </h1>
               )}
               {menuView === "sala" && (
@@ -8809,7 +8596,7 @@ function BravoGame() {
               )}
               {menuView === "ranking" && (
                 <h1 className="game-title small">
-                  ⭐ TOP <span className="a">GLOBAL</span>
+                  ⭐ TOP <span className="a">REGIONAL</span>
                 </h1>
               )}
               {menuView === "friends" && (
@@ -8884,8 +8671,8 @@ function BravoGame() {
                       {VISUALS.filter((v) => {
                         const locked = !visualUnlocked(
                           v,
-                          bestPoints,
-                          rankedWins,
+                          points,
+                          onlineWins,
                         );
                         return visualFilter === "todos"
                           ? true
@@ -8895,8 +8682,8 @@ function BravoGame() {
                       }).map((v) => {
                         const locked = !visualUnlocked(
                           v,
-                          bestPoints,
-                          rankedWins,
+                          points,
+                          onlineWins,
                         );
                         const selected = equippedVisualId === v.id;
                         // soldados também levam a tag COMUM
@@ -8915,11 +8702,11 @@ function BravoGame() {
                           <button
                             key={v.id}
                             type="button"
-                            className={`character-card rarity-${rarityClass}${selected ? " on" : ""}${locked ? " locked" : ""}${v.id === "soldado-verde" ? " green" : ""}${v.id === "dourada" ? " gold" : ""}${v.id === "ninja" ? " ninja" : ""}${v.id === "bebe-stive" ? " bebe" : ""}`}
+                            className={`character-card rarity-${rarityClass}${selected ? " on" : ""}${locked ? " locked" : ""}${v.id === "soldado-verde" ? " green" : ""}${v.id === "dourada" ? " gold" : ""}${v.id === "ninja" ? " ninja" : ""}`}
                             aria-pressed={selected}
                             aria-label={
                               locked
-                                ? `${v.name}${v.rarity ? `, ${v.rarity.toLowerCase()}` : ""}, bloqueado. Libera chegando na patente ${v.unlockRank}, com ${fmtPoints(v.unlockPoints)} pontos${v.unlockWins !== null ? `, ou vencendo ${v.unlockWins} partidas na Ranqueada online (tu tem ${rankedWins})` : ""}. Faltam ${fmtPoints(Math.max(0, v.unlockPoints - bestPoints))} pontos.`
+                                ? `${v.name}${v.rarity ? `, ${v.rarity.toLowerCase()}` : ""}, bloqueado. Libera chegando na patente ${v.unlockRank}, com ${fmtPoints(v.unlockPoints)} pontos${v.unlockWins !== null ? `, ou vencendo ${v.unlockWins} partidas na Ranqueada online (tu tem ${onlineWins})` : ""}. Faltam ${fmtPoints(Math.max(0, v.unlockPoints - points))} pontos.`
                                 : selected
                                   ? `${v.name}${v.rarity ? `, ${v.rarity.toLowerCase()}` : ""}, visual equipado agora`
                                   : `Equipar ${v.name}${v.rarity ? `, ${v.rarity.toLowerCase()}` : ""}`
@@ -8943,23 +8730,21 @@ function BravoGame() {
                                 {displayRarity}
                               </span>
                             </span>
-                            {/* palco PRO de todos os personagens
-                                (estilo dos prompts do dono): disco
-                                de brilho e aro na cor de cada um,
-                                com faíscas subindo */}
                             <span
-                              className={`skin-aura-stage skin-aura-${v.id}`}
+                              className={`skin-aura-stage ${v.id === "dourada" ? "skin-aura-dourada" : v.id === "ninja" ? "skin-aura-ninja" : "skin-aura-padrao"}`}
                               aria-hidden="true"
                             >
-                              <>
-                                <i className="skin-spark s1" />
-                                <i className="skin-spark s2" />
-                                <i className="skin-spark s3" />
-                                <i className="skin-spark s4" />
-                              </>
+                              {(v.id === "dourada" || v.id === "ninja") && (
+                                <>
+                                  <i className="skin-spark s1" />
+                                  <i className="skin-spark s2" />
+                                  <i className="skin-spark s3" />
+                                  <i className="skin-spark s4" />
+                                </>
+                              )}
                               <CharacterPreview
                                 id={v.preview}
-                                className={`character-card-img${v.id === "dourada" ? " skin-fx-dourada" : v.id === "ninja" ? " skin-fx-ninja" : v.id === "bebe-stive" ? " skin-fx-bebe" : ""}`}
+                                className={`character-card-img${v.id === "dourada" ? " skin-fx-dourada" : v.id === "ninja" ? " skin-fx-ninja" : ""}`}
                               />
                             </span>
                             <b>{v.name}</b>
@@ -8967,7 +8752,7 @@ function BravoGame() {
                               {locked ? (
                                 <>
                                   <LobbyIcon name="cadeado" />
-                                  {`${v.unlockRank} · faltam ${fmtPoints(Math.max(0, v.unlockPoints - bestPoints))} pts`}
+                                  {`${v.unlockRank} · faltam ${fmtPoints(Math.max(0, v.unlockPoints - points))} pts`}
                                 </>
                               ) : selected ? (
                                 "✓ EQUIPADO"
@@ -8981,7 +8766,7 @@ function BravoGame() {
                     </div>
                     {visualFilter === "bloqueados" &&
                       VISUALS.every((v) =>
-                        visualUnlocked(v, bestPoints, rankedWins),
+                        visualUnlocked(v, points, onlineWins),
                       ) && (
                         <p className="card-note characters-note">
                           Nenhum visual bloqueado — tu liberou todos!
@@ -9010,64 +8795,25 @@ function BravoGame() {
                 {menuView === "online" && (
                   <section
                     className="card c1 ranked-screen"
-                    aria-label={`Ranqueada ${rankedKind === "bot" ? "Contra Bot" : "Online"}`}
+                    aria-label="Ranqueada online"
                   >
-                    {searching ||
-                    (searchNotFound && rankedKind === "online") ? (
+                    {searching ? (
                       <div className="ranked-searching">
-                        {searching ? (
-                          <>
-                            <div
-                              className="search-spinner"
-                              aria-hidden="true"
-                            />
-                            <p
-                              className="card-note search-note"
-                              role="timer"
-                              aria-label={
-                                searchKind === "bot"
-                                  ? `Entrando na partida contra a IA em ${Math.max(0, 10 - searchSecs)} segundos`
-                                  : `Procurando adversário há ${searchSecs} segundos`
-                              }
-                            >
-                              {searchKind === "bot"
-                                ? `Entrando na partida em ${Math.max(0, 10 - searchSecs)}s…`
-                                : `Procurando adversário… (${searchSecs}s)`}
-                            </p>
-                            <button
-                              type="button"
-                              className="ghost wide ranked-cancel"
-                              onClick={cancelMatchmaking}
-                            >
-                              ✖ CANCELAR BUSCA
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <span
-                              className="ranked-not-found-icon"
-                              aria-hidden="true"
-                            >
-                              <LobbyIcon name="alerta" />
-                            </span>
-                            <p
-                              role="alert"
-                              className="ranked-not-found-text"
-                            >
-                              <b>Falha na busca</b>
-                              <span>Adversário não encontrado</span>
-                            </p>
-                            <button
-                              type="button"
-                              className="big ranked-play ranked-retry"
-                              aria-label="Tentar de novo a busca da Ranqueada Online"
-                              onClick={() => startRankedOnline()}
-                            >
-                              <LobbyIcon name="atualizar" />
-                              TENTAR DE NOVO
-                            </button>
-                          </>
-                        )}
+                        <div className="search-spinner" aria-hidden="true" />
+                        <p
+                          className="card-note search-note"
+                          role="timer"
+                          aria-label={`Procurando adversário há ${searchSecs} segundos`}
+                        >
+                          Procurando adversário… ({searchSecs}s)
+                        </p>
+                        <button
+                          type="button"
+                          className="ghost wide ranked-cancel"
+                          onClick={cancelMatchmaking}
+                        >
+                          ✖ CANCELAR BUSCA
+                        </button>
                       </div>
                     ) : (
                       <>
@@ -9078,28 +8824,28 @@ function BravoGame() {
                           className="ranked-banner"
                           style={
                             {
-                              "--ranked-rank-color": rankOf(rankedKind === "bot" ? pointsBot : points).color,
+                              "--ranked-rank-color": rankOf(points).color,
                             } as CSSProperties
                           }
                         >
                           <RankEmblem
-                            name={rankOf(rankedKind === "bot" ? pointsBot : points).name}
-                            pips={rankOf(rankedKind === "bot" ? pointsBot : points).divIdx + 1}
+                            name={rankOf(points).name}
+                            pips={rankOf(points).divIdx + 1}
                             className="ranked-banner-emblem"
                           />
                           <div className="ranked-banner-text">
-                            <b>{rankOf(rankedKind === "bot" ? pointsBot : points).label}</b>
-                            <span>{fmtPoints(rankedKind === "bot" ? pointsBot : points)} Pontos · valendo rank</span>
+                            <b>{rankOf(points).label}</b>
+                            <span>{fmtPoints(points)} Pontos · valendo rank</span>
                           </div>
                           <div className="ranked-pills">
                             <span className="ranked-pill win">
-                              Vitória +{rankOf(rankedKind === "bot" ? pointsBot : points).win}
+                              Vitória +{rankOf(points).win}
                             </span>
                             <span className="ranked-pill loss">
-                              Derrota −{rankOf(rankedKind === "bot" ? pointsBot : points).loss}
+                              Derrota −{rankOf(points).loss}
                             </span>
                             <span className="ranked-pill loss">
-                              Abandono −{rankOf(rankedKind === "bot" ? pointsBot : points).loss}
+                              Abandono −{rankOf(points).loss}
                             </span>
                           </div>
                         </div>
@@ -9107,34 +8853,20 @@ function BravoGame() {
                           SUA ARMA
                         </span>
                         {weaponSeg(weapon, pickWeapon, "Sua arma", true)}
-                        {rankedKind === "bot" && (
-                          <p className="card-note ranked-profile-note">
-                            Contra a IA no nível da tua patente. Vale pontos
-                            e XP da Ranqueada Contra Bot.
-                          </p>
-                        )}
                         {!hasProfile && (
                           <p className="card-note ranked-profile-note">
-                            Pra jogar a Ranqueada é só entrar com teu
+                            Pra jogar a Ranqueada online é só entrar com teu
                             nome e senha: toca em COMEÇAR.
-                          </p>
-                        )}
-                        {error && (
-                          <p role="alert" className="menu-error">
-                            {error}
                           </p>
                         )}
                         <button
                           type="button"
                           className="big ranked-play"
-                          disabled={busy || rankedWaiting !== null}
-                          aria-label={`Começar a Ranqueada ${rankedKind === "bot" ? "Contra Bot" : "Online"}`}
-                          onClick={() => startRanked()}
+                          disabled={busy}
+                          onClick={() => startRankedOnline()}
                         >
-                          <LobbyIcon
-                            name={rankedKind === "bot" ? "robo" : "globo"}
-                          />
-                          {rankedWaiting ? "REGISTRANDO…" : "COMEÇAR"}
+                          <LobbyIcon name="globo" />
+                          COMEÇAR
                         </button>
                       </>
                     )}
@@ -9152,7 +8884,7 @@ function BravoGame() {
                       <img
                         src={
                           {
-                            classica: arenaBaseMilitarImg,
+                            classica: arenaNeonImg,
                             "ferro-velho": arenaFerroVelhoImg,
                             "pos-apocalipse": arenaApocalipseImg,
                             "porto-pirata": arenaPortoPirataImg,
@@ -9166,7 +8898,7 @@ function BravoGame() {
                         <b>
                           {
                             {
-                              classica: "Base no Deserto",
+                              classica: "Arena Neon",
                               "ferro-velho": "Ferro-Velho",
                               "pos-apocalipse": "Apocalipse",
                               "porto-pirata": "Porto Pirata",
@@ -9212,8 +8944,8 @@ function BravoGame() {
                       {VISUALS.map((v) => {
                         const blueLocked = !visualUnlocked(
                           v,
-                          bestPoints,
-                          rankedWins,
+                          points,
+                          onlineWins,
                         );
                         const blueEquipped = equippedVisualId === v.id;
                         return (
@@ -9274,15 +9006,15 @@ function BravoGame() {
                       ).map((v) => {
                         const redLocked = !visualUnlocked(
                           v,
-                          bestPoints,
-                          rankedWins,
+                          points,
+                          onlineWins,
                         );
                         const redEquipped =
                           resolveLoadout(
                             redCharacter,
                             "padrao",
-                            bestPoints,
-                            rankedWins,
+                            points,
+                            onlineWins,
                           ).character === v.preview;
                         return (
                           <button
@@ -9346,7 +9078,7 @@ function BravoGame() {
                       <img
                         src={
                           {
-                            classica: arenaBaseMilitarImg,
+                            classica: arenaNeonImg,
                             "ferro-velho": arenaFerroVelhoImg,
                             "pos-apocalipse": arenaApocalipseImg,
                             "porto-pirata": arenaPortoPirataImg,
@@ -9360,7 +9092,7 @@ function BravoGame() {
                         <b>
                           {
                             {
-                              classica: "Base no Deserto",
+                              classica: "Arena Neon",
                               "ferro-velho": "Ferro-Velho",
                               "pos-apocalipse": "Apocalipse",
                               "porto-pirata": "Porto Pirata",
@@ -9737,61 +9469,25 @@ function BravoGame() {
                 )}
 
                 {menuView === "ranking" && (
-                  <section
-                    className="card ranking"
-                    aria-label={`Top Global da Ranqueada ${topMode === "bot" ? "Contra Bot" : "Online"}`}
-                  >
-                    <div
-                      className="seg top-mode-tabs"
-                      role="group"
-                      aria-label="Top Global por tipo de ranqueada"
-                    >
-                      <button
-                        type="button"
-                        className={topMode === "bot" ? "on" : ""}
-                        aria-pressed={topMode === "bot"}
-                        aria-label={`Top Global da Ranqueada Contra Bot${topMode === "bot" ? ", selecionado" : ""}`}
-                        onClick={() => {
-                          unlockAudio();
-                          setTopMode("bot");
-                        }}
-                      >
-                        RANQUEADA CONTRA BOT
-                      </button>
-                      <button
-                        type="button"
-                        className={topMode === "online" ? "on" : ""}
-                        aria-pressed={topMode === "online"}
-                        aria-label={`Top Global da Ranqueada Online${topMode === "online" ? ", selecionado" : ""}`}
-                        onClick={() => {
-                          unlockAudio();
-                          setTopMode("online");
-                        }}
-                      >
-                        RANQUEADA ONLINE
-                      </button>
-                    </div>
+                  <section className="card ranking" aria-label="Top Regional de jogadores">
                     {(() => {
-                      const topPoints =
-                        topMode === "bot" ? pointsBot : points;
-                      const rank = rankOf(topPoints);
+                      const rank = rankOf(points);
                       return (
                         <>
-                          {/* teu banner da patente neste Top */}
+                          {/* teu banner da patente no Top Regional */}
                           <RankBanner
-                            points={topPoints}
+                            points={points}
                             name={playerName || "Bravo"}
                             verified={myVerified}
                             level={profileLevel(profileXp).level}
                           />
                           <p className="card-note rank-me">
-                            Você: {rank.label} · ⭐ {fmtPoints(topPoints)}{" "}
-                            pontos na Ranqueada{" "}
-                            {topMode === "bot" ? "Contra Bot" : "Online"}
+                            Você: {rank.label} · ⭐ {fmtPoints(points)}{" "}
+                            pontos
                             {leaderboard?.myPosition
-                              ? ` · posição #${leaderboard.myPosition} neste Top`
+                              ? ` · posição #${leaderboard.myPosition} no Top Regional`
                               : leaderboard
-                                ? ` · joga a Ranqueada ${topMode === "bot" ? "Contra Bot" : "Online"} pra entrar neste Top`
+                                ? " · joga a Ranqueada online pra entrar no Top Regional"
                                 : ""}
                             {rank.nextLabel
                               ? ` · faltam ${fmtPoints(rank.toNext)} pontos pra ${rank.nextLabel}`
@@ -9800,19 +9496,52 @@ function BravoGame() {
                         </>
                       );
                     })()}
+                    <p className="card-note">
+                      O Top Regional é a disputa entre jogadores de
+                      verdade: todo mundo joga a Ranqueada contra a IA
+                      e quem tem mais pontos fica na frente. Treino
+                      contra o robô, X1 Local e sala por código são
+                      amistosos e não contam pontos!
+                    </p>
                     {rankError && (
                       <p role="alert" className="menu-error">
                         {rankError}
                       </p>
                     )}
+                    <span className="field-label">👤 Teu perfil</span>
+                    <p className="card-note">
+                      Teu perfil fica salvo neste celular: patente,
+                      pontos e HUD continuam aqui toda vez que abrir
+                      o jogo neste aparelho.
+                    </p>
                     {savedProfileKey ? (
-                      <button
-                        type="button"
-                        className="ghost wide"
-                        onClick={switchProfiles}
-                      >
-                        Trocar de conta
-                      </button>
+                      <>
+                        <p className="card-note">
+                          ✅ Perfil aberto neste celular
+                          {playerName ? (
+                            <>
+                              :{" "}
+                              <b>
+                                {myVerified && <VerifiedBadge />}
+                                {playerName}
+                              </b>
+                            </>
+                          ) : (
+                            ""
+                          )}{" "}
+                          · patente e pontos salvando sozinhos a cada
+                          partida.
+                          {myVerified &&
+                            " Teu selo de verificado de influenciador aparece do lado do teu nome no ranking, no menu e nas partidas — só o teu perfil tem esse selo."}
+                        </p>
+                        <button
+                          type="button"
+                          className="ghost wide"
+                          onClick={switchProfiles}
+                        >
+                          Trocar de conta
+                        </button>
+                      </>
                     ) : (
                       <button
                         type="button"
@@ -9828,6 +9557,11 @@ function BravoGame() {
                     {profileError && (
                       <p role="alert" className="menu-error">
                         {profileError}
+                      </p>
+                    )}
+                    {profileMsg && (
+                      <p className="card-note" aria-live="polite">
+                        {profileMsg}
                       </p>
                     )}
                     <div className="rank-head">
@@ -9866,7 +9600,7 @@ function BravoGame() {
                               <button
                                 type="button"
                                 className="rank-row-btn"
-                                aria-label={`Ver o perfil de ${p.name}${p.me ? " (você)" : ""}: posição ${i + 1}, ${p.rank}, ${fmtPoints(p.points)} pontos${p.playerId ? `, ID ${p.playerId}` : ""}, ${countryName(p.country)}, ${played} partidas jogadas na Ranqueada ${topMode === "bot" ? "Contra Bot" : "Online"}, ${p.wins} vitórias e ${p.losses} derrotas. Toca pra abrir.`}
+                                aria-label={`Ver o perfil de ${p.name}${p.me ? " (você)" : ""}: posição ${i + 1}, ${p.rank}, ${fmtPoints(p.points)} pontos${p.playerId ? `, ID ${p.playerId}` : ""}, ${countryName(p.country)}, ${played} partidas jogadas na Ranqueada online, ${p.wins} vitórias e ${p.losses} derrotas. Toca pra abrir.`}
                                 onClick={() => {
                                   unlockAudio();
                                   setFriendsMsg("");
@@ -9884,7 +9618,6 @@ function BravoGame() {
                                       playerId: p.playerId,
                                       position: i + 1,
                                       returnTo: "ranking",
-                                      mode: topMode,
                                     });
                                   }
                                   setMenuView("profile");
@@ -9925,9 +9658,7 @@ function BravoGame() {
                       Patentes em ordem — da primeira até a maior
                     </span>
                     {(() => {
-                      const topPoints =
-                        topMode === "bot" ? pointsBot : points;
-                      const myRank = rankOf(topPoints);
+                      const myRank = rankOf(points);
                       const ladder = RANKS.flatMap((r) =>
                         r.divisions.map((d, divIdx) => ({
                           rankName: r.name,
@@ -9940,11 +9671,11 @@ function BravoGame() {
                       return (
                         <ol
                           className="rank-ladder"
-                          aria-label={`Patentes em ordem, divisão por divisão. Você está em ${myRank.label}, com ${fmtPoints(topPoints)} pontos.`}
+                          aria-label={`Patentes em ordem, divisão por divisão. Você está em ${myRank.label}, com ${fmtPoints(points)} pontos.`}
                         >
                           {ladder.map((step, i) => {
                             const isCurrent = i === myRank.level;
-                            const reached = topPoints >= step.min;
+                            const reached = points >= step.min;
                             const reward =
                               step.divIdx === 0
                                 ? RANK_REWARDS[step.rankName]
@@ -9955,7 +9686,7 @@ function BravoGame() {
                                 (v) =>
                                   v.unlockRank === step.rankName &&
                                   v.unlockWins !== null &&
-                                  rankedWins >= v.unlockWins,
+                                  onlineWins >= v.unlockWins,
                               );
                             return (
                               <li
@@ -9967,7 +9698,7 @@ function BravoGame() {
                                     : `${step.color}55`,
                                 }}
                                 aria-current={isCurrent ? "true" : undefined}
-                                aria-label={`${step.label}: ${fmtPoints(step.min)} pontos${isCurrent ? ` — você está aqui, com ${fmtPoints(topPoints)} pontos` : reached ? " — já conquistada" : ` — faltam ${fmtPoints(step.min - topPoints)} pontos`}${reward ? `. ${reward.title}. ${reward.desc} ${rewardUnlocked ? "Prêmio desbloqueado." : `Faltam ${fmtPoints(step.min - topPoints)} pontos pra desbloquear.`}` : ""}`}
+                                aria-label={`${step.label}: ${fmtPoints(step.min)} pontos${isCurrent ? ` — você está aqui, com ${fmtPoints(points)} pontos` : reached ? " — já conquistada" : ` — faltam ${fmtPoints(step.min - points)} pontos`}${reward ? `. ${reward.title}. ${reward.desc} ${rewardUnlocked ? "Prêmio desbloqueado." : `Faltam ${fmtPoints(step.min - points)} pontos pra desbloquear.`}` : ""}`}
                               >
                                 <RankEmblem
                                   name={step.rankName}
@@ -9980,10 +9711,10 @@ function BravoGame() {
                                   </b>
                                   <small>
                                     {isCurrent
-                                      ? `Você está aqui · ⭐ ${fmtPoints(topPoints)} pontos`
+                                      ? `Você está aqui · ⭐ ${fmtPoints(points)} pontos`
                                       : reached
                                         ? "✓ Já conquistada"
-                                        : `Faltam ${fmtPoints(step.min - topPoints)} pontos`}
+                                        : `Faltam ${fmtPoints(step.min - points)} pontos`}
                                   </small>
                                   {reward && (
                                     <small
@@ -9993,7 +9724,7 @@ function BravoGame() {
                                       {" — "}
                                       {rewardUnlocked
                                         ? "✓ desbloqueado"
-                                        : `faltam ${fmtPoints(step.min - topPoints)} pontos`}
+                                        : `faltam ${fmtPoints(step.min - points)} pontos`}
                                       <span className="rank-reward-desc">
                                         {reward.desc}
                                       </span>
@@ -10160,50 +9891,21 @@ function BravoGame() {
                           {viewedProfile.position !== null && (
                             <p className="card-note profile-position">
                               Posição #{viewedProfile.position} no Top
-                              Global da Ranqueada{" "}
-                              {viewedProfile.mode === "bot"
-                                ? "Contra Bot"
-                                : "Online"}
+                              Regional
                             </p>
                           )}
                           <span className="field-label profile-stats-label">
-                            <LobbyIcon
-                              name={
-                                viewedProfile.mode === "bot"
-                                  ? "robo"
-                                  : "globo"
-                              }
-                            />
-                            ESTATÍSTICAS · RANQUEADA{" "}
-                            {viewedProfile.mode === "bot"
-                              ? "CONTRA BOT"
-                              : "ONLINE"}
+                            <LobbyIcon name="globo" />
+                            ESTATÍSTICAS · RANQUEADA ONLINE
                           </span>
                           <ProfileRecord
                             wins={viewedProfile.wins}
                             losses={viewedProfile.losses}
                             whose={viewedProfile.name}
-                            mode={viewedProfile.mode}
                           />
-                          {viewedProfile.pointsBot !== undefined && (
-                            <>
-                              <span className="field-label profile-stats-label">
-                                <LobbyIcon name="robo" />
-                                RANQUEADA CONTRA BOT ·{" "}
-                                {rankOf(viewedProfile.pointsBot).label} · ★{" "}
-                                {fmtPoints(viewedProfile.pointsBot)} Pontos
-                              </span>
-                              <ProfileRecord
-                                wins={viewedProfile.winsBot ?? 0}
-                                losses={viewedProfile.lossesBot ?? 0}
-                                whose={viewedProfile.name}
-                                mode="bot"
-                              />
-                            </>
-                          )}
                           <p className="card-note profile-stats-note">
-                            Pontos e estatísticas separados por tipo de
-                            ranqueada.
+                            Apenas partidas da Ranqueada online entram nas
+                            estatísticas.
                           </p>
                           <button
                             type="button"
@@ -10216,7 +9918,7 @@ function BravoGame() {
                           >
                             {viewedProfile.returnTo === "friends"
                               ? "Voltar pros Amigos"
-                              : "Voltar pro Top Global"}
+                              : "Voltar pro Top Regional"}
                           </button>
                         </>
                       );
@@ -10231,20 +9933,13 @@ function BravoGame() {
                   >
                     {(() => {
                       const lvl = profileLevel(profileXp);
-                      // patente/pontos/estatísticas do modo
-                      // ranqueado escolhido nas duas linhas
-                      // abaixo (o mesmo rankedKind do lobby:
-                      // tocar numa linha troca o perfil e a
-                      // patente/pontos do lobby junto)
-                      const shownPoints =
-                        rankedKind === "bot" ? pointsBot : points;
                       return (
                         <>
                           {/* cartão de jogador com a skin
                               equipada no avatar emoldurado */}
                           <ProfileBanner
                             name={playerName || "Bravo"}
-                            points={shownPoints}
+                            points={points}
                             verified={myVerified}
                             level={lvl.level}
                             xpInto={lvl.into}
@@ -10253,58 +9948,12 @@ function BravoGame() {
                             country={`${countryFlag(country)} ${countryName(country)}`}
                           />
                           <ProfileProgress
-                            points={shownPoints}
+                            points={points}
                             level={lvl.level}
                             xpInto={lvl.into}
                             xpNeed={lvl.need}
                             xpToNext={lvl.toNext}
                           />
-                          <div
-                            className="profile-modes"
-                            role="group"
-                            aria-label="Tipo de ranqueada mostrado no perfil e no lobby"
-                          >
-                            <button
-                              type="button"
-                              className={`profile-mode-row${rankedKind === "bot" ? " on" : ""}`}
-                              aria-pressed={rankedKind === "bot"}
-                              aria-label={`Ranqueada Contra Bot: ${rankOf(pointsBot).label}, ${fmtPoints(pointsBot)} pontos. Toca pra mostrar essa patente, esses pontos e as estatísticas desse modo no perfil e no lobby.${rankedKind === "bot" ? " Selecionada." : ""}`}
-                              onClick={() => {
-                                unlockAudio();
-                                pickRankedKind("bot");
-                                setHomeMode("online");
-                                setSearchNotFound(false);
-                              }}
-                            >
-                              <span>
-                                <LobbyIcon name="robo" /> RANQUEADA CONTRA BOT
-                              </span>
-                              <b>
-                                {rankOf(pointsBot).label} · ★{" "}
-                                {fmtPoints(pointsBot)} Pontos
-                              </b>
-                            </button>
-                            <button
-                              type="button"
-                              className={`profile-mode-row${rankedKind === "online" ? " on" : ""}`}
-                              aria-pressed={rankedKind === "online"}
-                              aria-label={`Ranqueada Online: ${rankOf(points).label}, ${fmtPoints(points)} pontos. Toca pra mostrar essa patente, esses pontos e as estatísticas desse modo no perfil e no lobby.${rankedKind === "online" ? " Selecionada." : ""}`}
-                              onClick={() => {
-                                unlockAudio();
-                                pickRankedKind("online");
-                                setHomeMode("online");
-                                setSearchNotFound(false);
-                              }}
-                            >
-                              <span>
-                                <LobbyIcon name="globo" /> RANQUEADA ONLINE
-                              </span>
-                              <b>
-                                {rankOf(points).label} · ★{" "}
-                                {fmtPoints(points)} Pontos
-                              </b>
-                            </button>
-                          </div>
                           <div className="player-id-panel profile-id-panel">
                             <span className="field-label">MEU ID</span>
                             <div className="player-id-row">
@@ -10347,23 +9996,17 @@ function BravoGame() {
                             )}
                           </div>
                           <span className="field-label profile-stats-label">
-                            <LobbyIcon
-                              name={rankedKind === "bot" ? "robo" : "globo"}
-                            />
-                            ESTATÍSTICAS · RANQUEADA{" "}
-                            {rankedKind === "bot" ? "CONTRA BOT" : "ONLINE"}
+                            <LobbyIcon name="globo" />
+                            ESTATÍSTICAS · RANQUEADA ONLINE
                           </span>
                           <ProfileRecord
-                            wins={rankedKind === "bot" ? botWins : onlineWins}
-                            losses={
-                              rankedKind === "bot" ? botLosses : onlineLosses
-                            }
+                            wins={onlineWins}
+                            losses={onlineLosses}
                             whose="Você"
-                            mode={rankedKind}
                           />
                           <p className="card-note profile-stats-note">
-                            Pontos e estatísticas separados por tipo de
-                            ranqueada. XP e nível são da conta inteira.
+                            Apenas partidas da Ranqueada online entram nas
+                            estatísticas.
                           </p>
 
                           <div className="profile-country-panel">
@@ -10489,7 +10132,7 @@ function BravoGame() {
                         ))}
                       </div>
                       <p className="card-note settings-hint">
-                        Alto é HD na resolução da tela, com luz, sombras e efeitos — se pesar, o jogo alivia sozinho sem derrubar o FPS.
+                        Alto ativa luz, sombras e efeitos de tiro.
                       </p>
                     </div>
                     <div className="settings-group">
@@ -10799,7 +10442,7 @@ function BravoGame() {
               verified={myVerified}
               xpGain={pointsResult.xpGain}
               xpTotal={pointsResult.xpTotal}
-              winsTotal={rankedWins}
+              winsTotal={onlineWins}
             />
           )}
           <EndActions
@@ -10888,7 +10531,7 @@ function BravoGame() {
                   verified={myVerified}
                   xpGain={pointsResult.xpGain}
                   xpTotal={pointsResult.xpTotal}
-                  winsTotal={rankedWins}
+                  winsTotal={onlineWins}
                 />
               )}
               <EndActions
