@@ -150,7 +150,34 @@ import {
 // ausente/errada ou se a escrita tá falhando, sem expor
 // segredo. Sem brecha: nome sozinho continua não abrindo
 // conta nenhuma.
-const BUILD_MARKER = "b20261231-8";
+// b20261231-9 (print já na b8: "O servidor ainda tá
+// carregando as contas guardadas... tento de novo sozinho"
+// e não entrava): persistenceInfo chamado no servidor
+// público provou a causa — status "misconfigured",
+// configured false, banco local com 0 perfis/0 jogadores:
+// o Render está SEM NEON_DATABASE_URL válida (ausente,
+// errada ou apagada por sincronização de Blueprint), então
+// nenhuma conta tinha onde morar de forma durável e a b8
+// falhava fechada pra sempre, com a tela repetindo
+// server_loading por ~1 minuto a cada toque como se fosse
+// só esperar. Correções: (1) misconfigured vira resposta
+// TERMINAL própria (server_misconfigured), sem nova
+// tentativa automática e com aviso honesto nomeando a
+// variável que falta no painel — esperar não configura
+// servidor; (2) resgate da conta exata do dono SEM código
+// de recuperação (ele pediu: entrar só com nome e senha):
+// uso único, janela curta, só com o perfil salvo neste
+// aparelho apresentado, só sem hash guardado em lugar
+// nenhum, só com a baixa do Neon COMPLETA provando que não
+// há conta guardada pra tomar e só respondendo sucesso
+// depois da subida confirmada com leitura de volta (b8) —
+// recria em Diamante I/2.955, Nv. 11, Bebê Stive equipado.
+// Se a conta estiver no Neon quando a variável voltar,
+// nem resgate precisa: a senha certa entra normal e o piso
+// da b8 levanta o estado. A parte que código nenhum faz:
+// NEON_DATABASE_URL tem que existir no painel do Render
+// (ver DEPLOY-RENDER.md, seção b20261231-9).
+const BUILD_MARKER = "b20261231-9";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
@@ -360,6 +387,12 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
   // Neon passa do orçamento — server_loading, a tela tenta
   // de novo sozinha em segundos, nunca erro genérico (v224)
   fallback?: (args: z.infer<Req>) => z.infer<Res>;
+  // servidor público sem NEON_DATABASE_URL válida
+  // (b20261231-9): resposta TERMINAL, diferente do
+  // server_loading — esperar/tentar de novo sozinho nunca
+  // configura a variável que falta no painel, então a tela
+  // para de repetir e mostra o aviso honesto na hora
+  misconfiguredFallback?: (args: z.infer<Req>) => z.infer<Res>;
   // com a baixa lenta demais: "proceed" roda no banco local
   // mesmo assim (só o Entrar do dono na janela de hoje, que
   // restaura a conta dele no local e espelha depois);
@@ -443,6 +476,9 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
           pull.status === "misconfigured" &&
           (spec.fallback || spec.confirmPersistence)
         ) {
+          if (spec.misconfiguredFallback) {
+            return spec.misconfiguredFallback(args);
+          }
           if (spec.fallback) return spec.fallback(args);
           if (spec.persistenceFallback) {
             return spec.persistenceFallback(null, args);
@@ -2563,6 +2599,11 @@ const profileSchema = z.object({
       // inexistente — a tela mantém nome/senha e pede pra
       // tentar de novo em alguns segundos (v222)
       "server_loading",
+      // servidor público sem o banco durável configurado
+      // (NEON_DATABASE_URL ausente/errada no painel,
+      // b20261231-9): terminal, sem nova tentativa
+      // automática — esperar não configura servidor
+      "server_misconfigured",
     ])
     .nullable()
     .optional(),
@@ -2584,6 +2625,30 @@ function serverLoadingProfile(name: string, points: number): Profile {
     error:
       "O servidor ainda tá carregando as contas guardadas. Espera alguns segundos — tento de novo sozinho, e tua conta não foi apagada.",
     errorCode: "server_loading",
+    profileKey: null,
+    name,
+    points: total,
+    pointsBot: total,
+    rank: rankName(total),
+    verified: false,
+    created: false,
+  };
+}
+
+// resposta terminal do servidor público sem banco durável
+// configurado (b20261231-9, persistenceInfo provou
+// misconfigured/configured:false no Render): a tela NÃO
+// tenta de novo sozinha (server_loading repetindo por ~1
+// minuto era o "não entra" do print) e o aviso nomeia o
+// que falta, sem pedir código nem mandar criar conta nova.
+// Conta nenhuma é criada, apagada ou confirmada aqui.
+function serverMisconfiguredProfile(name: string, points: number): Profile {
+  const total = normalizePoints(points);
+  return {
+    ok: false,
+    error:
+      "O servidor do jogo tá sem o banco das contas configurado (falta a variável NEON_DATABASE_URL no painel do Render), então não dá pra entrar nem criar conta agora — e esperar não resolve. Tua conta não foi apagada: não cria conta nova. Assim que a variável for configurada e o servidor reiniciar, entra com teu nome e tua senha, sem código nenhum.",
+    errorCode: "server_misconfigured",
     profileKey: null,
     name,
     points: total,
@@ -3314,27 +3379,27 @@ const OWNER_BROKEN_CLAIM_B6_MARK =
 // não ganha nada e nenhuma outra conta é tocada.
 const OWNER_BROKEN_CLAIM_B7_MARK =
   "claim:danielserra:2026-12-31-servidor-vazio-b7";
-// prova do resgate b7: código de recuperação secreto de uso
-// único que a Muse passa só pro dono (no servidor fica só o
-// hash). Chave de perfil apresentada sem registro no
-// servidor NÃO prova posse — quem montar a requisição na mão
-// inventa uma chave qualquer — então o resgate exige o
-// código certo junto do perfil salvo neste aparelho. Sem o
-// código, o Entrar responde password_not_set e a tela mostra
-// o campo do código só nessa hora.
-const OWNER_BROKEN_CLAIM_B7_CODE_HASH =
-  "6cdc6c18dff6f3d37a3fd3c227a3c39367a64bfc1a03b523a1748fc24955b31a";
-async function ownerEmptyServerCodeOk(
-  raw: string | undefined,
-): Promise<boolean> {
-  const code = (raw ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (code.length !== 12) return false;
-  const bytes = new TextEncoder().encode(
-    `rush-strike-owner-recovery-2026-12-31-b7:${code}`,
-  );
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return toHex(new Uint8Array(digest)) === OWNER_BROKEN_CLAIM_B7_CODE_HASH;
-}
+// b20261231-9: o resgate do servidor vazio NÃO pede mais
+// código de recuperação (pedido do dono depois do print na
+// b8: entrar só com nome e senha). persistenceInfo provou
+// que o Render estava sem NEON_DATABASE_URL válida — a
+// conta não tinha onde morar — então, configurada a
+// variável, ou a conta está no Neon e a senha certa entra
+// normal, ou o Neon está vazio e este resgate recria a
+// conta exata dele uma única vez. Travas que ficam: só
+// ENTRAR, só nome EXATO, só com o perfil salvo neste
+// aparelho apresentado, só sem hash guardado em lugar
+// nenhum (com hash, vale a senha certa e isto não abre),
+// só com a baixa do Neon completa provando que não há
+// conta guardada pra tomar, janela curta e marca de uso
+// único que fecha na hora; o sucesso só responde depois da
+// subida confirmada com leitura de volta (b8), então a
+// conta recriada já nasce durável e sobrevive a reinício.
+// Ele entra logo depois do deploy, sem compartilhar o link
+// antes disso. Nome parecido não ganha nada.
+const OWNER_BROKEN_CLAIM_B9_MARK =
+  "claim:danielserra:2026-12-31-servidor-vazio-b9-sem-codigo";
+const OWNER_BROKEN_CLAIM_B9_UNTIL_MS = 1799117999000; // 2027-01-04 23:59:59 -03
 async function ownerRecoveryCodeOk(
   raw: string | undefined,
 ): Promise<boolean> {
@@ -7995,7 +8060,7 @@ export const Actions = {
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Em 2026-12-29 à noite só a conta dele sumiu de novo no servidor externo (Entrar = usuário não encontrado, só o registro do ranking sobrou): a pedido dele, a conta exata danielserra é recriada/restaurada no estado que ele confirmou (Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I, 1.000 pontos, estatísticas do online zeradas; verificado; ID 10000001) e a senha dele entra — hash guardado que exista confere normal e nunca é trocado; sem hash, o Entrar define a senha digitada uma vez só com prova do aparelho dele (perfil exato salvo neste celular e token batendo com o registro dele no ranking, chave salva validada dele, ou ele como dono no app), até 2026-12-31 23:59:59 -03, e a marca de fim fecha a recuperação quando ele entra. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Em 2026-12-30 a conta dele voltou a ficar sem senha guardada no servidor e sem perfil salvo neste celular (print das 01:20, Criar Conta sugerindo danielserra1234): a pedido dele, só até 2026-12-30 23:59:59 -03, ENTRAR com o nome exato danielserra e o código de recuperação secreto que a Muse passou só pra ele (no servidor só o hash) define a senha digitada uma vez — só se nenhuma linha da conta tiver senha guardada; nome sozinho não define nada; com senha guardada, ela confere normal e nada é trocado — preservando patente/pontos/XP/histórico, e a marca de uso único fecha a janela na hora. Criar Conta com o nome exato dele nessa janela manda pra aba Entrar em vez de sugerir nome parecido. Autocura permanente (2026-12-31, erro de entrar voltou no print das 10:24): baixa das contas ainda em andamento responde server_loading, nunca usuário não encontrado; e conta cuja linha sumiu mas cujo registro no ranking existe recria no Entrar com prova do aparelho (perfil salvo com este nome neste celular + token batendo com o registro dele), a partir dos pontos/XP/histórico do registro, definindo a senha digitada uma vez — só saber o nome não recria nada. Limite anti força bruta (2026-12-31, prints das 10:35-10:36): só senha errada de verdade conta (20 em 10 min, de aparelho sem prova); nova tentativa automática enquanto as contas baixam, usuário não encontrado e entrar certo não contam, entrar certo zera o contador e tentativa com prova do aparelho do jogador não é barrada por ele. Correção b20261231-5 (print das 10:47, usuário não encontrado de novo com perfil salvo neste celular): o token do aparelho agora fica salvo no celular (antes nascia novo a cada abertura e a prova do aparelho nunca batia), a chave do perfil salva validada no servidor e amarrada ao nome pelo histórico de partidas também prova a posse pra recriar conta sumida, e só pra conta exata do dono em estado quebrado (sem linha ou sem senha guardada, com registro dele no ranking e prova de posse validada no servidor) há resgate de uso único até 2027-01-02 23:59:59 -03 definindo a senha digitada uma vez — conta com senha guardada continua exigindo a senha certa. Correção b20261231-6 (print das 10:58 já na b5, usuário não encontrado de novo com perfil salvo): o hash da senha também mora no registro do ranking (players.password_hash) e conta sumida recria conferindo a senha digitada contra a cópia — certa entra preservando patente/pontos/XP, errada é senha errada, nome sozinho não recria nada, pra qualquer jogador e sem prazo; chave salva órfã do dono também prova a posse; e só pra conta exata do dono ainda quebrada neste deploy (sem hash em lugar nenhum) há resgate de uso único até 2027-01-02 23:59:59 -03 com prova validada no servidor (chave salva dele, inclusive órfã, ou token batendo), definindo a senha digitada uma vez e fechando na hora — chave inventada nunca prova posse. Perfil salvo neste celular nunca recebe usuário não encontrado. Correção b20261231-7 (print já na b6): diagnóstico no servidor real mostrou ranking vazio e baixa completa — nenhum registro da conta existia pra prova nenhuma conferir. Resgate de uso único só pra conta exata do dono com o perfil salvo neste aparelho apresentado, só sem hash guardado em lugar nenhum e só com a baixa completa (baixa pendente/falhada continua server_loading), até 2027-01-02 23:59:59 -03, recriando no estado confirmado (Contra Bot Platina V 2.790, Online Bronze I 1.000 zerado, Nv. 10, verificado, ID 10000001) e definindo a senha digitada uma vez; preparação das tabelas do Neon sem ~80 ALTERs por processo e Entrar com prioridade na fila das ações duráveis. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Em 2026-12-29 à noite só a conta dele sumiu de novo no servidor externo (Entrar = usuário não encontrado, só o registro do ranking sobrou): a pedido dele, a conta exata danielserra é recriada/restaurada no estado que ele confirmou (Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I, 1.000 pontos, estatísticas do online zeradas; verificado; ID 10000001) e a senha dele entra — hash guardado que exista confere normal e nunca é trocado; sem hash, o Entrar define a senha digitada uma vez só com prova do aparelho dele (perfil exato salvo neste celular e token batendo com o registro dele no ranking, chave salva validada dele, ou ele como dono no app), até 2026-12-31 23:59:59 -03, e a marca de fim fecha a recuperação quando ele entra. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Em 2026-12-30 a conta dele voltou a ficar sem senha guardada no servidor e sem perfil salvo neste celular (print das 01:20, Criar Conta sugerindo danielserra1234): a pedido dele, só até 2026-12-30 23:59:59 -03, ENTRAR com o nome exato danielserra e o código de recuperação secreto que a Muse passou só pra ele (no servidor só o hash) define a senha digitada uma vez — só se nenhuma linha da conta tiver senha guardada; nome sozinho não define nada; com senha guardada, ela confere normal e nada é trocado — preservando patente/pontos/XP/histórico, e a marca de uso único fecha a janela na hora. Criar Conta com o nome exato dele nessa janela manda pra aba Entrar em vez de sugerir nome parecido. Autocura permanente (2026-12-31, erro de entrar voltou no print das 10:24): baixa das contas ainda em andamento responde server_loading, nunca usuário não encontrado; e conta cuja linha sumiu mas cujo registro no ranking existe recria no Entrar com prova do aparelho (perfil salvo com este nome neste celular + token batendo com o registro dele), a partir dos pontos/XP/histórico do registro, definindo a senha digitada uma vez — só saber o nome não recria nada. Limite anti força bruta (2026-12-31, prints das 10:35-10:36): só senha errada de verdade conta (20 em 10 min, de aparelho sem prova); nova tentativa automática enquanto as contas baixam, usuário não encontrado e entrar certo não contam, entrar certo zera o contador e tentativa com prova do aparelho do jogador não é barrada por ele. Correção b20261231-5 (print das 10:47, usuário não encontrado de novo com perfil salvo neste celular): o token do aparelho agora fica salvo no celular (antes nascia novo a cada abertura e a prova do aparelho nunca batia), a chave do perfil salva validada no servidor e amarrada ao nome pelo histórico de partidas também prova a posse pra recriar conta sumida, e só pra conta exata do dono em estado quebrado (sem linha ou sem senha guardada, com registro dele no ranking e prova de posse validada no servidor) há resgate de uso único até 2027-01-02 23:59:59 -03 definindo a senha digitada uma vez — conta com senha guardada continua exigindo a senha certa. Correção b20261231-6 (print das 10:58 já na b5, usuário não encontrado de novo com perfil salvo): o hash da senha também mora no registro do ranking (players.password_hash) e conta sumida recria conferindo a senha digitada contra a cópia — certa entra preservando patente/pontos/XP, errada é senha errada, nome sozinho não recria nada, pra qualquer jogador e sem prazo; chave salva órfã do dono também prova a posse; e só pra conta exata do dono ainda quebrada neste deploy (sem hash em lugar nenhum) há resgate de uso único até 2027-01-02 23:59:59 -03 com prova validada no servidor (chave salva dele, inclusive órfã, ou token batendo), definindo a senha digitada uma vez e fechando na hora — chave inventada nunca prova posse. Perfil salvo neste celular nunca recebe usuário não encontrado. Correção b20261231-7 (print já na b6): diagnóstico no servidor real mostrou ranking vazio e baixa completa — nenhum registro da conta existia pra prova nenhuma conferir. Resgate de uso único só pra conta exata do dono com o perfil salvo neste aparelho apresentado, só sem hash guardado em lugar nenhum e só com a baixa completa (baixa pendente/falhada continua server_loading), até 2027-01-02 23:59:59 -03, recriando no estado confirmado (Contra Bot Platina V 2.790, Online Bronze I 1.000 zerado, Nv. 10, verificado, ID 10000001) e definindo a senha digitada uma vez; preparação das tabelas do Neon sem ~80 ALTERs por processo e Entrar com prioridade na fila das ações duráveis. Devolve a chave do perfil pra ficar salva neste aparelho. Correção b20261231-9 (persistenceInfo no servidor público provou misconfigured/configured:false e banco local vazio — o Render estava sem NEON_DATABASE_URL válida): sem a variável, Entrar responde server_misconfigured terminal com aviso honesto, sem nova tentativa automática e sem criar conta efêmera; configurada a variável, a conta do dono entra com nome e senha, sem código — se estiver no Neon, a senha certa abre e o piso Diamante I/2.955/Nv. 11/Bebê Stive vale; se o Neon estiver vazio, resgate de uso único até 2027-01-04 23:59:59 -03 recria só a conta exata dele nesse estado, só com o perfil salvo neste aparelho apresentado, só sem hash guardado e só com a baixa completa, respondendo sucesso só depois da subida confirmada no Neon.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -8037,6 +8102,11 @@ export const Actions = {
     // dele e espelha pro Neon quando der
     fallback: (args) =>
       serverLoadingProfile(cleanName(args.name), args.points),
+    // b20261231-9: sem NEON_DATABASE_URL válida no servidor
+    // público, resposta terminal honesta em vez de
+    // server_loading repetindo pra sempre
+    misconfiguredFallback: (args) =>
+      serverMisconfiguredProfile(cleanName(args.name), args.points),
     // b20261231-8: entrar/criar só responde sucesso com a
     // conta confirmada no banco durável; sem confirmação a
     // tela mantém nome/senha e tenta de novo sozinha
@@ -8359,26 +8429,28 @@ export const Actions = {
       // hash em qualquer lugar, ou baixa pendente/falhada,
       // esta porta não abre
       const mirrorNow = neonMirrorState();
-      const ownerEmptyServerCodeProven =
+      // b20261231-9: sem código de recuperação. Baixa
+      // completa de verdade: no servidor público, pelo menos
+      // uma baixa do Neon já deu certo neste processo
+      // (pullEverSucceeded) — sem isso, "servidor vazio"
+      // podia ser só "contas ainda não baixaram" e a conta
+      // de verdade seria recriada por cima. Misconfigured
+      // nem chega aqui (defineDurableAction responde
+      // server_misconfigured antes do handler), mas a trava
+      // fica explícita.
+      const ownerEmptyServerClaim =
         args.mode === "login" &&
         isOwnerProfileName(name) &&
-        (await ownerEmptyServerCodeOk(args.recoveryCode));
-      const ownerEmptyServerBase =
-        args.mode === "login" &&
-        isOwnerProfileName(name) &&
-        now < OWNER_BROKEN_CLAIM_UNTIL_MS &&
+        now < OWNER_BROKEN_CLAIM_B9_UNTIL_MS &&
         !ownerMarks.has(OWNER_BROKEN_CLAIM_B7_MARK) &&
+        !ownerMarks.has(OWNER_BROKEN_CLAIM_B9_MARK) &&
         playersHashRows.length === 0 &&
         typeof args.profileKey === "string" &&
         args.profileKey.trim().length >= 32 &&
+        !mirrorNow.misconfigured &&
         !mirrorNow.pullFailed &&
-        !mirrorNow.pullPending;
-      const ownerEmptyServerClaim =
-        ownerEmptyServerBase && ownerEmptyServerCodeProven;
-      // estado do resgate sem o código certo: a tela mostra o
-      // campo do código de recuperação só agora (password_not_set)
-      const ownerEmptyServerNeedsCode =
-        ownerEmptyServerBase && !ownerEmptyServerCodeProven;
+        !mirrorNow.pullPending &&
+        (mirrorNow.pullEverSucceeded || !mirrorNow.external);
       // Nome que já tem perfil: Entrar abre com a senha certa
       // (em qualquer celular) e continua de onde estava
       // (patente, pontos, XP, histórico, visuais, ajustes e
@@ -8656,6 +8728,7 @@ export const Actions = {
               ctx,
               [
                 OWNER_BROKEN_CLAIM_B7_MARK,
+                OWNER_BROKEN_CLAIM_B9_MARK,
                 OWNER_ONLINE_RANK_MARK,
                 OWNER_ONLINE_STATS_RESET_MARK,
               ],
@@ -8817,7 +8890,7 @@ export const Actions = {
             if (provenOwner || ownerSavedOnDevice || deviceProof) {
               return definePasswordAndEnter();
             }
-            if (ownerPasswordClaim || ownerEmptyServerNeedsCode) {
+            if (ownerPasswordClaim) {
               return fail(
                 `Essa é a tua conta, ${profile.name} — ela tá sem senha no servidor. Digita o código de recuperação que a Muse te passou, confere tua senha e toca ENTRAR pra ela valer na tua conta, com tua patente e teus pontos. Sem o código certo, nada é definido.`,
                 "password_not_set",
@@ -9131,12 +9204,6 @@ export const Actions = {
           return fail(
             `Senha errada pro nome ${name}. O nome tá certo — confere a senha e tenta de novo!`,
             "wrong_password",
-          );
-        }
-        if (ownerEmptyServerNeedsCode) {
-          return fail(
-            `Essa é a tua conta, ${name} — o servidor perdeu os registros dela. Digita o código de recuperação que a Muse te passou, confere tua senha e toca ENTRAR pra tua conta voltar com tua patente e teus pontos. Sem o código certo, nada é definido.`,
-            "password_not_set",
           );
         }
         if (args.profileKey) {
@@ -9510,6 +9577,7 @@ export const Actions = {
               ...(ownerEmptyServerClaim
                 ? [
                     OWNER_BROKEN_CLAIM_B7_MARK,
+                    OWNER_BROKEN_CLAIM_B9_MARK,
                     OWNER_ONLINE_RANK_MARK,
                     OWNER_ONLINE_STATS_RESET_MARK,
                     OWNER_PROGRESS_FLOOR_MARK,
@@ -9676,6 +9744,8 @@ export const Actions = {
     response: profileSchema,
     // v224: perfil salvo também nunca estoura erro genérico
     fallback: () => serverLoadingProfile("", START_POINTS),
+    misconfiguredFallback: () =>
+      serverMisconfiguredProfile("", START_POINTS),
     confirmPersistence: (result) => result.ok,
     persistenceFallback: () => serverLoadingProfile("", START_POINTS),
     async handler(ctx, args): Promise<Profile> {

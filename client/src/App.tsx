@@ -683,13 +683,23 @@ const FIELDS = actionFields<typeof Actions>();
 // personagem equipado não é mais apagado por ajuste ausente
 // na conta (settings.ts). Na tela nada muda: nome, senha e
 // ENTRAR, com o aviso verde enquanto carrega/salva.
+// b20261231-9 (print já na b8: aviso de "carregando as
+// contas" e não entrava): persistenceInfo no servidor
+// público provou que o Render estava sem NEON_DATABASE_URL
+// válida (misconfigured) — esperar nunca ia resolver, e a
+// tela repetia server_loading por ~1 minuto a cada toque.
+// Agora o servidor responde server_misconfigured terminal:
+// a tela para de tentar sozinha, mantém nome e senha e
+// mostra o aviso honesto do que falta configurar. E o
+// campo CÓDIGO DE RECUPERAÇÃO saiu de vez: configurado o
+// banco, ele entra só com nome e senha, sem código.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20261231-8";
+const BUILD_MARKER = "b20261231-9";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -4407,12 +4417,9 @@ function BravoGame() {
   const [passwordDraft, setPasswordDraft] = useState("");
   const [confirmPasswordDraft, setConfirmPasswordDraft] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  // código de recuperação (b20261231-7): o campo só aparece
-  // quando o servidor pede (conta do dono sem registro no
-  // servidor, password_not_set) — na tela normal de Entrar
-  // continua só nome, senha e ENTRAR, como ele pediu
-  const [recoveryCodeDraft, setRecoveryCodeDraft] = useState("");
-  const [showRecoveryCode, setShowRecoveryCode] = useState(false);
+  // b20261231-9: sem campo de código de recuperação — ele
+  // entra só com nome e senha (resgate do servidor no
+  // servidor, sem código, ver actions.ts)
   // já entrou nesta abertura (sessão salva conferida ou
   // nome+senha certos): é o que libera o menu e o botão
   // "Voltar pro menu" na tela de trocar de conta. Só ter a
@@ -6723,7 +6730,6 @@ function BravoGame() {
               : START_POINTS,
             token: tokenRef.current,
             profileKey: savedHere?.profileKey,
-            recoveryCode: recoveryCodeDraft.trim() || undefined,
             }),
           // aviso verde já na primeira espera do
           // server_loading (b20261231-4), sem esperar cair
@@ -6784,11 +6790,6 @@ function BravoGame() {
           if (res.errorCode === "wrong_password") {
             setPasswordDraft("");
           }
-          if (res.errorCode === "password_not_set") {
-            // servidor pediu o código de recuperação (b7):
-            // mostra o campo mantendo nome e senha digitados
-            setShowRecoveryCode(true);
-          }
           setProfileError(
             res.errorCode === "user_not_found"
               ? savedHere
@@ -6807,7 +6808,10 @@ function BravoGame() {
         // digitados pra tocar de novo sem repetir nada.
         // Conta do dono sem senha (recuperação de 2026-12-30):
         // mantém a senha digitada pra ele só tocar ENTRAR
-        if (res.errorCode !== "server_loading") {
+        if (
+          res.errorCode !== "server_loading" &&
+          res.errorCode !== "server_misconfigured"
+        ) {
           if (res.errorCode !== "password_not_set") {
             setPasswordDraft("");
           }
@@ -6906,7 +6910,10 @@ function BravoGame() {
         // servidor ainda carregando as contas guardadas
         // (deploy novo): perfil salvo continua salvo aqui,
         // sem mandar pro Entrar à toa — espera e toca de novo
-        if (res.errorCode === "server_loading") {
+        if (
+          res.errorCode === "server_loading" ||
+          res.errorCode === "server_misconfigured"
+        ) {
           setProfileError(
             res.error ??
               "O servidor ainda tá carregando as contas guardadas. Espera alguns segundos e toca de novo — teu perfil não foi apagado.",
@@ -7975,32 +7982,6 @@ function BravoGame() {
                   spellCheck={false}
                   value={confirmPasswordDraft}
                   onChange={(e) => setConfirmPasswordDraft(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
-
-          {authMode === "login" && showRecoveryCode && (
-            <div className="nick-field">
-              <label className="nick-label" htmlFor="conta-codigo">
-                Código de recuperação
-              </label>
-              <div className="nick-input-wrap">
-                <LobbyIcon name="chave" className="nick-input-icon" />
-                <input
-                  {...FIELDS.enterProfile.recoveryCode}
-                  id="conta-codigo"
-                  name="recovery-code"
-                  className="nick-input"
-                  type="text"
-                  aria-label="Código de recuperação"
-                  placeholder="Código que a Muse te passou"
-                  autoComplete="one-time-code"
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  value={recoveryCodeDraft}
-                  onChange={(e) => setRecoveryCodeDraft(e.target.value)}
                 />
               </div>
             </div>

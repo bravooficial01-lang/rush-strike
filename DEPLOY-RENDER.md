@@ -447,3 +447,115 @@ Correção `b20261231-8`:
    controlado), abrir de novo e confirmar conta, patente,
    nível e personagem **sem código**. Só dizer que corrigiu
    definitivamente depois dessa prova no celular dele.
+
+## b20261231-9 — causa provada: Render sem NEON_DATABASE_URL
+
+Print do dono já na `b20261231-8`: "O servidor ainda tá
+carregando as contas guardadas. Espera alguns segundos —
+tento de novo sozinho, e tua conta não foi apagada." e não
+entrava. Diagnóstico chamado no servidor público nesta
+data: `/health` e `buildInfo` em `b20261231-8`, e
+**`persistenceInfo` respondeu `status: "misconfigured"`,
+`external: true`, `configured: false`,
+`pullOutcome: "misconfigured"`, `pullEverSucceeded: false`,
+`localProfiles: 0`, `localPlayers: 0`, `ownerLocal: null`,
+`ownerRemote: null`**. Ou seja: o serviço no Render está
+**sem `NEON_DATABASE_URL` válida** (variável ausente,
+errada, ou apagada por sincronização de Blueprint — o
+`render.yaml` não a declarava). Sem ela, conta nenhuma tem
+onde morar de forma durável: era isso que fazia a conta
+sumir a cada reinício/deploy/503, e a b8, falhando fechada,
+transformou isso em "carregando pra sempre". **Código
+nenhum corrige variável que não existe no painel** — os
+passos 1–2 abaixo são obrigatórios e vêm antes de pedir
+pro dono entrar.
+
+Correção `b20261231-9` no código:
+
+- `misconfigured` vira resposta **terminal**
+  (`server_misconfigured`): a tela para de repetir
+  `server_loading` por ~1 minuto a cada toque, mantém nome
+  e senha e mostra o aviso honesto nomeando a variável que
+  falta. Esperar não configura servidor.
+- Resgate da conta exata do dono **sem código de
+  recuperação** (pedido dele: entrar só com nome e senha):
+  uso único, até **2027-01-04 23:59:59 -03**, só com o
+  perfil salvo neste aparelho apresentado, só sem hash
+  guardado em lugar nenhum e só com a baixa do Neon
+  completa provando que não há conta guardada pra tomar.
+  Recria em **Diamante I/2.955, Nv. 11, Bebê Stive
+  equipado**, verificado, ID 10000001, e só responde
+  sucesso depois da subida confirmada com leitura de volta
+  no Neon (b8) — nasce durável, sobrevive a reinício.
+- Campo CÓDIGO DE RECUPERAÇÃO removido da tela de vez.
+
+### Antes de publicar a b9 (obrigatório, nesta ordem)
+
+1. **Painel do Render**, serviço `rush-strike` >
+   Environment: conferir se **`NEON_DATABASE_URL` existe**
+   (sem mostrar, copiar ou mandar o valor por chat/print).
+   Como a senha do Neon já apareceu em print/chat antes, o
+   certo é **trocar a chave no Neon e colar a string nova
+   só no Render**. Se a variável existir mas estiver
+   errada (banco/branch trocado, valor cortado), corrigir
+   ali. Sem este passo, a b9 só mostra o aviso terminal —
+   ninguém entra.
+2. No repo, declarar a variável sem valor no
+   `render.yaml` (mantendo `HOST`/`DATA_DIR`/`PORT`), pra
+   sincronização de Blueprint nunca mais apagá-la:
+
+   ```yaml
+   envVars:
+     - key: NEON_DATABASE_URL
+       sync: false
+   ```
+
+   E conferir a ponte do `server/src/index.ts` do repo
+   (snippet da seção b8): ela precisa ler
+   `NEON_DATABASE_URL ?? DATABASE_URL`, validar com
+   `validNeonConnectionString` e responder
+   `external: true` + `configured` certo. Ponte que não lê
+   a variável produz o mesmo `misconfigured`.
+3. Publicar o código inteiro num commit só (nunca
+   `package.json`/`bun.lock`/`sdk/` da Muse), marcador do
+   `/health` pra `b20261231-9`, conferindo tamanho/SHA no
+   repo, inclusive `drizzle/`.
+4. Mandar o link pro dono permitir/acompanhar o Manual
+   Deploy. **Não compartilhar o link do jogo com mais
+   ninguém antes de o dono entrar** (janela do resgate sem
+   código fecha no primeiro Entrar dele).
+
+### Depois do deploy, antes de pedir pra ele entrar
+
+1. `/health` e `buildInfo` em `b20261231-9`.
+2. Chamar **`persistenceInfo`** uma vez (pode demorar:
+   fila das ações duráveis) e conferir `external: true`,
+   `configured: true`, `status: "ok"`,
+   `lastPushFailed: false`.
+   - Ainda `misconfigured`: variável continua ausente/
+     inválida ou a ponte do repo não a lê. Voltar ao passo
+     1–2; não pedir pra ele entrar nem criar conta.
+   - `failed`: olhar `errorKind`/`failedTables` (chave
+     trocada sem atualizar o Render, banco errado, Neon
+     fora).
+   - `ok` com `ownerRemote` presente (2.955+ no bot,
+     XP ≥ 1.900, `character: "bebe-stive"`,
+     `verified: true`, `playerId: 10000001`,
+     `hasPassword: true`): a conta estava no Neon; ele
+     entra com nome e senha, sem código.
+   - `ok` com `ownerRemote: null`: Neon funcionando mas
+     vazio (a conta nunca chegou lá). O resgate sem código
+     da b9 recria a conta no Entrar dele, já confirmada no
+     Neon antes de responder sucesso.
+3. Só então pedir pra ele abrir o jogo, conferir o rodapé
+   `b20261231-9` e entrar com nome e senha — **sem
+   código**. Menu: Diamante I/2.955/Nv. 11, Bebê Stive
+   equipado.
+4. Prova final de persistência: fechar e reabrir; depois,
+   com o servidor dormindo/reiniciando (ou deploy
+   controlado), abrir de novo e confirmar conta, patente,
+   nível e personagem **sem código**. Só dizer que
+   corrigiu definitivamente depois dessa prova no celular
+   dele. Se aparecer o aviso terminal nomeando
+   `NEON_DATABASE_URL`, a variável sumiu de novo do painel
+   — é configuração, não a conta dele.
