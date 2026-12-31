@@ -693,13 +693,21 @@ const FIELDS = actionFields<typeof Actions>();
 // mostra o aviso honesto do que falta configurar. E o
 // campo CÓDIGO DE RECUPERAÇÃO saiu de vez: configurado o
 // banco, ele entra só com nome e senha, sem código.
+// b20261231-10 (variável certa colocada e b9 Live, mas
+// Entrar danielserra sem perfis salvos neste navegador
+// respondeu "usuário não encontrado"): persistenceInfo
+// provou Neon ok e vazio; o resgate exigia perfil salvo
+// apresentado, que este navegador não tinha. No servidor,
+// só nome exato, sem hash guardado, baixa completa,
+// janela curta e uso único recriam a conta sem código e
+// sem perfil salvo. Na tela nada muda: nome, senha, ENTRAR.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20261231-9";
+const BUILD_MARKER = "b20261231-10";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)

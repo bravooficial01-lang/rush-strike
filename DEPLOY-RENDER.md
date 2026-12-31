@@ -559,3 +559,59 @@ Correção `b20261231-9` no código:
    dele. Se aparecer o aviso terminal nomeando
    `NEON_DATABASE_URL`, a variável sumiu de novo do painel
    — é configuração, não a conta dele.
+
+## b20261231-10 — Neon certo, mas vazio; resgate exigia perfil salvo
+
+O dono colocou a `NEON_DATABASE_URL` certa no Render e o deploy
+`b20261231-9` ficou Live, mas o Entrar `danielserra` respondeu
+"usuário não encontrado", sem perfis salvos neste navegador.
+Diagnóstico no servidor público em 2026-12-31: `/health` e
+`buildInfo` em `b20261231-9`; **`persistenceInfo` respondeu
+`status: "ok"`, `external: true`, `configured: true`,
+`pullOutcome: "ok"`, `pullEverSucceeded: true`,
+`lastPushFailed: false`, `localProfiles: 0`, `localPlayers: 0`,
+`remoteProfiles: 0`, `remotePlayers: 0`, `ownerLocal: null`,
+`ownerRemote: null`**. Ou seja: a variável agora está certa e o
+Neon responde, mas está vazio — a conta nunca chegou lá.
+
+O resgate da b9 não disparou porque exigia o perfil salvo neste
+aparelho apresentado no Entrar. Num navegador sem perfil salvo,
+e sem registro nenhum no servidor pra validar chave/token/hash,
+essa prova é impossível: o handler caía no "usuário não
+encontrado".
+
+Correção `b20261231-10`:
+
+- Só ENTRAR, só nome EXATO `danielserra`, só sem hash guardado
+  em lugar nenhum (perfil ou cópia no ranking), só com a baixa
+  do Neon completa, janela curta até **2027-01-04 23:59:59 -03**
+  e marca nova de uso único
+  (`claim:danielserra:2026-12-31-neon-vazio-b10-sem-perfil-salvo`):
+  o resgate **não exige perfil salvo nem código**.
+- Recria em **Diamante I/2.955 na Contra Bot, Online Bronze
+  I/1.000 zerado, Nv. 11 (1.900 XP), Bebê Stive equipado**,
+  verificado, ID 10000001, define a senha digitada uma vez e só
+  responde sucesso depois da subida confirmada com leitura de
+  volta no Neon (b8).
+- Com hash guardado, esta porta não abre: vale só a senha
+  certa. Nome parecido não ganha nada. A marca fecha a janela
+  no primeiro Entrar — **não compartilhar o link antes de o
+  dono entrar**.
+
+Publicar igual às anteriores: código inteiro num commit só
+(nunca `package.json`/`bun.lock`/`sdk/` da Muse; no repo,
+trocar também o marcador do `server/src/index.ts`/`/health` pra
+`b20261231-10`, mantendo o resto igual, e conferir
+`render.yaml` declarando `NEON_DATABASE_URL` com `sync: false`),
+conferir tamanho/SHA no repo (inclusive `drizzle/` até a `0051`
+e `drizzle/meta/_journal.json`), mandar o link pro dono
+permitir/acompanhar o Manual Deploy. Depois do deploy, antes de
+pedir pra ele entrar: `/health`/`buildInfo` em `b20261231-10` e
+`persistenceInfo` com `status: "ok"`, `configured: true`,
+`lastPushFailed: false` (contagens podem seguir 0 até ele
+entrar). Aí ele abre o jogo, confere o rodapé `b20261231-10` e
+entra só com nome e senha — sem código, sem precisar de perfil
+salvo. Menu: Diamante I/2.955/Nv. 11, Bebê Stive equipado.
+Prova final: fechar/reabrir e, depois de o servidor dormir ou
+reiniciar, entrar de novo com a mesma senha e confirmar conta,
+patente, nível e personagem.
