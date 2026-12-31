@@ -610,6 +610,15 @@ const avatarCheckedAt = new Map<string, number>();
 // como falhada pra quem decide: ausência local com baixa
 // pendente/falhada NUNCA é conta inexistente, é
 // server_loading e a tela tenta de novo sozinha.
+// b20261231-4: pendente só enquanto NENHUMA baixa completou
+// neste processo. Depois da primeira baixa que deu certo, as
+// contas já estão no local — baixa de atualização em
+// andamento (ou a hidratação de fotos depois dela, que
+// segura o pullInFlight) não pode mais transformar conta
+// ausente em server_loading sem fim nem segurar a autocura
+// do Entrar: ausência local aí é ausência de verdade e o
+// handler decide (recria com prova do aparelho ou responde
+// usuário não encontrado pra nome que não existe mesmo).
 export function neonMirrorState(): {
   pullFailed: boolean;
   pullPending: boolean;
@@ -617,6 +626,7 @@ export function neonMirrorState(): {
 } {
   const pullPending =
     lastPullOutcome !== "disabled" &&
+    !pullEverSucceeded &&
     (pullInFlight !== null || lastPullOutcome === "none");
   return {
     pullFailed: lastPullOutcome === "failed" || pullPending,

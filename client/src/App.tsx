@@ -621,13 +621,27 @@ const FIELDS = actionFields<typeof Actions>();
 // ranking definindo a senha digitada uma vez, e aqui na
 // tela "usuário não encontrado" com perfil salvo neste
 // celular tenta de novo sozinho antes de mostrar erro.
+// Prints das 10:35-10:36 já na b20261231-3: a nova tentativa
+// sozinha funcionou (aviso verde), mas cada tentativa contava
+// no limite anti força bruta do servidor e em ~1 minuto caiu
+// em "muitas tentativas seguidas" sem senha errada nenhuma.
+// Correção b20261231-4: no servidor só senha errada conta pro
+// limite (entrar certo zera, prova do aparelho não é barrada)
+// e aqui as novas tentativas ficaram espaçadas e com teto
+// total bem menor, com o aviso verde desde a primeira espera.
+// Na mesma b20261231-4, a pedido do dono ("Que porra é isso?",
+// print das 10:38), o campo CÓDIGO DE RECUPERAÇÃO saiu da tela
+// do Entrar: a janela dele venceu em 2026-12-30 e a tela fica
+// só com nome, senha e ENTRAR. O servidor mantém o parâmetro
+// opcional só pra cliente antigo não quebrar; nada na tela
+// pede nem manda código de recuperação.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20261231-3";
+const BUILD_MARKER = "b20261231-4";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -1790,17 +1804,28 @@ async function callProfileActionWithRetry<T>(
 // mantendo nome e senha digitados — o jogador não precisa
 // tocar de novo nem repetir nada. Só depois das tentativas
 // é que o aviso de esperar aparece.
+// b20261231-4 (prints das 10:35-10:36): tentativas espaçadas
+// (3s, 5s, 8s, 12s, 15s, 15s — cobre o acordar do servidor
+// sem martelar a fila dele) e teto de 6 novas tentativas;
+// onRetry avisa a tela já na primeira espera (aviso verde
+// "servidor acordando"), em vez de só depois de um
+// "usuário não encontrado". Senha errada, usuário não
+// encontrado e limite de tentativas NÃO repetem aqui: só
+// server_loading repete, e no servidor só senha errada
+// conta pro limite — nova tentativa nunca mais trava a conta.
 async function callProfileActionWithLoadingRetry<
   T extends { errorCode?: string | null },
->(call: () => Promise<T>): Promise<T> {
+>(call: () => Promise<T>, onRetry?: () => void): Promise<T> {
+  const waitsMs = [3_000, 5_000, 8_000, 12_000, 15_000, 15_000];
   let res = await callProfileActionWithRetry(call);
   for (
     let attempt = 0;
-    res.errorCode === "server_loading" && attempt < 8;
+    res.errorCode === "server_loading" && attempt < waitsMs.length;
     attempt++
   ) {
+    onRetry?.();
     await new Promise((resolve) =>
-      setTimeout(resolve, 1500 * (attempt + 1)),
+      setTimeout(resolve, waitsMs[attempt] ?? 15_000),
     );
     res = await callProfileActionWithRetry(call);
   }
@@ -4326,10 +4351,6 @@ function BravoGame() {
   // de aba ou errar) e mostrar/ocultar a senha
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [passwordDraft, setPasswordDraft] = useState("");
-  // código de recuperação secreto (só a conta do dono sem
-  // senha, janela de 2026-12-30): campo aparece no Entrar
-  // quando o nome digitado é danielserra
-  const [recoveryCodeDraft, setRecoveryCodeDraft] = useState("");
   const [confirmPasswordDraft, setConfirmPasswordDraft] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   // já entrou nesta abertura (sessão salva conferida ou
@@ -6629,8 +6650,9 @@ function BravoGame() {
     setProfileMsg("");
     try {
       const attemptEnter = () =>
-        callProfileActionWithLoadingRetry(() =>
-          api.enterProfile({
+        callProfileActionWithLoadingRetry(
+          () =>
+            api.enterProfile({
             mode: authMode,
             name,
             password: passwordDraft,
@@ -6641,36 +6663,47 @@ function BravoGame() {
               : START_POINTS,
             token: tokenRef.current,
             profileKey: savedHere?.profileKey,
-              ...(recoveryCodeDraft.trim()
-                ? { recoveryCode: recoveryCodeDraft.trim() }
-              : {}),
-          }),
+            }),
+          // aviso verde já na primeira espera do
+          // server_loading (b20261231-4), sem esperar cair
+          // em "usuário não encontrado" pra avisar
+          () =>
+            setProfileMsg(
+              "Servidor acordando e carregando tua conta… tentando de novo sozinho, não precisa tocar em nada.",
+            ),
         );
       let res = await attemptEnter();
       // Perfil salvo neste celular NÃO some: se o servidor
       // responder "usuário não encontrado" pra ele, é o
       // servidor ainda acordando/baixando as contas (deploy
-      // novo) — tenta de novo sozinho algumas vezes antes
-      // de mostrar qualquer erro, mantendo nome e senha
-      // (print de 2026-12-31 10:24)
+      // novo) — tenta de novo sozinho antes de mostrar
+      // qualquer erro, mantendo nome e senha (print de
+      // 2026-12-31 10:24). b20261231-4: no máximo 2 novas
+      // tentativas espaçadas (5s, 10s) — antes eram 6 em
+      // cima das 8 do server_loading e a enxurrada travou a
+      // conta no limite de tentativas (prints 10:35-10:36).
+      // Senha errada e limite de tentativas nunca repetem.
       for (
         let attempt = 0;
         authMode === "login" &&
         savedHere &&
         !res.ok &&
         res.errorCode === "user_not_found" &&
-        attempt < 6;
+        attempt < 2;
         attempt++
       ) {
         setProfileMsg(
           "Servidor acordando e carregando tua conta… tentando de novo sozinho, não precisa tocar em nada.",
         );
         await new Promise((resolve) =>
-          setTimeout(resolve, 2500 * (attempt + 1)),
+          setTimeout(resolve, attempt === 0 ? 5_000 : 10_000),
         );
         res = await attemptEnter();
       }
-      if (res.ok) setProfileMsg("");
+      // terminou de tentar: o aviso verde de espera sai,
+      // entre ou não — erro final aparece sozinho, sem os
+      // dois avisos juntos na tela
+      setProfileMsg("");
       if (!res.ok || !res.profileKey) {
         // v217: ENTRAR nunca troca sozinho pra CRIAR CONTA e
         // nunca renomeia o nome — perfil salvo neste celular
@@ -6759,7 +6792,6 @@ function BravoGame() {
         !res.created,
       );
       if (musicOn) startMenuMusicFromTap();
-      setRecoveryCodeDraft("");
       // sem aviso de "bem-vindo de volta" ao entrar: só conta
       // criada / senha definida avisam, porque é informação
       // que ele precisa guardar (senha)
@@ -7851,34 +7883,6 @@ function BravoGame() {
               </button>
             </div>
           </div>
-
-          {authMode === "login" &&
-            cleanTypedName(nameDraft).toLowerCase() ===
-              "danielserra" && (
-              <div className="nick-field">
-                <label className="nick-label" htmlFor="conta-recuperacao">
-                  Código de recuperação
-                </label>
-                <div className="nick-input-wrap">
-                  <LobbyIcon name="chave" className="nick-input-icon" />
-                  <input
-                    {...FIELDS.enterProfile.recoveryCode}
-                    id="conta-recuperacao"
-                    name="recovery-code"
-                    className="nick-input"
-                    type="text"
-                    aria-label="Código de recuperação"
-                    placeholder="Só se a Muse te passou um código"
-                    autoComplete="one-time-code"
-                    autoCapitalize="characters"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={recoveryCodeDraft}
-                    onChange={(e) => setRecoveryCodeDraft(e.target.value)}
-                  />
-                </div>
-              </div>
-            )}
 
           {authMode === "register" && (
             <div className="nick-field">

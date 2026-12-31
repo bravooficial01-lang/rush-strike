@@ -53,7 +53,21 @@ import {
 // print — foi o que travou a recuperação da conta do dono
 // (o repo estava com código/migrações velhos e o deploy
 // manual redeployava a versão antiga). Ver DEPLOY-RENDER.md.
-const BUILD_MARKER = "b20261231-3";
+// b20261231-4 (prints das 10:35-10:36, já na b20261231-3):
+// a tela tentava de novo sozinha enquanto as contas baixavam
+// e CADA nova tentativa contava no limite anti força bruta
+// do Entrar (20 em 10 min, contado na porta, antes de saber
+// se era senha errada) — em ~1 minuto o limite estourou e o
+// dono caiu em "muitas tentativas seguidas" sem ter errado a
+// senha nenhuma vez. Correção: o limite só conta SENHA
+// ERRADA de verdade (server_loading, usuário não encontrado
+// enquanto baixa, entrar certo e criar conta não contam),
+// entrar certo zera o contador, e tentativa com prova do
+// aparelho dele (perfil salvo + token do registro dele) não
+// é barrada pelo contador que as novas tentativas encheram.
+// Na tela, as novas tentativas ficaram espaçadas e com teto
+// total bem menor (ver callProfileActionWithLoadingRetry).
+const BUILD_MARKER = "b20261231-4";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
@@ -597,6 +611,26 @@ async function peekRateLimit(
   if (!row) return true;
   if (now - row.windowStart >= windowMs) return true;
   return row.count < limit;
+}
+
+// Zera o contador de tentativas (entrar com a senha certa
+// limpa as senhas erradas de antes: quem provou que sabe a
+// senha não fica travado pelo contador, e a próxima janela
+// de força bruta começa do zero). Falha aqui nunca derruba
+// quem já entrou — o contador é proteção, não a conta.
+async function clearRateLimit(
+  ctx: Ctx,
+  purpose: AttemptPurpose,
+  subject: string,
+): Promise<void> {
+  try {
+    const db = ctx.db<typeof schema>();
+    await db
+      .delete(schema.actionAttempts)
+      .where(attemptWhere(purpose, subject));
+  } catch {
+    // segue: entrar certo vale mesmo se o contador não zerou
+  }
 }
 
 // Ganho de pontos aceito no máximo uma vez a cada intervalo: uma
@@ -7320,7 +7354,7 @@ export const Actions = {
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Em 2026-12-29 à noite só a conta dele sumiu de novo no servidor externo (Entrar = usuário não encontrado, só o registro do ranking sobrou): a pedido dele, a conta exata danielserra é recriada/restaurada no estado que ele confirmou (Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I, 1.000 pontos, estatísticas do online zeradas; verificado; ID 10000001) e a senha dele entra — hash guardado que exista confere normal e nunca é trocado; sem hash, o Entrar define a senha digitada uma vez só com prova do aparelho dele (perfil exato salvo neste celular e token batendo com o registro dele no ranking, chave salva validada dele, ou ele como dono no app), até 2026-12-31 23:59:59 -03, e a marca de fim fecha a recuperação quando ele entra. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Em 2026-12-30 a conta dele voltou a ficar sem senha guardada no servidor e sem perfil salvo neste celular (print das 01:20, Criar Conta sugerindo danielserra1234): a pedido dele, só até 2026-12-30 23:59:59 -03, ENTRAR com o nome exato danielserra e o código de recuperação secreto que a Muse passou só pra ele (no servidor só o hash) define a senha digitada uma vez — só se nenhuma linha da conta tiver senha guardada; nome sozinho não define nada; com senha guardada, ela confere normal e nada é trocado — preservando patente/pontos/XP/histórico, e a marca de uso único fecha a janela na hora. Criar Conta com o nome exato dele nessa janela manda pra aba Entrar em vez de sugerir nome parecido. Autocura permanente (2026-12-31, erro de entrar voltou no print das 10:24): baixa das contas ainda em andamento responde server_loading, nunca usuário não encontrado; e conta cuja linha sumiu mas cujo registro no ranking existe recria no Entrar com prova do aparelho (perfil salvo com este nome neste celular + token batendo com o registro dele), a partir dos pontos/XP/histórico do registro, definindo a senha digitada uma vez — só saber o nome não recria nada. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Em 2026-12-29 à noite só a conta dele sumiu de novo no servidor externo (Entrar = usuário não encontrado, só o registro do ranking sobrou): a pedido dele, a conta exata danielserra é recriada/restaurada no estado que ele confirmou (Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I, 1.000 pontos, estatísticas do online zeradas; verificado; ID 10000001) e a senha dele entra — hash guardado que exista confere normal e nunca é trocado; sem hash, o Entrar define a senha digitada uma vez só com prova do aparelho dele (perfil exato salvo neste celular e token batendo com o registro dele no ranking, chave salva validada dele, ou ele como dono no app), até 2026-12-31 23:59:59 -03, e a marca de fim fecha a recuperação quando ele entra. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Em 2026-12-30 a conta dele voltou a ficar sem senha guardada no servidor e sem perfil salvo neste celular (print das 01:20, Criar Conta sugerindo danielserra1234): a pedido dele, só até 2026-12-30 23:59:59 -03, ENTRAR com o nome exato danielserra e o código de recuperação secreto que a Muse passou só pra ele (no servidor só o hash) define a senha digitada uma vez — só se nenhuma linha da conta tiver senha guardada; nome sozinho não define nada; com senha guardada, ela confere normal e nada é trocado — preservando patente/pontos/XP/histórico, e a marca de uso único fecha a janela na hora. Criar Conta com o nome exato dele nessa janela manda pra aba Entrar em vez de sugerir nome parecido. Autocura permanente (2026-12-31, erro de entrar voltou no print das 10:24): baixa das contas ainda em andamento responde server_loading, nunca usuário não encontrado; e conta cuja linha sumiu mas cujo registro no ranking existe recria no Entrar com prova do aparelho (perfil salvo com este nome neste celular + token batendo com o registro dele), a partir dos pontos/XP/histórico do registro, definindo a senha digitada uma vez — só saber o nome não recria nada. Limite anti força bruta (2026-12-31, prints das 10:35-10:36): só senha errada de verdade conta (20 em 10 min, de aparelho sem prova); nova tentativa automática enquanto as contas baixam, usuário não encontrado e entrar certo não contam, entrar certo zera o contador e tentativa com prova do aparelho do jogador não é barrada por ele. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -7448,28 +7482,20 @@ export const Actions = {
       const ownerPasswordClaimProven =
         ownerPasswordClaim &&
         (await ownerRecoveryCodeOk(args.recoveryCode));
-      // anti força bruta: tentar senha atrás de senha (ou nome
-      // atrás de nome) seguidos espera um pouquinho. A
-      // recuperação simplificada acima não conta aqui: ele já
-      // tentou entrar várias vezes hoje e travar o Entrar que
-      // define a senha uma vez só repetiria o print das 21:49
-      if (
-        !ownerSimpleClaim &&
-        !ownerPasswordClaimProven &&
-        !(await hitRateLimit(
-          ctx,
-          "open_profile",
-          nameKey(name),
-          20,
-          10 * 60_000,
-          now,
-        ))
-      ) {
-        return fail(
-          "Muitas tentativas seguidas com esse nome. Espera um pouquinho e tenta de novo!",
-          "rate_limited",
-        );
-      }
+      // anti força bruta (b20261231-4, prints das 10:35-10:36):
+      // o limite NÃO conta mais aqui na porta. Contando toda
+      // chamada, a nova tentativa automática da tela enquanto
+      // as contas baixavam (server_loading) encheu os 20 em
+      // ~1 minuto e travou o dono sem ele errar a senha.
+      // Agora só SENHA ERRADA conta (hitRateLimit no ramo
+      // wrong_password abaixo), o bloqueio é conferido sem
+      // contar (peekRateLimit) só antes de conferir a senha
+      // de conta que existe, e entrar certo zera o contador
+      // (clearRateLimit no openExisting). Server_loading,
+      // usuário não encontrado, conta sem senha e Criar Conta
+      // não contam nem são barrados por este limite — criar
+      // conta atrás de conta continua barrado pelo
+      // create_profile_key mais abaixo.
       const allProfiles = await db.select().from(schema.profiles);
       const allPlayers = await db.select().from(schema.players);
       const takenNames = [
@@ -7869,6 +7895,11 @@ export const Actions = {
           const points = await mergedProfilePoints(ctx, profile);
           const pointsBot = await mergedProfilePoints(ctx, profile, "bot");
           const profileKey = await issueSave(ctx, profile);
+          // entrou: zera o contador de senhas erradas deste
+          // nome (b20261231-4) — quem sabe a senha não fica
+          // travado por tentativa antiga nem pela nova
+          // tentativa automática da tela
+          await clearRateLimit(ctx, "open_profile", nameKey(name));
           ctx.invalidateQueries();
           return {
             ok: true,
@@ -7950,6 +7981,41 @@ export const Actions = {
               "password_not_set",
             );
           }
+          // anti força bruta (b20261231-4): só aqui, com conta
+          // que existe e senha guardada pra conferir, o limite
+          // barra — e conferindo SEM contar (peek). Quem conta
+          // é a senha errada de verdade, no ramo abaixo.
+          // Tentativa com prova do aparelho (chave salva
+          // validada desta conta, perfil do dono salvo aqui,
+          // ou perfil salvo + token batendo com o registro
+          // dele no ranking) não é barrada nem conta: é o
+          // celular do próprio jogador, e era ele que ficava
+          // travado pelo contador que a nova tentativa
+          // automática da tela encheu (prints 10:35-10:36).
+          // De outro aparelho, sem prova, 20 senhas erradas
+          // em 10 min continuam barrando igual a antes.
+          const passwordAttemptExempt =
+            ownerSimpleClaim ||
+            ownerPasswordClaimProven ||
+            provenOwner ||
+            ownerSavedOnDevice ||
+            deviceProof;
+          if (
+            !passwordAttemptExempt &&
+            !(await peekRateLimit(
+              ctx,
+              "open_profile",
+              nameKey(name),
+              20,
+              10 * 60_000,
+              now,
+            ))
+          ) {
+            return fail(
+              "Muitas tentativas seguidas com esse nome. Espera um pouquinho e tenta de novo!",
+              "rate_limited",
+            );
+          }
           let matchedHash: string | null = null;
           let unsupportedHash = false;
           for (const row of passwordRows) {
@@ -7983,6 +8049,20 @@ export const Actions = {
             // errada pra todo mundo, inclusive pra ele.
             if (ownerSimpleClaim) {
               return definePasswordAndEnter();
+            }
+            // só a senha errada de verdade conta pro limite
+            // anti força bruta (b20261231-4); nova tentativa
+            // automática por server_loading/usuário não
+            // encontrado nunca chega aqui e não conta nada
+            if (!passwordAttemptExempt) {
+              await hitRateLimit(
+                ctx,
+                "open_profile",
+                nameKey(name),
+                20,
+                10 * 60_000,
+                now,
+              );
             }
             return fail(
               `Senha errada pro nome ${profile.name}. O nome tá certo — confere a senha e tenta de novo!`,
@@ -8552,6 +8632,10 @@ export const Actions = {
           }
         }
         const profileKey = await issueSave(ctx, profile);
+        // conta criada/recuperada e entrada feita: contador
+        // de senhas erradas deste nome zera igual ao
+        // openExisting (b20261231-4)
+        await clearRateLimit(ctx, "open_profile", nameKey(name));
         ctx.invalidateQueries();
         return {
           ok: true,

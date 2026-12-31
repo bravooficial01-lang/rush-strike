@@ -123,6 +123,30 @@ atualizou quando `/health`, `buildInfo` E o rodapé no
 celular mostrarem `b20261231-3` e a conta abrir normal
 (Platina V/2.790/Nv. 10).
 
+Depois do deploy da `b20261231-3`, a nova tentativa
+sozinha funcionou, mas cada tentativa contava no limite
+anti força bruta e em ~1 minuto o dono caiu em "muitas
+tentativas seguidas" sem errar a senha (prints das
+10:35-10:36). Correção **`b20261231-4`**: no servidor só
+senha errada de verdade conta pro limite, entrar certo
+zera o contador, prova do aparelho não é barrada e as
+novas tentativas da tela ficaram espaçadas e com teto
+menor. Na mesma versão, a pedido do dono (print das
+10:38), o campo **CÓDIGO DE RECUPERAÇÃO saiu da tela do
+Entrar** — a janela dele venceu em 2026-12-30 e a tela
+fica só com nome, senha e ENTRAR. O dono autorizou
+publicar a `b20261231-4` em 2026-12-31 ("Pública"):
+enviar o código inteiro num commit só (regra abaixo,
+nunca `package.json`/`bun.lock`/`sdk/` daqui; no repo,
+trocar também o marcador do `server/src/index.ts`/
+`/health` pra `b20261231-4`, mantendo o resto igual),
+conferir tamanho/SHA no repo (inclusive `drizzle/` até
+a `0050` e `drizzle/meta/_journal.json`), mandar o link
+pro dono permitir/acompanhar o Manual Deploy e só dizer
+que atualizou quando `/health`, `buildInfo` E o rodapé
+no celular mostrarem `b20261231-4`, sem o campo de
+recuperação na tela e com a conta abrindo normal.
+
 ## Regra pra próximos envios pro GitHub
 
 **Enviar sempre o código inteiro, num commit só**, nunca só os
