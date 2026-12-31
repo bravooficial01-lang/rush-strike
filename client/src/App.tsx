@@ -651,13 +651,26 @@ const FIELDS = actionFields<typeof Actions>();
 // pra recriar a conta sumida e definir a senha digitada uma
 // vez. Conta com senha guardada continua exigindo a senha
 // certa, pra todo mundo.
+// Print das 10:58 já na b20261231-5: perfil danielserra
+// salvo neste celular e o ENTRAR ainda "usuário não
+// encontrado" — a prova da b5 dependia de registros do
+// servidor que somem/não batem (linha da chave salva, token
+// do registro). Correção b20261231-6 no servidor: o hash da
+// senha também mora no registro do ranking e conta sumida
+// recria conferindo a senha digitada; resgate curto de uso
+// único só pro dono ainda quebrado neste deploy; e perfil
+// salvo neste celular nunca mais recebe "usuário não
+// encontrado" (sem prova que feche, é server_loading e a
+// tela tenta de novo sozinha). Aqui na tela, se um servidor
+// ainda antigo responder isso pra perfil salvo, o aviso é
+// de conta carregando — nunca de conta inexistente.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20261231-5";
+const BUILD_MARKER = "b20261231-6";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -6748,7 +6761,11 @@ function BravoGame() {
           setProfileError(
             res.errorCode === "user_not_found"
               ? savedHere
-                ? `${res.error ?? "Usuário não encontrado."} Teu perfil ${savedHere.name} continua salvo neste celular — confere o nome e a senha e toca ENTRAR de novo.`
+                ? // perfil salvo neste celular NÃO é usuário
+                  // inexistente (b20261231-6): servidor ainda
+                  // carregando/recuperando a conta — mantém
+                  // nome e senha, sem mandar criar conta nova
+                  `Tua conta ${savedHere.name} tá salva neste celular e o servidor ainda tá carregando ela. Espera um pouquinho e toca ENTRAR de novo — não cria conta nova, tua patente e teus pontos continuam guardados.`
                 : (res.error ??
                   "Usuário não encontrado. Confere o nome ou toca em Criar Conta pra criar a tua!")
               : (res.error ?? "Não consegui entrar agora. Tenta de novo!"),

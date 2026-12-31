@@ -83,7 +83,30 @@ import {
 // validada no servidor), janela curta de resgate até 2027-01-02
 // 23:59:59 -03 com marca de uso único — conta com senha
 // guardada nunca é redefinida por ela, vale a senha certa.
-const BUILD_MARKER = "b20261231-5";
+// b20261231-6 (print das 10:58 já na b20261231-5: perfil
+// danielserra salvo neste celular, ENTRAR ainda "usuário
+// não encontrado" — a autocura da b5 não pegou no aparelho
+// real porque a prova dependia da linha da chave salva e do
+// token do aparelho, justamente os registros que somem/não
+// batem). Correção definitiva: o hash da senha também mora
+// no registro do ranking (players.password_hash, tabela que
+// o espelho nunca apaga); conta sumida com registro presente
+// recria conferindo a SENHA DIGITADA contra a cópia — certa
+// entra com patente/pontos/XP, errada é senha errada, nome
+// sozinho não recria nada, pra qualquer jogador e sem
+// prazo. Chave salva órfã do dono (emitida pelo servidor,
+// linha da conta sumida, sem vínculo com outro nome) também
+// prova a posse. E só pra conta exata do dono ainda quebrada
+// NESTE deploy (sem linha, sem hash em lugar nenhum — o
+// estado do print), resgate curto de uso único até
+// 2027-01-02 23:59:59 -03 com o perfil salvo neste aparelho
+// apresentado no Entrar: a senha digitada vira a senha da
+// conta uma vez, a marca fecha na hora e a cópia no ranking
+// nasce junto — ele entra logo depois do deploy, sem
+// compartilhar o link antes. Perfil salvo neste celular
+// nunca mais recebe "usuário não encontrado": sem prova que
+// feche, a resposta é server_loading e a tela tenta de novo.
+const BUILD_MARKER = "b20261231-6";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
@@ -159,6 +182,10 @@ async function ensureLocalDurableSchema(ctx: Ctx): Promise<void> {
     "ALTER TABLE profiles ADD COLUMN points_bot INTEGER",
     "ALTER TABLE profiles ADD COLUMN wins_bot INTEGER",
     "ALTER TABLE profiles ADD COLUMN losses_bot INTEGER",
+    // cópia do hash da senha no registro do ranking
+    // (b20261231-6): standalone sem a migração ganha a coluna
+    // aqui, vazia, e a passada de cópia preenche
+    "ALTER TABLE players ADD COLUMN password_hash TEXT",
     "ALTER TABLE players ADD COLUMN points_bot INTEGER",
     "ALTER TABLE players ADD COLUMN wins_bot INTEGER",
     "ALTER TABLE players ADD COLUMN losses_bot INTEGER",
@@ -344,6 +371,11 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
         // parcial podia colidir com o de conta que ainda não
         // baixou e trocar o número dos dois.
         await ensurePlayerIds(ctx).catch(() => undefined);
+        // cópia do hash da senha pros registros do ranking
+        // (b20261231-6): protege as contas que já existem se
+        // a linha da conta sumir depois — o Entrar confere a
+        // senha digitada na cópia e recria a conta
+        await mirrorAccountPasswordHashes(ctx).catch(() => undefined);
         let result: z.infer<Res>;
         try {
           result = await spec.handler(ctx, args);
@@ -2527,6 +2559,97 @@ async function verifyPassword(
   return diff === 0 ? "ok" : "wrong";
 }
 
+// Cópia do hash da senha no registro do ranking
+// (b20261231-6, print das 10:58 já na b20261231-5: perfil
+// danielserra salvo neste celular e o Entrar ainda dizendo
+// "usuário não encontrado"). Por que a autocura da b5 não
+// pegou no aparelho real: ela dependia de registros do
+// servidor que são justamente os que somem — a linha da
+// chave salva (profile_saves é apagável pelo espelho e a
+// subida dela pode não ter chegado no Neon antes do deploy)
+// e o token do aparelho batendo com o registro do ranking
+// (o token só passou a ficar salvo no celular na b5; o
+// registro guardava o token de uma abertura anterior, então
+// nunca batia). Sem linha da conta, sem linha da chave e
+// sem token batendo, não sobrava prova nenhuma pra conferir
+// e o Entrar caía em "usuário não encontrado".
+// Correção definitiva: o hash da senha também mora no
+// registro do ranking (players.password_hash, tabela que o
+// espelho nunca apaga — ver neon.ts). Toda entrada com
+// senha certa/definida grava a cópia aqui, e uma passada
+// antes das ações duráveis copia o hash das contas que já
+// existem pros registros delas. Se a linha da conta sumir
+// de novo, o Entrar confere a SENHA DIGITADA contra esta
+// cópia: certa, recria a conta a partir do registro
+// (pontos/XP/histórico, piso do dono) e entra; errada, é
+// senha errada — saber só o nome nunca recria nem define
+// senha de ninguém, pra nenhum jogador, sem prazo.
+async function mirrorPasswordHashToPlayers(
+  ctx: Ctx,
+  name: string,
+  passwordHash: string,
+  now: number,
+): Promise<void> {
+  try {
+    const db = ctx.db<typeof schema>();
+    const rows = await db.select().from(schema.players);
+    for (const row of rows) {
+      if (nameKey(row.name) !== nameKey(name)) continue;
+      if (row.passwordHash === passwordHash) continue;
+      await db
+        .update(schema.players)
+        .set({ passwordHash, updatedAt: now })
+        .where(eq(schema.players.token, row.token));
+    }
+  } catch (error) {
+    // cópia falhar não derruba quem acabou de entrar: a
+    // próxima entrada/passada tenta de novo
+    console.warn(
+      "Cópia da senha no registro do ranking não gravou agora, tento de novo na próxima ação.",
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+
+// passada de cópia pras contas que já existem (b20261231-6):
+// depois da baixa do Neon e antes da ação, copia o hash da
+// senha de cada conta pros registros do ranking do mesmo
+// nome que ainda não têm a cópia (ou têm uma velha). É o que
+// protege quem já tinha conta antes desta versão sem
+// precisar entrar de novo primeiro. Uma vez por processo,
+// com nova tentativa espaçada se falhar; conta sem senha
+// guardada não copia nada e registro de outro nome nunca é
+// tocado.
+let passwordMirrorDone = false;
+let passwordMirrorRetryAt = 0;
+async function mirrorAccountPasswordHashes(ctx: Ctx): Promise<void> {
+  if (passwordMirrorDone || Date.now() < passwordMirrorRetryAt) return;
+  try {
+    const db = ctx.db<typeof schema>();
+    const allProfiles = await db.select().from(schema.profiles);
+    const allPlayers = await db.select().from(schema.players);
+    const now = Date.now();
+    for (const player of allPlayers) {
+      const account = allProfiles.find(
+        (a) => a.passwordHash && nameKey(a.name) === nameKey(player.name),
+      );
+      if (!account?.passwordHash) continue;
+      if (player.passwordHash === account.passwordHash) continue;
+      await db
+        .update(schema.players)
+        .set({ passwordHash: account.passwordHash, updatedAt: now })
+        .where(eq(schema.players.token, player.token));
+    }
+    passwordMirrorDone = true;
+  } catch (error) {
+    passwordMirrorRetryAt = Date.now() + 30_000;
+    console.warn(
+      "Cópia das senhas pros registros do ranking não aplicou agora, tento de novo na próxima ação.",
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+
 // Perfis antigas do mesmo jogador: mesmo nome sem diferenciar
 // maiúscula de minúscula (criadas antes de o nome ser único).
 // Só quem entra no perfil (chave do perfil desta abertura) funde os
@@ -2961,6 +3084,27 @@ const OWNER_PASSWORD_CLAIM_CODE_HASH =
 // aparelho agora salvo no celular).
 const OWNER_BROKEN_CLAIM_UNTIL_MS = 1798945199000; // 2027-01-02 23:59:59 -03
 const OWNER_BROKEN_CLAIM_MARK = "claim:danielserra:2026-12-31-conta-quebrada";
+// b20261231-6 (print das 10:58, já na b5): marca nova,
+// mesma janela curta, só ENTRAR, só nome EXATO dele e só no
+// estado quebrado de verdade: nenhuma linha da conta com
+// senha guardada E nenhuma cópia do hash no registro do
+// ranking (se houver hash em qualquer lugar, vale a senha
+// certa e este resgate não abre). A prova continua VALIDADA
+// no servidor — chave salva emitida pelo servidor e
+// amarrada a ele, inclusive órfã sem vínculo com outro nome
+// (a novidade da b6: antes exigia vínculo positivo no
+// histórico de partidas/marcas, que também some no espelho
+// e era o que não fechava no aparelho real), ou token do
+// aparelho batendo com o registro dele. Chave inventada,
+// sem linha em profile_saves, nunca prova posse. A senha
+// digitada vira a
+// senha da conta uma vez, a marca fecha a janela na hora, a
+// cópia do hash no ranking nasce junto (daí em diante a
+// prova permanente é a senha) e ele entra logo depois do
+// deploy, sem compartilhar o link antes disso. Nome
+// parecido não ganha nada e nenhuma outra conta é tocada.
+const OWNER_BROKEN_CLAIM_B6_MARK =
+  "claim:danielserra:2026-12-31-conta-quebrada-b6";
 async function ownerRecoveryCodeOk(
   raw: string | undefined,
 ): Promise<boolean> {
@@ -5350,6 +5494,9 @@ async function writeServerPoints(
       .values({
         token: who.token,
         name,
+        // cópia do hash da senha (b20261231-6) já nasce no
+        // registro criado pelo desfecho da partida
+        passwordHash: who.profile?.passwordHash ?? null,
         points: kind === "online" ? total : START_POINTS,
         pointsBot: kind === "bot" ? total : START_POINTS,
         xp: xpTotal ?? 0,
@@ -7306,6 +7453,17 @@ export const Actions = {
           losses = heal(losses, args.losses, 2);
         }
       }
+      // cópia do hash da senha neste registro (b20261231-6):
+      // perfil provado manda o hash dele; sem prova, só fica
+      // a cópia que já era deste mesmo jogador (registro
+      // deste aparelho ou repetido fundido) — registro
+      // reaproveitado de outra conta neste celular não herda
+      // hash de ninguém, e fundir repetido não apaga a cópia
+      const mirroredHash =
+        provenProfile?.passwordHash ??
+        (mineSamePlayer ? mine?.passwordHash : null) ??
+        duplicates.find((r) => r.passwordHash)?.passwordHash ??
+        null;
       for (const dup of duplicates) {
         await db.delete(schema.players).where(eq(schema.players.token, dup.token));
       }
@@ -7314,6 +7472,7 @@ export const Actions = {
           .update(schema.players)
           .set({
             name,
+            passwordHash: mirroredHash,
             points,
             pointsBot,
             xp,
@@ -7329,6 +7488,7 @@ export const Actions = {
         await db.insert(schema.players).values({
           token: args.token,
           name,
+          passwordHash: mirroredHash,
           points,
           pointsBot,
           xp,
@@ -7395,7 +7555,7 @@ export const Actions = {
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Em 2026-12-29 à noite só a conta dele sumiu de novo no servidor externo (Entrar = usuário não encontrado, só o registro do ranking sobrou): a pedido dele, a conta exata danielserra é recriada/restaurada no estado que ele confirmou (Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I, 1.000 pontos, estatísticas do online zeradas; verificado; ID 10000001) e a senha dele entra — hash guardado que exista confere normal e nunca é trocado; sem hash, o Entrar define a senha digitada uma vez só com prova do aparelho dele (perfil exato salvo neste celular e token batendo com o registro dele no ranking, chave salva validada dele, ou ele como dono no app), até 2026-12-31 23:59:59 -03, e a marca de fim fecha a recuperação quando ele entra. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Em 2026-12-30 a conta dele voltou a ficar sem senha guardada no servidor e sem perfil salvo neste celular (print das 01:20, Criar Conta sugerindo danielserra1234): a pedido dele, só até 2026-12-30 23:59:59 -03, ENTRAR com o nome exato danielserra e o código de recuperação secreto que a Muse passou só pra ele (no servidor só o hash) define a senha digitada uma vez — só se nenhuma linha da conta tiver senha guardada; nome sozinho não define nada; com senha guardada, ela confere normal e nada é trocado — preservando patente/pontos/XP/histórico, e a marca de uso único fecha a janela na hora. Criar Conta com o nome exato dele nessa janela manda pra aba Entrar em vez de sugerir nome parecido. Autocura permanente (2026-12-31, erro de entrar voltou no print das 10:24): baixa das contas ainda em andamento responde server_loading, nunca usuário não encontrado; e conta cuja linha sumiu mas cujo registro no ranking existe recria no Entrar com prova do aparelho (perfil salvo com este nome neste celular + token batendo com o registro dele), a partir dos pontos/XP/histórico do registro, definindo a senha digitada uma vez — só saber o nome não recria nada. Limite anti força bruta (2026-12-31, prints das 10:35-10:36): só senha errada de verdade conta (20 em 10 min, de aparelho sem prova); nova tentativa automática enquanto as contas baixam, usuário não encontrado e entrar certo não contam, entrar certo zera o contador e tentativa com prova do aparelho do jogador não é barrada por ele. Correção b20261231-5 (print das 10:47, usuário não encontrado de novo com perfil salvo neste celular): o token do aparelho agora fica salvo no celular (antes nascia novo a cada abertura e a prova do aparelho nunca batia), a chave do perfil salva validada no servidor e amarrada ao nome pelo histórico de partidas também prova a posse pra recriar conta sumida, e só pra conta exata do dono em estado quebrado (sem linha ou sem senha guardada, com registro dele no ranking e prova de posse validada no servidor) há resgate de uso único até 2027-01-02 23:59:59 -03 definindo a senha digitada uma vez — conta com senha guardada continua exigindo a senha certa. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Em 2026-12-29 à noite só a conta dele sumiu de novo no servidor externo (Entrar = usuário não encontrado, só o registro do ranking sobrou): a pedido dele, a conta exata danielserra é recriada/restaurada no estado que ele confirmou (Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I, 1.000 pontos, estatísticas do online zeradas; verificado; ID 10000001) e a senha dele entra — hash guardado que exista confere normal e nunca é trocado; sem hash, o Entrar define a senha digitada uma vez só com prova do aparelho dele (perfil exato salvo neste celular e token batendo com o registro dele no ranking, chave salva validada dele, ou ele como dono no app), até 2026-12-31 23:59:59 -03, e a marca de fim fecha a recuperação quando ele entra. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Em 2026-12-30 a conta dele voltou a ficar sem senha guardada no servidor e sem perfil salvo neste celular (print das 01:20, Criar Conta sugerindo danielserra1234): a pedido dele, só até 2026-12-30 23:59:59 -03, ENTRAR com o nome exato danielserra e o código de recuperação secreto que a Muse passou só pra ele (no servidor só o hash) define a senha digitada uma vez — só se nenhuma linha da conta tiver senha guardada; nome sozinho não define nada; com senha guardada, ela confere normal e nada é trocado — preservando patente/pontos/XP/histórico, e a marca de uso único fecha a janela na hora. Criar Conta com o nome exato dele nessa janela manda pra aba Entrar em vez de sugerir nome parecido. Autocura permanente (2026-12-31, erro de entrar voltou no print das 10:24): baixa das contas ainda em andamento responde server_loading, nunca usuário não encontrado; e conta cuja linha sumiu mas cujo registro no ranking existe recria no Entrar com prova do aparelho (perfil salvo com este nome neste celular + token batendo com o registro dele), a partir dos pontos/XP/histórico do registro, definindo a senha digitada uma vez — só saber o nome não recria nada. Limite anti força bruta (2026-12-31, prints das 10:35-10:36): só senha errada de verdade conta (20 em 10 min, de aparelho sem prova); nova tentativa automática enquanto as contas baixam, usuário não encontrado e entrar certo não contam, entrar certo zera o contador e tentativa com prova do aparelho do jogador não é barrada por ele. Correção b20261231-5 (print das 10:47, usuário não encontrado de novo com perfil salvo neste celular): o token do aparelho agora fica salvo no celular (antes nascia novo a cada abertura e a prova do aparelho nunca batia), a chave do perfil salva validada no servidor e amarrada ao nome pelo histórico de partidas também prova a posse pra recriar conta sumida, e só pra conta exata do dono em estado quebrado (sem linha ou sem senha guardada, com registro dele no ranking e prova de posse validada no servidor) há resgate de uso único até 2027-01-02 23:59:59 -03 definindo a senha digitada uma vez — conta com senha guardada continua exigindo a senha certa. Correção b20261231-6 (print das 10:58 já na b5, usuário não encontrado de novo com perfil salvo): o hash da senha também mora no registro do ranking (players.password_hash) e conta sumida recria conferindo a senha digitada contra a cópia — certa entra preservando patente/pontos/XP, errada é senha errada, nome sozinho não recria nada, pra qualquer jogador e sem prazo; chave salva órfã do dono também prova a posse; e só pra conta exata do dono ainda quebrada neste deploy (sem hash em lugar nenhum) há resgate de uso único até 2027-01-02 23:59:59 -03 com prova validada no servidor (chave salva dele, inclusive órfã, ou token batendo), definindo a senha digitada uma vez e fechando na hora — chave inventada nunca prova posse. Perfil salvo neste celular nunca recebe usuário não encontrado. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -7646,7 +7806,21 @@ export const Actions = {
               r.name !== null &&
               !isSamePlayerName(r.name, name),
           );
-          keyProofForName = tiedToName && !tiedToOther;
+          // chave órfã do dono (b20261231-6): chave emitida
+          // pelo servidor, linha da conta sumida, registro
+          // dele no ranking presente e NENHUM vínculo da chave
+          // com outro nome. Exigir vínculo positivo no
+          // histórico (partida/marca) era o que não fechava no
+          // aparelho real — histórico também some no espelho.
+          // Chave inventada não tem linha em profile_saves e
+          // não entra aqui; chave de outra conta existente é
+          // barrada acima; e conta com senha guardada continua
+          // exigindo a senha certa nos ramos abaixo
+          const orphanOwnerKey =
+            isOwnerProfileName(name) &&
+            exactPlayerRowsAll.length > 0 &&
+            !tiedToOther;
+          keyProofForName = (tiedToName || orphanOwnerKey) && !tiedToOther;
         }
       }
       const ownerSavedOnDevice =
@@ -7683,26 +7857,54 @@ export const Actions = {
       // sumida e define senha de conta que ficou sem hash
       // (autocura de 2026-12-31)
       const deviceProof = keyProofForName || tokenProof;
-      // resgate da conta quebrada do dono (b20261231-5, ver
-      // OWNER_BROKEN_CLAIM_MARK): só ENTRAR, nome exato dele,
-      // janela curta aberta, marca de uso único ainda não
-      // gravada, perfil salvo neste aparelho apresentado e
-      // registro dele no ranking presente. O estado quebrado
-      // (nenhuma linha com senha guardada) é conferido em
-      // cada ramo abaixo — com senha guardada, esta porta
-      // não abre e a senha certa continua mandando
+      // prova pela senha guardada no registro do ranking
+      // (b20261231-6, ver mirrorPasswordHashToPlayers): a
+      // cópia do hash mora numa tabela que o espelho nunca
+      // apaga, então ela sobrevive à linha da conta sumir.
+      // Senha digitada conferindo aqui é prova de verdade —
+      // recria a conta sumida ou abre a conta que ficou sem
+      // hash, pra qualquer jogador, sem prazo. Senha que não
+      // confere com cópia presente é senha errada (a conta
+      // existe), nunca "usuário não encontrado"
+      const playersHashRows = exactPlayerRowsAll.filter(
+        (pl) => pl.passwordHash,
+      );
+      let playersPasswordOk = false;
+      let playersPasswordUnsupported = false;
+      if (args.mode === "login") {
+        for (const row of playersHashRows) {
+          const verdict = await verifyPassword(
+            args.password,
+            row.passwordHash,
+          );
+          if (verdict === "ok") {
+            playersPasswordOk = true;
+            break;
+          }
+          if (verdict === "unsupported") playersPasswordUnsupported = true;
+        }
+      }
+      // resgate da conta quebrada do dono (b20261231-5/6, ver
+      // OWNER_BROKEN_CLAIM_B6_MARK): só ENTRAR, nome exato
+      // dele, janela curta aberta e marca de uso único ainda
+      // não gravada. O estado quebrado (nenhuma senha
+      // guardada em lugar nenhum: nem na linha da conta, nem
+      // na cópia do ranking) é conferido em cada ramo abaixo
+      // — com senha guardada, esta porta não abre e a senha
+      // certa continua mandando. A prova tem que ser
+      // VALIDADA no servidor: chave salva emitida pelo
+      // servidor e amarrada a ele (inclusive órfã, b6) ou
+      // token do aparelho batendo com o registro dele. Só
+      // apresentar uma chave qualquer NÃO prova posse —
+      // nome público + chave inventada não tomam a conta
+      // dele, nem na janela do resgate.
       const ownerBrokenClaim =
         args.mode === "login" &&
         isOwnerProfileName(name) &&
         now < OWNER_BROKEN_CLAIM_UNTIL_MS &&
-        !ownerMarks.has(OWNER_BROKEN_CLAIM_MARK) &&
-        // prova de posse VALIDADA no servidor, sempre: chave
-        // salva amarrada a este nome ou token do aparelho
-        // batendo com o registro dele. Só apresentar uma
-        // chave qualquer nunca autoriza definir senha — nome
-        // público + chave inventada não tomam a conta dele
-        (keyProofForName || tokenProof) &&
-        ownerExactPlayerRows.length > 0;
+        !ownerMarks.has(OWNER_BROKEN_CLAIM_B6_MARK) &&
+        playersHashRows.length === 0 &&
+        (keyProofForName || tokenProof);
       // Nome que já tem perfil: Entrar abre com a senha certa
       // (em qualquer celular) e continua de onde estava
       // (patente, pontos, XP, histórico, visuais, ajustes e
@@ -7803,6 +8005,10 @@ export const Actions = {
         const passwordRows = sameName.filter((a) => a.passwordHash);
         const openExisting = async (
           passwordDefined = false,
+          // hash que vale agora (definido/restaurado neste
+          // Entrar): a cópia no registro do ranking acompanha
+          // na mesma ação (b20261231-6)
+          currentPasswordHash?: string,
         ): Promise<Profile> => {
           // só chega aqui quem provou a posse DE VERDADE
           // (v216): senha certa no Entrar, sessão salva
@@ -7956,7 +8162,7 @@ export const Actions = {
           if (ownerBrokenClaim && passwordDefined) {
             await markOwnerRepaired(
               ctx,
-              [OWNER_BROKEN_CLAIM_MARK],
+              [OWNER_BROKEN_CLAIM_B6_MARK],
               now,
             );
           }
@@ -7985,6 +8191,23 @@ export const Actions = {
           );
           const points = await mergedProfilePoints(ctx, profile);
           const pointsBot = await mergedProfilePoints(ctx, profile, "bot");
+          // cópia do hash da senha no registro do ranking
+          // (b20261231-6): toda entrada provada grava/atualiza
+          // a cópia, pra conta sumida depois recriar conferindo
+          // a senha digitada — sem janela e sem brecha
+          const hashToMirror =
+            currentPasswordHash ??
+            profile.passwordHash ??
+            sameName.find((a) => a.passwordHash)?.passwordHash ??
+            null;
+          if (hashToMirror) {
+            await mirrorPasswordHashToPlayers(
+              ctx,
+              profile.name,
+              hashToMirror,
+              now,
+            );
+          }
           const profileKey = await issueSave(ctx, profile);
           // entrou: zera o contador de senhas erradas deste
           // nome (b20261231-4) — quem sabe a senha não fica
@@ -8050,9 +8273,46 @@ export const Actions = {
                 .set({ passwordHash, updatedAt: now })
                 .where(eq(schema.profiles.profileId, other.profileId));
             }
-            return openExisting(true);
+            return openExisting(true, passwordHash);
           };
           if (passwordRows.length === 0) {
+            // conta sem hash mas com a cópia no registro do
+            // ranking (b20261231-6): a senha digitada confere
+            // na cópia — certa, o hash volta pra conta e ele
+            // entra com a senha dele; errada, é senha errada
+            // (conta existe), nunca define senha por cima
+            if (playersPasswordOk) {
+              const restoredHash = playersHashRows[0]?.passwordHash;
+              if (restoredHash) {
+                for (const other of sameName) {
+                  await db
+                    .update(schema.profiles)
+                    .set({ passwordHash: restoredHash, updatedAt: now })
+                    .where(eq(schema.profiles.profileId, other.profileId));
+                }
+                return openExisting(false, restoredHash);
+              }
+            }
+            if (
+              playersHashRows.length > 0 &&
+              !playersPasswordUnsupported &&
+              !provenOwner &&
+              !ownerSavedOnDevice &&
+              !deviceProof
+            ) {
+              await hitRateLimit(
+                ctx,
+                "open_profile",
+                nameKey(name),
+                20,
+                10 * 60_000,
+                now,
+              );
+              return fail(
+                `Senha errada pro nome ${profile.name}. O nome tá certo — confere a senha e tenta de novo!`,
+                "wrong_password",
+              );
+            }
             // sem senha guardada (apagada pela cópia velha ou
             // perfil antigo): posse provada — ou, pro dono
             // exato, perfil salvo neste aparelho dentro da
@@ -8177,7 +8437,7 @@ export const Actions = {
                 .where(eq(schema.profiles.profileId, other.profileId));
             }
           }
-          return openExisting();
+          return openExisting(false, hashToSave);
         }
         // Criar Conta com nome que já tem perfil: só define
         // (ou troca, se esqueceu) a senha quem prova a posse
@@ -8223,7 +8483,7 @@ export const Actions = {
             .set({ passwordHash, updatedAt: now })
             .where(eq(schema.profiles.profileId, other.profileId));
         }
-        return openExisting(true);
+        return openExisting(true, passwordHash);
       }
       // conta do dono que não existe neste banco (Render/Neon
       // novo, ou linha apagada pela cópia velha — o print da
@@ -8265,12 +8525,15 @@ export const Actions = {
       // (registro tem que ser do nome exato); selo/ID do
       // dono só pro nome exato dele, como sempre.
       const exactPlayerRows = exactPlayerRowsAll;
-      // autocura com prova do aparelho, ou resgate da conta
-      // quebrada do dono na janela curta (b20261231-5): os
-      // dois recriam a conta a partir do registro dele no
-      // ranking, definindo a senha digitada uma vez
+      // autocura da conta sumida: prova do aparelho, resgate
+      // curto do dono (b20261231-5/6) ou — a prova definitiva
+      // e permanente da b6 — a senha digitada conferindo com
+      // a cópia do hash no registro do ranking
+      // (playersPasswordOk). Recria a conta a partir do
+      // registro (pontos/XP/histórico, piso do dono) e entra
       const deviceHeal =
-        args.mode === "login" && (deviceProof || ownerBrokenClaim);
+        args.mode === "login" &&
+        (deviceProof || ownerBrokenClaim || playersPasswordOk);
       const ownerRecovery =
         isOwnerProfileName(name) &&
         ctx.viewer?.isOwner === true &&
@@ -8329,7 +8592,8 @@ export const Actions = {
       if (
         neonMirrorState().pullFailed &&
         !ownerRecovery &&
-        !ownerSavedRecovery
+        !ownerSavedRecovery &&
+        !deviceHeal
       ) {
         return fail(
           "O servidor ainda tá carregando as contas guardadas. Espera alguns segundos e toca de novo — tua conta não foi apagada.",
@@ -8339,13 +8603,41 @@ export const Actions = {
       // Entrar com nome que não tem perfil: usuário não
       // encontrado, sem rodeio — a tela fica no Entrar (v217:
       // nunca troca sozinha pra Criar Conta) e quem quiser
-      // criar conta toca na aba Criar Conta
+      // criar conta toca na aba Criar Conta. Duas exceções
+      // (b20261231-6): cópia do hash no ranking presente e
+      // senha que não confere é SENHA ERRADA (a conta existe,
+      // só a linha dela sumiu); e perfil salvo neste celular
+      // apresentado NUNCA recebe "usuário não encontrado" —
+      // sem prova que feche agora, é server_loading e a tela
+      // tenta de novo sozinha, mantendo nome e senha
       if (
         args.mode === "login" &&
         !ownerRecovery &&
         !ownerSavedRecovery &&
         !deviceHeal
       ) {
+        if (playersHashRows.length > 0 && !playersPasswordUnsupported) {
+          if (!deviceProof) {
+            await hitRateLimit(
+              ctx,
+              "open_profile",
+              nameKey(name),
+              20,
+              10 * 60_000,
+              now,
+            );
+          }
+          return fail(
+            `Senha errada pro nome ${name}. O nome tá certo — confere a senha e tenta de novo!`,
+            "wrong_password",
+          );
+        }
+        if (args.profileKey) {
+          return fail(
+            "O servidor ainda tá carregando tua conta salva neste celular. Espera alguns segundos — tentando de novo sozinho, não cria conta nova.",
+            "server_loading",
+          );
+        }
         return fail(
           `Usuário não encontrado: não tem conta com o nome ${name}. Confere o nome ou toca em Criar Conta pra criar a tua!`,
           "user_not_found",
@@ -8676,7 +8968,7 @@ export const Actions = {
               // resgate da conta quebrada concluído neste
               // Entrar (b20261231-5): marca fecha a janela
               ...(ownerBrokenClaim
-                ? [OWNER_BROKEN_CLAIM_MARK]
+                ? [OWNER_BROKEN_CLAIM_B6_MARK]
                 : []),
               // recuperação de 2026-12-29 à noite concluída
               // neste Entrar: marcas sobem pro Neon junto com
@@ -8740,6 +9032,11 @@ export const Actions = {
               .where(eq(schema.players.token, pl.token));
           }
         }
+        // cópia do hash da senha no registro do ranking
+        // (b20261231-6): conta criada/recuperada já nasce com
+        // a cópia, pra próxima vez que a linha sumir o Entrar
+        // conferir a senha digitada e recriar sem janela
+        await mirrorPasswordHashToPlayers(ctx, name, newPasswordHash, now);
         const profileKey = await issueSave(ctx, profile);
         // conta criada/recuperada e entrada feita: contador
         // de senhas erradas deste nome zera igual ao
@@ -8771,7 +9068,11 @@ export const Actions = {
           // lobby já com o mínimo coerente restaurado
           created: !ownerSavedRecovery && !deviceHeal,
           hasPassword: true,
-          passwordDefined: ownerSavedRecovery || deviceHeal,
+          // autocura conferindo a senha na cópia do ranking
+          // (b20261231-6) não definiu senha nova: é a senha
+          // de sempre dele, sem aviso de senha definida
+          passwordDefined:
+            (ownerSavedRecovery || deviceHeal) && !playersPasswordOk,
         };
       }
       return fail("Não consegui criar tua conta agora. Tenta de novo!", null);

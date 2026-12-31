@@ -351,6 +351,13 @@
       "when": 1798720211177,
       "tag": "0050_piso_progresso_dono_platina_v_nv10",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1798725844271,
+      "tag": "0051_senha_espelhada_no_registro_do_ranking",
+      "breakpoints": true
     }
   ]
 }

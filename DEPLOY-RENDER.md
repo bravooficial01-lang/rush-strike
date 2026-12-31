@@ -172,6 +172,32 @@ dono permitir/acompanhar o Manual Deploy e só dizer que
 atualizou quando `/health`, `buildInfo` E o rodapé no
 celular mostrarem `b20261231-5` e a conta abrir normal.
 
+Depois do deploy da `b20261231-5`, o Entrar voltou a dizer
+"usuário não encontrado" pra conta dele com perfil salvo
+neste celular (print das 10:58, rodapé `b20261231-5`).
+Correção **`b20261231-6`**: o hash da senha também mora no
+registro do ranking (`players.password_hash`, migração
+`0051`) e conta cuja linha sumiu recria no Entrar
+conferindo a senha digitada contra a cópia — certa entra
+preservando patente/pontos/XP, errada é senha errada, nome
+sozinho não recria nada, pra qualquer jogador e sem prazo;
+chave salva órfã do dono também prova a posse; e só pra
+conta exata do dono ainda quebrada neste deploy (sem hash
+em lugar nenhum) há resgate de uso único até 2027-01-02
+23:59:59 -03 com prova validada no servidor. Perfil salvo
+neste celular nunca recebe "usuário não encontrado". O
+dono autorizou publicar a `b20261231-6` em 2026-12-31
+("Pública"): enviar o código inteiro num commit só (regra
+abaixo, nunca `package.json`/`bun.lock`/`sdk/` daqui; no
+repo, trocar também o marcador do `server/src/index.ts`/
+`/health` pra `b20261231-6`, mantendo o resto igual),
+conferir tamanho/SHA no repo (inclusive `drizzle/` até a
+`0051` e `drizzle/meta/_journal.json`), mandar o link pro
+dono permitir/acompanhar o Manual Deploy e só dizer que
+atualizou quando `/health`, `buildInfo` E o rodapé no
+celular mostrarem `b20261231-6` e a conta abrir normal
+(Platina V/2.790/Nv. 10).
+
 ## Regra pra próximos envios pro GitHub
 
 **Enviar sempre o código inteiro, num commit só**, nunca só os

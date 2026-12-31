@@ -111,6 +111,16 @@ export const roomPlayers = sqliteTable(
 export const players = sqliteTable("players", {
   token: text("token").primaryKey(),
   name: text("name").notNull(),
+  // cópia do hash da senha da conta (b20261231-6): a linha
+  // da conta (profiles) já sumiu mais de uma vez no servidor
+  // externo enquanto este registro do ranking ficou — com o
+  // hash aqui também, o Entrar confere a senha digitada de
+  // verdade e recria a conta a partir deste registro, sem
+  // janela de resgate e sem ninguém tomar conta alheia só
+  // sabendo o nome. Null = conta ainda sem senha definida
+  // ou registro antigo de antes da cópia (a próxima entrada
+  // com senha certa grava a cópia aqui)
+  passwordHash: text("password_hash"),
   // pontos da Ranqueada Online (pessoas reais); os da
   // Ranqueada Bot moram em points_bot — tops separados
   points: integer("points").notNull().default(1000),

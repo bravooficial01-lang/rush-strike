@@ -310,6 +310,11 @@ const TABLES: DurableTable[] = [
     columns: [
       text("token"),
       text("name"),
+      // cópia do hash da senha da conta (b20261231-6): se a
+      // linha da conta sumir e este registro ficar, o Entrar
+      // confere a senha digitada aqui e recria a conta —
+      // ver schema.ts (players.password_hash)
+      text("password_hash"),
       int("points"),
       int("points_bot"),
       int("wins_bot"),
@@ -1132,26 +1137,28 @@ export function mergeMirrorRow(
     }
     base[col] = Math.max(progressNum(local, col), progressNum(remote, col));
   }
+  // cópia sem senha nunca apaga a senha guardada (era isso
+  // que fazia o Entrar dizer que a conta não tinha senha e
+  // obrigava a redefinir em Criar Conta) — vale pra conta
+  // (profiles) e pra cópia do hash no registro do ranking
+  // (players, b20261231-6). Na recuperação da conta do dono,
+  // a senha definida no Entrar dele (cópia mais recente) vale
+  // por cima do hash velho que sobrou no Neon — senão a
+  // senha que ele acabou de usar pra entrar não entraria na
+  // próxima vez
+  if (ownerRecovery) {
+    const newer = remoteAt > localAt ? remote : local;
+    const older = remoteAt > localAt ? local : remote;
+    base.password_hash =
+      newer.password_hash ?? older.password_hash ?? null;
+  } else if (!base.password_hash) {
+    base.password_hash = local.password_hash ?? remote.password_hash ?? null;
+  }
   if (tableName === "profiles") {
     base.verified = Math.max(
       progressNum(local, "verified"),
       progressNum(remote, "verified"),
     );
-    // cópia sem senha nunca apaga a senha guardada (era isso
-    // que fazia o Entrar dizer que a conta não tinha senha e
-    // obrigava a redefinir em Criar Conta). Na recuperação da
-    // conta do dono, a senha definida no Entrar dele (cópia
-    // mais recente) vale por cima do hash velho que sobrou
-    // no Neon — senão a senha que ele acabou de usar pra
-    // entrar não entraria na próxima vez
-    if (ownerRecovery) {
-      const newer = remoteAt > localAt ? remote : local;
-      const older = remoteAt > localAt ? local : remote;
-      base.password_hash =
-        newer.password_hash ?? older.password_hash ?? null;
-    } else if (!base.password_hash) {
-      base.password_hash = local.password_hash ?? remote.password_hash ?? null;
-    }
     // ID do jogador é permanente: cópia sem ID nunca apaga o
     // ID atribuído, e divergência (dois servidores atribuíram
     // antes de sincronizar) converge pro menor dos dois
