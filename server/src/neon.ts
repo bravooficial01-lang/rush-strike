@@ -1320,6 +1320,15 @@ async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
       (await ownerBotRankRestoreMarked(ctx)) ||
       ownerBotRankRestoreActiveFromMarks(remoteMarks);
     const seen = new Map<string, Set<string>>();
+    // linhas de conta (profiles/players) que existiam no
+    // Neon mas não entraram no local nesta baixa
+    // (b20261231-5): baixa assim NÃO é completa — marcar ela
+    // como sucesso fazia o Entrar tratar conta presente no
+    // Neon como "usuário não encontrado". Com a contagem, o
+    // fim da baixa marca o estado como falhado, o Entrar
+    // responde server_loading (ou autocura com prova do
+    // aparelho) e a próxima ação baixa de novo
+    let accountRowsFailed = 0;
     for (let t = 0; t < TABLES.length; t++) {
       const table = TABLES[t];
       const rows = results[t] ?? [];
@@ -1459,13 +1468,31 @@ async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
           // uma linha que não entra no local não derruba a
           // baixa das outras contas nem marca a linha como
           // vista pra exclusão: ela continua no Neon e a
-          // próxima baixa tenta de novo
+          // próxima baixa tenta de novo. Linha de CONTA que
+          // falhou conta pra baixa não se dizer completa
+          // (b20261231-5, ver accountRowsFailed)
+          if (table.name === "profiles" || table.name === "players") {
+            accountRowsFailed++;
+          }
           console.warn(
             `Neon: linha de ${table.name} não entrou no banco local agora, seguindo com as outras.`,
             error instanceof Error ? error.message : error,
           );
         }
       }
+    }
+    if (accountRowsFailed > 0) {
+      // baixa parcial de contas (b20261231-5): o que entrou
+      // fica, mas o estado do espelho continua "falhado" —
+      // ausência local de conta não vira "usuário não
+      // encontrado", a próxima ação baixa de novo (sem
+      // esperar intervalo) e nenhuma exclusão pelo espelho
+      // usa este snapshot
+      lastPullOutcome = "failed";
+      console.warn(
+        `Neon: ${accountRowsFailed} linha(s) de conta não entraram no banco local nesta baixa; tentando de novo na próxima ação.`,
+      );
+      return { status: "failed", seen: new Map() };
     }
     pullEverSucceeded = true;
     lastPullOkAt = Date.now();

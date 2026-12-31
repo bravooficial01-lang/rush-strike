@@ -34,6 +34,25 @@ export interface SavedProfile {
 }
 
 const PROFILE_KEY_STORAGE = "rush-strike-open-profile";
+// token deste aparelho: fica salvo aqui pra ser o MESMO em
+// toda abertura (b20261231-5). Antes ele nascia novo a cada
+// abertura do jogo, então o registro dele no ranking nunca
+// batia com o token da tela de Entrar e a prova do aparelho
+// (autocura da conta sumida) nunca funcionava — o Entrar
+// respondia "usuário não encontrado" mesmo com o perfil
+// salvo neste celular (print de 2026-12-31 10:47). Token não
+// é senha nem chave de perfil: ele só identifica este
+// aparelho pro ranking/salas, igual já fazia dentro da
+// abertura; agora ele dura entre aberturas, como o servidor
+// sempre supôs.
+const DEVICE_TOKEN_STORAGE = "rush-strike-device-token";
+export function loadDeviceToken(): string {
+  const saved = storageGet(DEVICE_TOKEN_STORAGE);
+  if (saved && saved.length >= 8) return saved;
+  const token = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  storageSet(DEVICE_TOKEN_STORAGE, token);
+  return token;
+}
 const NAME_STORAGE_KEY = "rush-strike-player-name";
 const PROFILES_STORAGE_KEY = "rush-strike-profiles";
 // nome antigo da chave do perfil aberto neste aparelho (do

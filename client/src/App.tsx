@@ -37,6 +37,7 @@ import {
 } from "./settings";
 import {
   forgetSavedProfile,
+  loadDeviceToken,
   loadProgressCache,
   loadSavedPlayerName,
   loadSavedProfiles,
@@ -635,13 +636,28 @@ const FIELDS = actionFields<typeof Actions>();
 // só com nome, senha e ENTRAR. O servidor mantém o parâmetro
 // opcional só pra cliente antigo não quebrar; nada na tela
 // pede nem manda código de recuperação.
+// Print das 10:47, já depois da b20261231-4: "usuário não
+// encontrado" DE NOVO, com o perfil danielserra salvo neste
+// celular. Causa raiz achada no código: o token do aparelho
+// nascia NOVO a cada abertura do jogo (loadToken), então a
+// prova do aparelho da autocura (perfil salvo + token
+// batendo com o registro dele no ranking) nunca batia na
+// tela de Entrar — o registro guardado era de uma abertura
+// anterior, com outro token. Correção b20261231-5: token do
+// aparelho salvo neste celular (loadDeviceToken, o mesmo em
+// toda abertura) e, no servidor, a chave do perfil salva
+// aqui validada contra o registro dela (profile_saves) +
+// histórico de partidas no nome dele também prova a posse
+// pra recriar a conta sumida e definir a senha digitada uma
+// vez. Conta com senha guardada continua exigindo a senha
+// certa, pra todo mundo.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20261231-4";
+const BUILD_MARKER = "b20261231-5";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -2608,8 +2624,14 @@ function Confetti() {
 }
 
 function loadToken(): string {
+  // token do aparelho salvo neste celular (b20261231-5):
+  // o mesmo em toda abertura, pra prova do aparelho no
+  // Entrar bater com o registro dele no ranking. Antes ele
+  // nascia novo a cada abertura e a autocura da conta
+  // sumida nunca provava nada (print 10:47, "usuário não
+  // encontrado" com o perfil salvo aqui)
   if (!savedGame.token) {
-    savedGame.token = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+    savedGame.token = loadDeviceToken();
   }
   return savedGame.token;
 }

@@ -147,6 +147,31 @@ que atualizou quando `/health`, `buildInfo` E o rodapé
 no celular mostrarem `b20261231-4`, sem o campo de
 recuperação na tela e com a conta abrindo normal.
 
+Depois do deploy da `b20261231-4`, o Entrar voltou a dizer
+"usuário não encontrado" pra conta dele com perfil salvo
+neste celular (print das 10:47). Causa: o token do aparelho
+nascia novo a cada abertura, então a prova do aparelho
+nunca batia com o registro dele. Correção
+**`b20261231-5`**: o token do aparelho fica salvo no
+celular, a chave do perfil salva validada no servidor e
+amarrada ao nome pelo histórico de partidas também prova
+a posse pra recriar conta sumida, e só pra conta exata do
+dono em estado quebrado (sem linha ou sem senha guardada,
+com registro dele no ranking e prova de posse validada no
+servidor) há resgate de uso único até 2027-01-02
+23:59:59 -03 definindo a senha digitada uma vez — conta
+com senha guardada continua exigindo a senha certa. O dono
+autorizou publicar a `b20261231-5` em 2026-12-31
+("Pública"): enviar o código inteiro num commit só (regra
+abaixo, nunca `package.json`/`bun.lock`/`sdk/` daqui; no
+repo, trocar também o marcador do `server/src/index.ts`/
+`/health` pra `b20261231-5`, mantendo o resto igual),
+conferir tamanho/SHA no repo (inclusive `drizzle/` até a
+`0050` e `drizzle/meta/_journal.json`), mandar o link pro
+dono permitir/acompanhar o Manual Deploy e só dizer que
+atualizou quando `/health`, `buildInfo` E o rodapé no
+celular mostrarem `b20261231-5` e a conta abrir normal.
+
 ## Regra pra próximos envios pro GitHub
 
 **Enviar sempre o código inteiro, num commit só**, nunca só os
