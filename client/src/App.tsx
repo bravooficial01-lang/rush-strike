@@ -664,13 +664,22 @@ const FIELDS = actionFields<typeof Actions>();
 // tela tenta de novo sozinha). Aqui na tela, se um servidor
 // ainda antigo responder isso pra perfil salvo, o aviso é
 // de conta carregando — nunca de conta inexistente.
+// b20261231-7 (print já na b6, aviso verde e depois usuário
+// não encontrado de novo): no servidor real não havia
+// registro nenhum da conta (ranking vazio, baixa completa)
+// pra prova nenhuma conferir. Correção no servidor: resgate
+// de uso único da conta exata do dono com o perfil salvo
+// neste aparelho apresentado aqui no Entrar, preparação das
+// tabelas do Neon sem a enxurrada de ALTERs e Entrar com
+// prioridade na fila das ações duráveis. Na tela nada muda:
+// nome, senha e ENTRAR, com o aviso verde enquanto carrega.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20261231-6";
+const BUILD_MARKER = "b20261231-7";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -4388,6 +4397,12 @@ function BravoGame() {
   const [passwordDraft, setPasswordDraft] = useState("");
   const [confirmPasswordDraft, setConfirmPasswordDraft] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  // código de recuperação (b20261231-7): o campo só aparece
+  // quando o servidor pede (conta do dono sem registro no
+  // servidor, password_not_set) — na tela normal de Entrar
+  // continua só nome, senha e ENTRAR, como ele pediu
+  const [recoveryCodeDraft, setRecoveryCodeDraft] = useState("");
+  const [showRecoveryCode, setShowRecoveryCode] = useState(false);
   // já entrou nesta abertura (sessão salva conferida ou
   // nome+senha certos): é o que libera o menu e o botão
   // "Voltar pro menu" na tela de trocar de conta. Só ter a
@@ -6698,6 +6713,7 @@ function BravoGame() {
               : START_POINTS,
             token: tokenRef.current,
             profileKey: savedHere?.profileKey,
+            recoveryCode: recoveryCodeDraft.trim() || undefined,
             }),
           // aviso verde já na primeira espera do
           // server_loading (b20261231-4), sem esperar cair
@@ -6757,6 +6773,11 @@ function BravoGame() {
           setConfirmPasswordDraft("");
           if (res.errorCode === "wrong_password") {
             setPasswordDraft("");
+          }
+          if (res.errorCode === "password_not_set") {
+            // servidor pediu o código de recuperação (b7):
+            // mostra o campo mantendo nome e senha digitados
+            setShowRecoveryCode(true);
           }
           setProfileError(
             res.errorCode === "user_not_found"
@@ -7944,6 +7965,32 @@ function BravoGame() {
                   spellCheck={false}
                   value={confirmPasswordDraft}
                   onChange={(e) => setConfirmPasswordDraft(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          {authMode === "login" && showRecoveryCode && (
+            <div className="nick-field">
+              <label className="nick-label" htmlFor="conta-codigo">
+                Código de recuperação
+              </label>
+              <div className="nick-input-wrap">
+                <LobbyIcon name="chave" className="nick-input-icon" />
+                <input
+                  {...FIELDS.enterProfile.recoveryCode}
+                  id="conta-codigo"
+                  name="recovery-code"
+                  className="nick-input"
+                  type="text"
+                  aria-label="Código de recuperação"
+                  placeholder="Código que a Muse te passou"
+                  autoComplete="one-time-code"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={recoveryCodeDraft}
+                  onChange={(e) => setRecoveryCodeDraft(e.target.value)}
                 />
               </div>
             </div>

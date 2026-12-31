@@ -269,3 +269,50 @@ Se o `package.json` standalone precisar mudar um dia, o conteúdo certo
   }
 }
 ```
+
+Depois do deploy da `b20261231-6`, o Entrar voltou a dizer
+"usuário não encontrado" pra conta dele com perfil salvo
+neste celular (print com aviso verde de servidor acordando
+e rodapé `b20261231-6`). Diagnóstico no servidor real em
+2026-12-31: `getLeaderboard` respondeu **0 jogadores** e
+`refreshProfile` respondeu sem `server_loading` — a baixa
+do Neon tinha completado (ou o Neon está desligado neste
+servidor) e **não havia registro nenhum da conta**: nem
+`profiles`, nem `players`, nem chave salva, nem hash pra
+conferir. Todas as provas das b3–b6 conferiam contra um
+registro do servidor, e registro nenhum existia; além
+disso o Entrar passava de 90s atrás da fila de ações
+duráveis de fundo. Correção **`b20261231-7`**: resgate de
+uso único só pra conta exata do dono com o perfil salvo
+neste aparelho apresentado no Entrar **e o código de
+recuperação secreto de uso único que a Muse passa só pra
+ele** (no servidor só o hash; o campo do código só aparece
+na tela quando o servidor pede), só sem hash guardado
+em lugar nenhum e só com a baixa completa (baixa
+pendente/falhada continua `server_loading`), até
+2027-01-02 23:59:59 -03, recriando no estado confirmado
+(Contra Bot Platina V/2.790, Online Bronze I/1.000 com
+estatísticas zeradas, Nv. 10, verificado, ID 10000001),
+definindo a senha digitada uma vez e fechando na hora;
+preparação das tabelas do Neon com uma consulta ao
+catálogo (só ALTER na coluna que falta, sem ~80 ALTERs por
+processo); Entrar/perfil salvo com prioridade na fila das
+ações duráveis e teto de baixa/subida pras ações de fundo.
+**Conferir no painel do Render se `NEON_DATABASE_URL`
+continua definida no serviço `rush-strike`** (sem mostrar o
+valor): ranking vazio com baixa completa também é o sintoma
+de variável ausente/inválida ou de banco Neon novo/vazio —
+sem a variável certa, a conta recriada mora só no banco
+local do servidor e some no próximo deploy. Publicar igual
+às anteriores: código inteiro num commit só (nunca
+`package.json`/`bun.lock`/`sdk/` daqui; no repo, trocar
+também o marcador do `server/src/index.ts`/`/health` pra
+`b20261231-7`, mantendo o resto igual), conferir
+tamanho/SHA no repo (inclusive `drizzle/` até a `0051` e
+`drizzle/meta/_journal.json`), mandar o link pro dono
+permitir/acompanhar o Manual Deploy e só dizer que
+atualizou quando `/health`, `buildInfo` E o rodapé no
+celular mostrarem `b20261231-7` e a conta abrir normal
+(Platina V/2.790/Nv. 10). Ele entra logo depois do deploy,
+sem compartilhar o link antes: o resgate é de uso único e
+fecha no primeiro Entrar dele.

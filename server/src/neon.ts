@@ -512,7 +512,46 @@ function ensureTablesOnce(ctx: Ctx): Promise<void> {
     });
     tablesReady = (async () => {
       await runDdlBatch(ctx, creates);
-      await runDdlBatch(ctx, alters);
+      // b20261231-7: completar coluna que falta sem mandar
+      // ~80 ALTERs a cada processo novo. No servidor real a
+      // preparação das tabelas era a parte lenta/falhável da
+      // baixa (lote recusado caía pra comando a comando,
+      // dezenas de chamadas HTTP segurando a fila das ações
+      // duráveis e o Entrar atrás dela). Agora uma consulta
+      // ao catálogo diz quais colunas já existem e só a que
+      // falta de verdade (ex.: players.password_hash da b6)
+      // recebe ALTER. Catálogo ilegível/recusado cai pro
+      // lote de ALTERs de antes, sem perder a autocura.
+      try {
+        const [existing] = await neonSql(ctx, [
+          {
+            query:
+              "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'",
+            params: [],
+          },
+        ]);
+        const have = new Set(
+          (existing ?? []).map(
+            (row) => `${String(row.table_name)}.${String(row.column_name)}`,
+          ),
+        );
+        const missing = TABLES.flatMap((table) =>
+          table.columns
+            .filter((column) => !have.has(`${table.name}.${column.name}`))
+            .map((column) => ({
+              query: `ALTER TABLE "${table.name}" ADD COLUMN IF NOT EXISTS "${column.name}" ${PG_TYPE[column.kind]}`,
+              params: [],
+            })),
+        );
+        if (missing.length > 0) await runDdlBatch(ctx, missing);
+      } catch (error) {
+        if (error instanceof NeonDisabled) throw error;
+        console.warn(
+          "Neon: catálogo de colunas não leu agora, completando as tabelas do jeito antigo.",
+          error instanceof Error ? error.message : error,
+        );
+        await runDdlBatch(ctx, alters);
+      }
     })();
     tablesReady.catch(() => {
       tablesReady = null;
