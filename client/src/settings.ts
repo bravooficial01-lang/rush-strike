@@ -21,7 +21,7 @@
 // dela, sem mexer na do outro.
 
 import { api } from "./api";
-import { normalizeArenaId } from "./game";
+import { isCharacterId, normalizeArenaId } from "./game";
 import type {
   ArenaId,
   CharacterId,
@@ -210,6 +210,74 @@ function confirmRankedKindCache(savedKind: "bot" | "online") {
   }
 }
 
+// ---------- cópia do personagem equipado neste aparelho, uma por perfil ----------
+// Personagem/skin equipados têm a mesma cópia pendente do
+// modo ranqueado (2026-12-31, pedido do dono: "quando eu
+// aperto sair do jogo sai o personagem que eu coloquei"):
+// escolher o personagem grava a cópia na hora; sair do jogo
+// antes da gravação chegar na conta (ou servidor caindo,
+// HTTP 503) não perde a escolha — ao reabrir, a cópia
+// pendente ganha do valor velho da conta e é regravada.
+// Confirmada pelo servidor, quem manda é a conta.
+interface VisualCache {
+  character: CharacterId;
+  skin: SkinId;
+  pending: boolean;
+}
+
+function visualCacheKey(name: string): string {
+  return `visual_${name.trim().toLowerCase()}`;
+}
+
+function readVisualCache(name: string | null): VisualCache | null {
+  if (!name) return null;
+  try {
+    const raw = window.localStorage.getItem(visualCacheKey(name));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<VisualCache>;
+    if (!isCharacterId(parsed.character)) return null;
+    const skin: SkinId = parsed.skin === "dourada" ? "dourada" : "padrao";
+    return {
+      character: parsed.character,
+      skin,
+      pending: parsed.pending === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeVisualCache(pending: boolean) {
+  if (!profileName) return;
+  try {
+    const cache: VisualCache = {
+      character: settings.character,
+      skin: settings.skin,
+      pending,
+    };
+    window.localStorage.setItem(
+      visualCacheKey(profileName),
+      JSON.stringify(cache),
+    );
+  } catch {
+    /* sem espaço/permissão: a conta continua sendo a fonte */
+  }
+}
+
+function confirmVisualCache(saved: PlayerSettings) {
+  if (settings.character !== saved.character || settings.skin !== saved.skin) {
+    return;
+  }
+  const cache = readVisualCache(profileName);
+  if (
+    cache?.pending &&
+    cache.character === saved.character &&
+    cache.skin === saved.skin
+  ) {
+    writeVisualCache(false);
+  }
+}
+
 async function save() {
   if (!savedProfileKey || !dirty || saving || attaching) return;
   const profileKey = savedProfileKey;
@@ -224,6 +292,7 @@ async function save() {
     if (!res.ok) dirty = true;
     else if (savedProfileKey === profileKey) {
       confirmRankedKindCache(snapshot.rankedKind);
+      confirmVisualCache(snapshot);
     }
   } catch {
     // sem rede agora: tenta de novo na próxima mudança
@@ -266,6 +335,12 @@ export function updateSettings(change: Partial<PlayerSettings>) {
       // modo não perde a patente colocada no menu
       writeRankedKindCache(settings.rankedKind, true);
     }
+    if ("character" in change || "skin" in change) {
+      // personagem equipado: cópia do aparelho na hora,
+      // pendente até o servidor confirmar — sair do jogo
+      // logo depois de equipar não perde o personagem
+      writeVisualCache(true);
+    }
     dirty = true;
     scheduleSave();
   }
@@ -303,6 +378,13 @@ export async function attachProfileSettings(
   // anterior sai de cena e vale o padrão até a conta mandar
   const rankedCache = readRankedKindCache(profileName);
   settings.rankedKind = rankedCache?.kind ?? DEFAULT_SETTINGS.rankedKind;
+  // personagem equipado: a cópia desto perfil neste aparelho
+  // vale na hora (reabrir já mostra quem ele equipou, sem
+  // esperar o servidor); sem cópia, o personagem do perfil
+  // anterior sai de cena e vale o padrão até a conta mandar
+  const visualCache = readVisualCache(profileName);
+  settings.character = visualCache?.character ?? DEFAULT_SETTINGS.character;
+  settings.skin = visualCache?.skin ?? DEFAULT_SETTINGS.skin;
   try {
     const result = await api.getProfileSettings({ profileKey });
     if (savedProfileKey !== profileKey) return;
@@ -325,17 +407,25 @@ export async function attachProfileSettings(
         // modo ranqueado da cópia desto perfil também fica
         // (e sobe pra conta logo abaixo)
         if (key === "rankedKind" && rankedCache) continue;
+        // personagem equipado da cópia desto perfil também
+        // fica (e sobe pra conta logo abaixo)
+        if ((key === "character" || key === "skin") && visualCache) continue;
         Object.assign(settings, { [key]: DEFAULT_SETTINGS[key] });
       }
       if (cache?.layout && !changed.has("controlsLayout")) dirty = true;
       if (rankedCache && !changed.has("rankedKind")) dirty = true;
+      if (visualCache && !changed.has("character") && !changed.has("skin")) {
+        dirty = true;
+      }
       return;
     }
     for (const key of Object.keys(saved) as (keyof PlayerSettings)[]) {
       if (
         key === "controlsLayout" ||
         key === "controlsOpacity" ||
-        key === "rankedKind"
+        key === "rankedKind" ||
+        key === "character" ||
+        key === "skin"
       ) {
         continue;
       }
@@ -363,6 +453,26 @@ export async function attachProfileSettings(
         // aparelho) e a cópia daqui espelha confirmada
         settings.rankedKind = saved.rankedKind;
         writeRankedKindCache(saved.rankedKind, false);
+      }
+    }
+    if (!changed.has("character") && !changed.has("skin")) {
+      if (
+        visualCache?.pending &&
+        (visualCache.character !== saved.character ||
+          visualCache.skin !== saved.skin)
+      ) {
+        // equipou o personagem e saiu do jogo antes da
+        // gravação chegar na conta: a escolha deste aparelho
+        // ganha do valor velho e é regravada agora
+        settings.character = visualCache.character;
+        settings.skin = visualCache.skin;
+        dirty = true;
+      } else {
+        // conta manda (inclusive troca feita em outro
+        // aparelho) e a cópia daqui espelha confirmada
+        settings.character = saved.character;
+        settings.skin = saved.skin;
+        writeVisualCache(false);
       }
     }
     if (!changed.has("controlsLayout")) {
@@ -427,6 +537,7 @@ export async function flushProfileSettings(): Promise<void> {
     if (!res.ok) dirty = true;
     else if (savedProfileKey === profileKey) {
       confirmRankedKindCache(snapshot.rankedKind);
+      confirmVisualCache(snapshot);
     }
   } catch {
     // sem rede: a cópia do HUD no aparelho segura o layout e

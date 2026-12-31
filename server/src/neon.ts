@@ -569,12 +569,18 @@ export type NeonPullResult = {
 // no banco local vazio do deploy novo e responder que a
 // conta não existia.
 let lastPullOkAt = 0;
-// 15s em vez de 4s: evita bombardear o Neon com SELECT * nas
-// tabelas inteiras dentro da fila global (durableQueue),
-// reduzindo lentidão e erros HTTP 503 no Render.
-const PULL_INTERVAL_MS = 15_000;
+// 10s (era 4s): cada baixa lê todas as tabelas duráveis no
+// Neon e as ações duráveis rodam em fila — intervalo maior
+// alivia o servidor grátis (HTTP 503 por sobrecarga) sem
+// atrasar o jogo: partida não espera baixa, e subida
+// falhada força baixa nova na ação seguinte de qualquer jeito
+const PULL_INTERVAL_MS = 10_000;
 let pullEverSucceeded = false;
 let lastPullOutcome: NeonPullStatus | "none" = "none";
+// última subida falhou: a próxima ação baixa de novo em vez
+// de valer a baixa "fresh", pra fusão recolocar o progresso
+// local e a subida tentar outra vez com a cópia certa
+let lastPushFailed = false;
 // baixa em andamento: quem chegar durante ela espera a
 // MESMA baixa terminar em vez de rodar no banco local ainda
 // vazio (as ações duráveis também rodam em fila, uma de
@@ -1001,42 +1007,57 @@ export function mergeMirrorRow(
     : PROGRESS_COLUMNS;
   const localDominates = progressDominates(local, remote, dominanceCols);
   const remoteDominates = progressDominates(remote, local, dominanceCols);
-  // recuperação do dono ativa: a cópia mais recente manda no
-  // progresso da linha dele (a restaurada é a mais nova; o
-  // que ele jogar depois dela também), sem a cópia velha
-  // maior dominar e desfazer os valores que ele confirmou
-  const progressSource = ownerRecovery
-    ? remoteAt > localAt
-      ? remote
-      : local
-    : localDominates
-      ? local
-      : remoteDominates
-        ? remote
-        : remoteAt > localAt
-          ? remote
-          : local;
   const base =
     remoteAt > localAt && (!localDominates || ownerRecovery)
       ? { ...remote }
       : { ...local };
-  for (const col of PROGRESS_COLUMNS) base[col] = progressSource[col] ?? 0;
+  // Pontos de cada modo fundem pelo SEU modo (2026-12-31,
+  // bug da patente que voltava): progresso novo da Contra
+  // Bot de um lado e progresso novo do Online do outro não
+  // se anulam — cada modo segue a cópia que domina nele
+  // (atrás em tudo daquele modo = snapshot velho) ou, sem
+  // dominância (derrota nova derruba ponto mas sobe
+  // derrota), a cópia mais recente. Antes era um bloco só:
+  // bastava um modo estar atrás pra cópia inteira perder e
+  // a patente do outro modo voltar junto.
+  const modeSource = (cols: readonly string[]) => {
+    const usable = ownerStatsReset
+      ? cols.filter((c) => c !== "wins" && c !== "losses")
+      : cols;
+    if (progressDominates(local, remote, usable)) return local;
+    if (progressDominates(remote, local, usable)) return remote;
+    return remoteAt > localAt ? remote : local;
+  };
+  const onlineSource = ownerRecovery
+    ? remoteAt > localAt
+      ? remote
+      : local
+    : modeSource(["points", "wins", "losses"]);
+  const botSource = modeSource(["points_bot", "wins_bot", "losses_bot"]);
+  base.points = onlineSource.points ?? 0;
+  base.wins = onlineSource.wins ?? 0;
+  base.losses = onlineSource.losses ?? 0;
+  base.points_bot = botSource.points_bot ?? 0;
+  base.wins_bot = botSource.wins_bot ?? 0;
+  base.losses_bot = botSource.losses_bot ?? 0;
+  base.xp = Math.max(progressNum(local, "xp"), progressNum(remote, "xp"));
   // restauração do modo bot do dono ativa: points_bot da
-  // linha dele é Platina IV, 2.655, mesmo se a cópia velha
-  // (1.000) tiver relógio na frente — era ela que zerava a
-  // patente depois de ele entrar. Guarda do histórico: se
-  // uma cópia já tem MAIS partidas contra bot que a outra
-  // (ele terminou uma depois da restauração e o desfecho já
-  // moveu os pontos a partir dos 2.655), vale o total dessa
-  // cópia jogada, sem a restauração desfazer vitória/derrota.
+  // linha dele tem PISO de Platina IV, 2.655, mesmo se a
+  // cópia velha (1.000) tiver relógio na frente — era ela
+  // que zerava a patente depois de ele entrar. Piso, nunca
+  // teto (2026-12-31): ele jogou, subiu pra Platina V
+  // (2.790, print dele) e a restauração ainda ativa forçava
+  // 2.655 de volta a cada servidor que reiniciava sem a
+  // marca de fim — "sempre volta pro mesmo lugar". Cópia
+  // com MAIS partidas contra bot já jogou depois da
+  // restauração: vale o total dela como está (vitória acima
+  // do piso e derrota abaixo dele contam normalmente).
   // Online, XP e histórico não mudam aqui.
   if (ownerBotRankRestore && ownerRow) {
     const localBotGames =
       progressNum(local, "wins_bot") + progressNum(local, "losses_bot");
     const remoteBotGames =
       progressNum(remote, "wins_bot") + progressNum(remote, "losses_bot");
-    // usa piso (>= 2.655) em vez de valor fixo: nunca rebaixa
-    // Platina V (2.765+) de volta pra Platina IV (2.655)
     base.points_bot =
       localBotGames === remoteBotGames
         ? Math.max(
@@ -1048,6 +1069,24 @@ export function mergeMirrorRow(
             localBotGames > remoteBotGames ? local : remote,
             "points_bot",
           ) || OWNER_BOT_RANK_RESTORE_POINTS;
+  }
+  // recuperação da conta do dono ativa: o modo bot dela é
+  // piso igual (2.655), nunca teto — cópia com total maior
+  // do bot é progresso jogado depois da recuperação e não
+  // volta atrás pela cópia restaurada com relógio na frente
+  if (ownerRecovery && ownerRow) {
+    const localGames =
+      progressNum(local, "wins_bot") + progressNum(local, "losses_bot");
+    const remoteGames =
+      progressNum(remote, "wins_bot") + progressNum(remote, "losses_bot");
+    if (localGames === remoteGames) {
+      base.points_bot = Math.max(
+        OWNER_BOT_RANK_RESTORE_POINTS,
+        progressNum(local, "points_bot"),
+        progressNum(remote, "points_bot"),
+        progressNum(base, "points_bot"),
+      );
+    }
   }
   // XP/vitórias/derrotas só sobem: cópia com pontos mais
   // novos mas XP velho (sync do menu gravando o total antes
@@ -1084,9 +1123,9 @@ export function mergeMirrorRow(
       const newer = remoteAt > localAt ? remote : local;
       const older = remoteAt > localAt ? local : remote;
       base.password_hash =
-        newer.password_hash || older.password_hash || null;
+        newer.password_hash ?? older.password_hash ?? null;
     } else if (!base.password_hash) {
-      base.password_hash = local.password_hash || remote.password_hash || null;
+      base.password_hash = local.password_hash ?? remote.password_hash ?? null;
     }
     // ID do jogador é permanente: cópia sem ID nunca apaga o
     // ID atribuído, e divergência (dois servidores atribuíram
@@ -1445,7 +1484,11 @@ export async function neonPull(ctx: Ctx): Promise<NeonPullResult> {
   // novo (banco local vazio) e baixa falhada tentam de novo
   // já nesta ação, nunca rodam no vazio achando que a conta
   // não existe
-  if (pullEverSucceeded && now - lastPullOkAt < PULL_INTERVAL_MS) {
+  if (
+    pullEverSucceeded &&
+    !lastPushFailed &&
+    now - lastPullOkAt < PULL_INTERVAL_MS
+  ) {
     return { status: "fresh", seen: lastSeenKeys };
   }
   if (!pullInFlight) {
@@ -1522,33 +1565,66 @@ async function neonSqlWithRetry(
   ctx: Ctx,
   queries: NeonQuery[],
 ): Promise<void> {
-  try {
-    await neonSql(ctx, queries);
-  } catch (error) {
-    if (error instanceof NeonDisabled) throw error;
-    // segunda tentativa na hora: progresso que só fica no
-    // banco local some se o servidor reiniciar/redeployar
-    // antes da próxima ação durável (foi assim que vitória
-    // já mostrada na tela voltava atrás ao reentrar)
-    await new Promise((r) => setTimeout(r, 400));
-    await neonSql(ctx, queries);
+  // tentativas extras na hora: progresso que só fica no
+  // banco local some se o servidor reiniciar/redeployar
+  // antes da próxima ação durável (foi assim que vitória
+  // já mostrada na tela voltava atrás ao reentrar). Erro de
+  // SQL recusado (4xx, menos 429) não adianta repetir.
+  const delays = [400, 1_200];
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    try {
+      await neonSql(ctx, queries);
+      return;
+    } catch (error) {
+      if (error instanceof NeonDisabled) throw error;
+      lastError = error;
+      const message = error instanceof Error ? error.message : "";
+      const sqlRefused =
+        /Neon respondeu 4\d\d/.test(message) &&
+        !/Neon respondeu 429/.test(message);
+      if (sqlRefused || attempt === delays.length) throw error;
+      await new Promise((r) => setTimeout(r, delays[attempt]));
+    }
   }
+  throw lastError;
 }
+
+// Resultado da subida pro Neon, entregue pra ação durável:
+// ok=false com Neon ligado quer dizer que o progresso desta
+// ação ainda NÃO está no banco durável — quem chamou tenta
+// de novo em vez de responder "salvo" pro jogador (era esse
+// OK mentiroso que fazia a patente voltar quando o servidor
+// caía/reiniciava: 503, Platina V virava Platina IV).
+export type NeonPushResult = {
+  ok: boolean;
+  disabled: boolean;
+  failedTables: string[];
+};
 
 export async function neonPush(
   ctx: Ctx,
   pull?: NeonPullResult,
-): Promise<void> {
-  if (!neonEnabled()) return;
+): Promise<NeonPushResult> {
+  if (!neonEnabled()) {
+    return { ok: true, disabled: true, failedTables: [] };
+  }
   try {
     await ensureTables(ctx);
   } catch (error) {
-    if (error instanceof NeonDisabled) return;
+    if (error instanceof NeonDisabled) {
+      return { ok: true, disabled: true, failedTables: [] };
+    }
     console.warn(
       "Neon: não consegui preparar as tabelas pra subir as contas agora, tento de novo na próxima ação.",
       error instanceof Error ? error.message : error,
     );
-    return;
+    lastPushFailed = true;
+    return {
+      ok: false,
+      disabled: false,
+      failedTables: TABLES.map((t) => t.name),
+    };
   }
   const db = ctx.db<typeof schema>();
   // exclusão pelo espelho só com snapshot de baixa que
@@ -1577,6 +1653,7 @@ export async function neonPush(
   // Neon mesmo se a cópia velha de lá (1.000) tiver relógio
   // na frente — ver OWNER_BOT_RANK_RESTORE_MARK
   const ownerBotRankRestore = await ownerBotRankRestoreMarked(ctx);
+  const failedTables: string[] = [];
   for (const table of TABLES) {
     try {
       const localRows = (await db
@@ -1608,10 +1685,46 @@ export async function neonPush(
       const colNames = table.columns.map((c) => `"${c.name}"`).join(", ");
       const existing = (col: string) => `"${table.name}"."${col}"`;
       const incoming = (col: string) => `EXCLUDED."${col}"`;
-      const dominatesSql = (ahead: (c: string) => string, behind: (c: string) => string) =>
-        `(${PROGRESS_COLUMNS.map((c) => `COALESCE(${ahead(c)}, 0) >= COALESCE(${behind(c)}, 0)`).join(" AND ")} AND (${PROGRESS_COLUMNS.map((c) => `COALESCE(${ahead(c)}, 0) > COALESCE(${behind(c)}, 0)`).join(" OR ")}))`;
-      const existingDominates = dominatesSql(existing, incoming);
-      const incomingDominates = dominatesSql(incoming, existing);
+      // dominância por modo, igual à baixa (mergeMirrorRow):
+      // pontos do Online comparam com o Online, pontos da
+      // Contra Bot com a Contra Bot — progresso novo de um
+      // modo não perde pro snapshot velho do outro
+      const dominatesSql = (
+        cols: readonly string[],
+        ahead: (c: string) => string,
+        behind: (c: string) => string,
+      ) =>
+        `(${cols.map((c) => `COALESCE(${ahead(c)}, 0) >= COALESCE(${behind(c)}, 0)`).join(" AND ")} AND (${cols.map((c) => `COALESCE(${ahead(c)}, 0) > COALESCE(${behind(c)}, 0)`).join(" OR ")}))`;
+      const existingDominates = dominatesSql(
+        PROGRESS_COLUMNS,
+        existing,
+        incoming,
+      );
+      const incomingDominates = dominatesSql(
+        PROGRESS_COLUMNS,
+        incoming,
+        existing,
+      );
+      const existingDominatesOnline = dominatesSql(
+        ["points", "wins", "losses"],
+        existing,
+        incoming,
+      );
+      const incomingDominatesOnline = dominatesSql(
+        ["points", "wins", "losses"],
+        incoming,
+        existing,
+      );
+      const existingDominatesBot = dominatesSql(
+        ["points_bot", "wins_bot", "losses_bot"],
+        existing,
+        incoming,
+      );
+      const incomingDominatesBot = dominatesSql(
+        ["points_bot", "wins_bot", "losses_bot"],
+        incoming,
+        existing,
+      );
       const incomingNewer = `${incoming("updated_at")} >= ${existing("updated_at")}`;
       // linha do dono (nome exato ou cortado dele): na
       // recuperação ativa, ela segue a cópia mais recente
@@ -1628,10 +1741,22 @@ export async function neonPush(
             return `"${col}" = GREATEST(${existing(col)}, ${incoming(col)})`;
           }
           if (isProgressTable(table)) {
-            // XP/vitórias/derrotas só sobem (igual mergeMirrorRow):
-            // subida com pontos novos e XP velho não reverte o
-            // XP já gravado no Neon
-            if (col === "xp" || col === "wins" || col === "losses") {
+            // XP/vitórias/derrotas dos DOIS modos só sobem
+            // (igual mergeMirrorRow): subida com pontos novos
+            // e XP/histórico velho não reverte o que já tá
+            // gravado no Neon — wins_bot/losses_bot fora do
+            // GREATEST fazia o histórico da Contra Bot voltar
+            // atrás junto com a patente
+            if (
+              col === "xp" ||
+              col === "wins" ||
+              col === "losses" ||
+              col === "wins_bot" ||
+              col === "losses_bot"
+            ) {
+              if (col === "wins_bot" || col === "losses_bot") {
+                return `"${col}" = GREATEST(COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0))`;
+              }
               // estatísticas online do dono zeradas a pedido
               // dele (marca em owner_repairs): só na linha do
               // nome exato dele, wins/losses seguem a cópia
@@ -1659,20 +1784,36 @@ export async function neonPush(
               // restauração e o total dela vale. As outras
               // colunas (online incluso) seguem a regra de
               // sempre, sem esta exceção.
+              const modeExistingDominates =
+                col === "points_bot"
+                  ? existingDominatesBot
+                  : existingDominatesOnline;
+              const modeIncomingDominates =
+                col === "points_bot"
+                  ? incomingDominatesBot
+                  : incomingDominatesOnline;
               if (ownerBotRankRestore && col === "points_bot") {
                 const existingBotGames = `(COALESCE(${existing("wins_bot")}, 0) + COALESCE(${existing("losses_bot")}, 0))`;
                 const incomingBotGames = `(COALESCE(${incoming("wins_bot")}, 0) + COALESCE(${incoming("losses_bot")}, 0))`;
-                // piso (>= 2.655) no Postgres: nunca rebaixa Platina V pra Platina IV
-                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${existingBotGames} = ${incomingBotGames} THEN GREATEST(${OWNER_BOT_RANK_RESTORE_POINTS}, COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0)) WHEN ${ownerRowSql} AND ${incomingBotGames} > ${existingBotGames} THEN ${incoming(col)} WHEN ${ownerRowSql} THEN ${existing(col)} WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
+                // PISO de 2.655, nunca teto: total maior já
+                // jogado (Platina V, 2.790) sobe como está
+                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${existingBotGames} = ${incomingBotGames} THEN GREATEST(${OWNER_BOT_RANK_RESTORE_POINTS}, COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0)) WHEN ${ownerRowSql} AND ${incomingBotGames} > ${existingBotGames} THEN ${incoming(col)} WHEN ${ownerRowSql} THEN ${existing(col)} WHEN ${modeExistingDominates} THEN ${existing(col)} WHEN ${modeIncomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
               }
-              // recuperação da conta do dono ativa: pontos
-              // restaurados (online 1.000, bot 2.655) sobem
-              // pela cópia mais recente só nas linhas dele —
-              // a cópia velha maior no Neon não bloqueia
+              // recuperação da conta do dono ativa: pontos do
+              // online restaurados (1.000) sobem pela cópia
+              // mais recente só nas linhas dele — a cópia
+              // velha maior no Neon não bloqueia. O modo bot
+              // da recuperação é piso (2.655), igual acima:
+              // total maior jogado depois não volta atrás
               if (ownerAccountRecovery) {
-                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${incomingNewer} THEN ${incoming(col)} WHEN ${ownerRowSql} THEN ${existing(col)} WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
+                if (col === "points_bot") {
+                  const existingBotGames = `(COALESCE(${existing("wins_bot")}, 0) + COALESCE(${existing("losses_bot")}, 0))`;
+                  const incomingBotGames = `(COALESCE(${incoming("wins_bot")}, 0) + COALESCE(${incoming("losses_bot")}, 0))`;
+                  return `"${col}" = CASE WHEN ${ownerRowSql} AND ${existingBotGames} = ${incomingBotGames} THEN GREATEST(${OWNER_BOT_RANK_RESTORE_POINTS}, COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0)) WHEN ${ownerRowSql} AND ${incomingBotGames} > ${existingBotGames} THEN ${incoming(col)} WHEN ${ownerRowSql} THEN ${existing(col)} WHEN ${modeExistingDominates} THEN ${existing(col)} WHEN ${modeIncomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
+                }
+                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${incomingNewer} THEN ${incoming(col)} WHEN ${ownerRowSql} THEN ${existing(col)} WHEN ${modeExistingDominates} THEN ${existing(col)} WHEN ${modeIncomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
               }
-              return `"${col}" = CASE WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
+              return `"${col}" = CASE WHEN ${modeExistingDominates} THEN ${existing(col)} WHEN ${modeIncomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
             }
             if (col === "player_id") {
               return `"${col}" = CASE WHEN ${existing(col)} IS NULL THEN ${incoming(col)} WHEN ${incoming(col)} IS NULL THEN ${existing(col)} ELSE LEAST(${existing(col)}, ${incoming(col)}) END`;
@@ -1686,9 +1827,9 @@ export async function neonPush(
               // cima do hash velho, sem a dominância da cópia
               // antiga segurar a senha que ele acabou de usar
               if (ownerAccountRecovery) {
-                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${incomingNewer} THEN COALESCE(NULLIF(${incoming(col)}, ''), NULLIF(${existing(col)}, '')) WHEN ${ownerRowSql} THEN COALESCE(NULLIF(${existing(col)}, ''), NULLIF(${incoming(col)}, '')) WHEN ${existingDominates} THEN COALESCE(NULLIF(${existing(col)}, ''), NULLIF(${incoming(col)}, '')) WHEN ${incomingNewer} THEN COALESCE(NULLIF(${incoming(col)}, ''), NULLIF(${existing(col)}, '')) ELSE COALESCE(NULLIF(${existing(col)}, ''), NULLIF(${incoming(col)}, '')) END`;
+                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${incomingNewer} THEN COALESCE(${incoming(col)}, ${existing(col)}) WHEN ${ownerRowSql} THEN COALESCE(${existing(col)}, ${incoming(col)}) WHEN ${existingDominates} THEN COALESCE(${existing(col)}, ${incoming(col)}) WHEN ${incomingNewer} THEN COALESCE(${incoming(col)}, ${existing(col)}) ELSE COALESCE(${existing(col)}, ${incoming(col)}) END`;
               }
-              return `"${col}" = CASE WHEN ${existingDominates} THEN COALESCE(NULLIF(${existing(col)}, ''), NULLIF(${incoming(col)}, '')) WHEN ${incomingNewer} THEN COALESCE(NULLIF(${incoming(col)}, ''), NULLIF(${existing(col)}, '')) ELSE COALESCE(NULLIF(${existing(col)}, ''), NULLIF(${incoming(col)}, '')) END`;
+              return `"${col}" = CASE WHEN ${existingDominates} THEN COALESCE(${existing(col)}, ${incoming(col)}) WHEN ${incomingNewer} THEN COALESCE(${incoming(col)}, ${existing(col)}) ELSE COALESCE(${existing(col)}, ${incoming(col)}) END`;
             }
             return `"${col}" = CASE WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
           }
@@ -1764,18 +1905,60 @@ export async function neonPush(
       if (deleteQueries.length > 0) {
         await neonSqlWithRetry(ctx, deleteQueries);
       }
-      for (const pushed of [...pushedVersions, ...deletedVersions]) {
-        if (pushed.version === "") synced.delete(pushed.key);
-        else synced.set(pushed.key, pushed.version);
+      for (const pushed of deletedVersions) {
+        synced.delete(pushed.key);
+      }
+      if (
+        pushedVersions.length > 0 &&
+        (table.name === "profiles" || table.name === "players")
+      ) {
+        // CONFERE a subida relendo as linhas de conta no
+        // Neon (2026-12-31): o UPDATE fundido pode ter
+        // mantido a cópia de lá (dominância/piso) e marcar a
+        // linha local como sincronizada mesmo assim fazia o
+        // progresso novo nunca mais subir — servidor caía
+        // (503) e a patente voltava pro valor velho do Neon.
+        // A base sincronizada passa a ser o que o Neon TEM:
+        // se difere do local, a próxima ação sobe de novo e
+        // a baixa funde o resto.
+        const pk = table.primaryKey[0] ?? "profile_id";
+        const keys = pushedVersions.map((p) => p.key);
+        const [rows] = await neonSql(ctx, [
+          {
+            query: `SELECT ${table.columns.map((c) => `"${c.name}"`).join(", ")} FROM "${table.name}" WHERE "${pk}" = ANY($1)`,
+            params: [keys],
+          },
+        ]);
+        const byKey = new Map(
+          (rows ?? []).map((row) => [pkKeyOf(table, row), row]),
+        );
+        for (const pushed of pushedVersions) {
+          const remote = byKey.get(pushed.key);
+          if (remote) synced.set(pushed.key, versionOf(table, remote));
+          else synced.delete(pushed.key);
+        }
+      } else {
+        for (const pushed of pushedVersions) {
+          synced.set(pushed.key, pushed.version);
+        }
       }
     } catch (error) {
-      if (error instanceof NeonDisabled) return;
+      if (error instanceof NeonDisabled) {
+        return { ok: true, disabled: true, failedTables: [] };
+      }
+      failedTables.push(table.name);
       console.warn(
         `Neon: não consegui subir ${table.name} agora, tento de novo na próxima ação (as outras tabelas seguem).`,
         error instanceof Error ? error.message : error,
       );
     }
   }
+  lastPushFailed = failedTables.length > 0;
+  return {
+    ok: failedTables.length === 0,
+    disabled: false,
+    failedTables,
+  };
 }
 
 // ---------- foto de perfil no Neon ----------

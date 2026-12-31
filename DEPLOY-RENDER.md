@@ -65,6 +65,36 @@ lugares e envio do código inteiro num commit só, com
 conferência arquivo a arquivo (tamanho no repo = tamanho local)
 antes de pedir Manual Deploy.
 
+## 2026-12-31: app ainda no antigo (publicar esta versão)
+
+Print do dono no app (APK do link) às 09:35: Platina IV,
+2.655 pontos, Nv. 9, rodapé `b20261229-3` — o Render ainda
+estava na versão antiga, sem a correção já pronta aqui
+(piso Platina V/2.790/Nv. 10 da conta exata dele, migração
+`0050` + `applyOwnerProgressFloor`; subida pro Neon
+conferida com nova tentativa; personagem equipado com cópia
+pendente no aparelho; Entrar tentando sozinho enquanto o
+servidor acorda do HTTP 503; e XP da ranqueada dobrado a
+pedido dele: vitória +120, derrota +50, abandono 0).
+Na sequência entrou o personagem novo **Cão Brian**
+(`client/src/cao-brian-art.ts`, cartão LENDÁRIA, libera só
+no Mestre) e o **Bebê Stive** virou prêmio do Diamante,
+a pedido dele. Marcador desta versão:
+**`b20261231-2`** (`client/src/App.tsx` e
+`server/src/actions.ts` aqui; no repo, trocar também o do
+`server/src/index.ts`/`/health`, mantendo o resto igual).
+
+O dono autorizou publicar em 2026-12-31 ("Pública").
+Publicar = enviar o código inteiro num commit só (regra
+abaixo, nunca `package.json`/`bun.lock`/`sdk/` daqui),
+conferir tamanho/SHA no repo (inclusive `drizzle/` até a
+`0050` e `drizzle/meta/_journal.json`), mandar o link pro
+dono permitir/acompanhar e só dizer que atualizou quando
+`/health`, `buildInfo` E o rodapé no celular mostrarem
+`b20261231-2` e a conta abrir Platina V/2.790/Nv. 10.
+Rodapé `b20261229-3` = ainda antigo: não é cache do
+celular, é deploy que não chegou.
+
 ## Regra pra próximos envios pro GitHub
 
 **Enviar sempre o código inteiro, num commit só**, nunca só os

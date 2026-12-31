@@ -3135,6 +3135,11 @@ button.ghost.settings-btn {
   --aura: #a855f7;
   --aura-2: #e9d5ff;
 }
+/* Cão Brian: mesmo roxo da base da arte dele */
+.skin-aura-cao-brian {
+  --aura: #a855f7;
+  --aura-2: #e9d5ff;
+}
 /* artes PRO em imagem (personagens no estilo dos prompts
    do dono): preenchem o cartão/avatar sem distorcer */
 .personagem-pro-art {

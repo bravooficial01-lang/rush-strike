@@ -479,7 +479,7 @@ const FIELDS = actionFields<typeof Actions>();
 // v225: dono relatou "O XP não ta contando" (print Meu
 // Perfil Platina III, 2.565 pontos, Nv. 9, 165/260 XP —
 // conta intacta, nada resetado). O servidor já somava
-// +60 vitória/+25 derrota na ranqueada (online e queda
+// +120 vitória/+50 derrota na ranqueada (online e queda
 // contra a IA), mas o XP sumia da tela quando o desfecho
 // fechava por outro caminho (resposta "já resolvida" sem
 // XP) ou demorava na trava de vitória rápida (só tentava
@@ -576,13 +576,46 @@ const FIELDS = actionFields<typeof Actions>();
 // Marcador de build b20261229-3 no rodapé/health/buildInfo
 // prova que o link tá nesta versão. Versão mostrada
 // continua v1.0, músicas e gemido intactos.
+// 2026-12-30: conta do dono sem senha no servidor e sem
+// perfil salvo neste celular (print das 01:20) — Criar
+// Conta com o nome exato dele agora manda pra aba Entrar
+// (sem sugerir danielserra1234) e o Entrar define a senha
+// nova uma vez, só hoje, só se a conta estiver sem senha
+// guardada (ver OWNER_PASSWORD_CLAIM_MARK no servidor).
+// Marcador b20261230-1 prova esta versão no link.
+// 2026-12-31: dono abriu o app (APK do link) e ainda tava
+// no antigo — print com Platina IV, 2.655 pontos, Nv. 9 e
+// rodapé b20261229-3, ou seja, o Render ainda não tinha
+// recebido a correção da patente (Platina V, 2.790, Nv. 10),
+// do salvamento conferido no Neon, do personagem equipado
+// que não sai ao fechar e da nova tentativa sozinha quando
+// o servidor acorda (HTTP 503). Marcador novo
+// b20261231-1 no rodapé/buildInfo/health prova que esta
+// versão chegou no link; se o rodapé mostrar código mais
+// velho, o app ainda tá na versão antiga e não adianta
+// fechar/abrir nem limpar cache — falta publicar.
+// Na mesma versão, a pedido dele (2026-12-31), o XP da
+// ranqueada dobrou: vitória +120 e derrota jogada até o
+// fim +50 (abandono continua 0), no servidor e na tela
+// final. XP já ganho não muda; vale da publicação em diante.
+// Na mesma data, pedido do dono ("Cria esse personagem",
+// com a arte dele): personagem novo Cão Brian — cachorro
+// branco de focinho comprido, coleira vermelha com medalha
+// dourada e pistola futurista, na base roxa da arte.
+// LENDÁRIA, libera no Mestre (3.500), a pedido dele na
+// mesma data; e o Bebê Stive subiu de prêmio: ÉPICA,
+// libera no Diamante (2.900). Os dois só pela patente,
+// sem atalho por vitórias; cartão/avatar na arte
+// que ele mandou (cao-brian-art.ts) e desenho de cima na
+// arena (drawCaoBrian em game.ts). Mesma vida, arma e
+// escudo de todo mundo. Marcador b20261231-2.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20261229-3";
+const BUILD_MARKER = "b20261231-2";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -593,6 +626,7 @@ import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
 import { reiDouradoImg } from "./rei-dourado-art";
 import { bebeStiveImg } from "./bebe-stive-art";
+import { caoBrianImg } from "./cao-brian-art";
 import {
   ninjaYoruImg,
   raposaBravaImg,
@@ -681,9 +715,9 @@ type MenuView =
 // Desbloqueios por patente pra sempre ter uma meta no meio
 // do caminho: soldados e gatinhos já vêm liberados, o Panda
 // libera no Prata (1.400 ou 3 vitórias no online), a Raposa
-// Brava e o Bebê Stive no Ouro (1.725 ou 10 vitórias), o Robô Neon na
-// Platina (2.225), o Ninja Yoru no Diamante (2.900) e o Rei
-// Dourado no Mestre (3.500). Cada cartão leva o selo de
+// Brava no Ouro (1.725 ou 10 vitórias), o Robô Neon na
+// Platina (2.225), o Bebê Stive e o Ninja Yoru no Diamante
+// (2.900) e o Cão Brian e o Rei Dourado no Mestre (3.500). Cada cartão leva o selo de
 // raridade (COMUM cinza, RARA ciano, ÉPICA azul brilhante,
 // LENDÁRIA dourado; os soldados ficam sem selo). É só tocar
 // pra equipar: todos com a mesma vida, arma e escudo, só
@@ -698,6 +732,7 @@ type VisualId =
   | "raposa"
   | "robo"
   | "bebe-stive"
+  | "cao-brian"
   | "ninja"
   | "dourada";
 type VisualRarity = "COMUM" | "RARA" | "ÉPICA" | "LENDÁRIA";
@@ -789,17 +824,6 @@ const VISUALS: Visual[] = [
     preview: "raposa",
   },
   {
-    id: "bebe-stive",
-    name: "Bebê Stive",
-    short: "Stive",
-    desc: "Bebê inventor de pistola de raios e mochila de engenhocas.",
-    rarity: "RARA",
-    unlockPoints: 1725,
-    unlockRank: "Ouro",
-    unlockWins: 10,
-    preview: "bebe-stive",
-  },
-  {
     id: "robo",
     name: "Robô Neon",
     short: "Robô",
@@ -811,6 +835,17 @@ const VISUALS: Visual[] = [
     preview: "robo",
   },
   {
+    id: "bebe-stive",
+    name: "Bebê Stive",
+    short: "Stive",
+    desc: "Bebê inventor de pistola de raios e mochila de engenhocas.",
+    rarity: "ÉPICA",
+    unlockPoints: 2900,
+    unlockRank: "Diamante",
+    unlockWins: null,
+    preview: "bebe-stive",
+  },
+  {
     id: "ninja",
     name: "Ninja Yoru",
     short: "Ninja",
@@ -820,6 +855,17 @@ const VISUALS: Visual[] = [
     unlockRank: "Diamante",
     unlockWins: null,
     preview: "ninja",
+  },
+  {
+    id: "cao-brian",
+    name: "Cão Brian",
+    short: "Brian",
+    desc: "Branquinho de coleira vermelha e pistola futurista.",
+    rarity: "LENDÁRIA",
+    unlockPoints: 3500,
+    unlockRank: "Mestre",
+    unlockWins: null,
+    preview: "cao-brian",
   },
   {
     id: "dourada",
@@ -842,7 +888,6 @@ const BOT_LOOKS: CharacterId[] = [
   "gata-branca",
   "panda",
   "raposa",
-  "bebe-stive",
   "robo",
 ];
 
@@ -862,7 +907,11 @@ function visualName(id: VisualId): string {
 function loadCharacter(which: "character" | "redCharacter"): CharacterId {
   const saved = settings[which];
   if (!isCharacterId(saved) || saved === "dourado") return "soldado";
-  if (which === "redCharacter" && saved === "ninja") return "soldado";
+  if (
+    which === "redCharacter" &&
+    (saved === "ninja" || saved === "bebe-stive" || saved === "cao-brian")
+  )
+    return "soldado";
   return saved;
 }
 
@@ -1027,7 +1076,7 @@ function fmtPoints(points: number): string {
 }
 
 // Nível do perfil: sai do XP guardado no servidor (vitória na
-// ranqueada +60 de XP, derrota jogada até o fim +25; abandonar
+// ranqueada +120 de XP, derrota jogada até o fim +50; abandonar
 // não rende). XP só sobe — perder ponto derruba a patente, mas
 // nunca o nível. Cada nível pede um pouco mais que o anterior:
 // do 1 pro 2 são 100 de XP, depois +20 por nível.
@@ -1267,13 +1316,13 @@ const RANK_REWARDS: Record<string, { icon: string; title: string; desc: string }
   },
   Diamante: {
     icon: "💎",
-    title: "Prêmio Diamante: Ninja Yoru + arma azul brilhante",
-    desc: "Tu libera o Ninja Yoru pra equipar em Personagens, e tua arma e teus tiros ficam azuis brilhando na partida.",
+    title: "Prêmio Diamante: Bebê Stive + Ninja Yoru + arma azul brilhante",
+    desc: "Tu libera o Bebê Stive e o Ninja Yoru pra equipar em Personagens, e tua arma e teus tiros ficam azuis brilhando na partida.",
   },
   Mestre: {
     icon: "👑",
-    title: "Prêmio Mestre: Rei Dourado + banner vermelho",
-    desc: "Tu libera o Rei Dourado pra equipar em Personagens: teu personagem fica bem dourado e brilhando forte, com halo dourado ao redor, coroa e arma dourada na partida — e teu banner vira o banner vermelho de fogo do Mestre, no menu, no Top Regional e na tela final. É o prêmio máximo do jogo.",
+    title: "Prêmio Mestre: Cão Brian + Rei Dourado + banner vermelho",
+    desc: "Tu libera o Cão Brian e o Rei Dourado pra equipar em Personagens: teu personagem fica bem dourado e brilhando forte, com halo dourado ao redor, coroa e arma dourada na partida — e teu banner vira o banner vermelho de fogo do Mestre, no menu, no Top Regional e na tela final. É o prêmio máximo do jogo.",
   },
 };
 
@@ -1693,7 +1742,15 @@ async function callProfileActionWithRetry<T>(
   call: () => Promise<T>,
 ): Promise<T> {
   let lastError: unknown = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // Servidor dormindo/acordando (HTTP 503 do Render grátis,
+  // print do dono em 2026-12-31): a espera total cobre o
+  // acordar dele (~50s) tentando sozinha, sem mostrar tela
+  // de erro pro jogador — ele só vê o jogo carregando e
+  // entrando. Erro de campo (4xx) continua sem repetir.
+  const waitsMs = [
+    700, 1_400, 2_500, 4_000, 6_000, 8_000, 10_000, 12_000, 15_000, 15_000,
+  ];
+  for (let attempt = 0; attempt <= waitsMs.length; attempt++) {
     try {
       return await call();
     } catch (err) {
@@ -1703,11 +1760,11 @@ async function callProfileActionWithRetry<T>(
         err.status >= 500 ||
         err.status === 408 ||
         err.status === 429;
-      if (!retryable || attempt === 2) throw err;
+      if (!retryable || attempt === waitsMs.length) throw err;
       const waitMs =
         err instanceof SpaceActionError && err.retryAfterMs
           ? Math.min(err.retryAfterMs, 3000)
-          : 700 * (attempt + 1);
+          : (waitsMs[attempt] ?? 12_000);
       await new Promise((resolve) => setTimeout(resolve, waitMs));
     }
   }
@@ -1727,7 +1784,7 @@ async function callProfileActionWithLoadingRetry<
   let res = await callProfileActionWithRetry(call);
   for (
     let attempt = 0;
-    res.errorCode === "server_loading" && attempt < 4;
+    res.errorCode === "server_loading" && attempt < 8;
     attempt++
   ) {
     await new Promise((resolve) =>
@@ -3210,6 +3267,7 @@ function CharacterPreview({
   const proArt: Partial<Record<CharacterId, string>> = {
     dourado: reiDouradoImg,
     "bebe-stive": bebeStiveImg,
+    "cao-brian": caoBrianImg,
     soldado: soldadoBravoImg,
     "soldado-verde": soldadoVerdeImg,
     raposa: raposaBravaImg,
@@ -4256,6 +4314,10 @@ function BravoGame() {
   // de aba ou errar) e mostrar/ocultar a senha
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [passwordDraft, setPasswordDraft] = useState("");
+  // código de recuperação secreto (só a conta do dono sem
+  // senha, janela de 2026-12-30): campo aparece no Entrar
+  // quando o nome digitado é danielserra
+  const [recoveryCodeDraft, setRecoveryCodeDraft] = useState("");
   const [confirmPasswordDraft, setConfirmPasswordDraft] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   // já entrou nesta abertura (sessão salva conferida ou
@@ -4392,6 +4454,14 @@ function BravoGame() {
         name,
         points: total,
         pointsBot: pointsBotRef.current ?? total,
+        // XP/histórico provados neste aparelho: se o
+        // servidor voltou pra cópia velha (503/reinício), o
+        // sync cura o nível/histórico um pedaço por vez
+        xp: profileXpRef.current ?? undefined,
+        wins: savedGame.wins ?? undefined,
+        losses: savedGame.losses ?? undefined,
+        winsBot: savedGame.winsBot ?? undefined,
+        lossesBot: savedGame.lossesBot ?? undefined,
         mode: mode ?? topModeRef.current,
         ...(proof.profileKey ? { profileKey: proof.profileKey } : {}),
         country: countryRef.current,
@@ -4668,7 +4738,7 @@ function BravoGame() {
       setPointsForKind(kind, next);
       pointsSeqRef.current += 1;
       // XP da partida já aparece na tela final e no nível do
-      // perfil (vitória +60, derrota jogada até o fim +25,
+      // perfil (vitória +120, derrota jogada até o fim +50,
       // abandono 0), sem esperar o servidor fechar o desfecho
       // — ele pode demorar na trava de vitória rápida/rede, e
       // era isso que fazia parecer que o XP não contava. Só a
@@ -4710,7 +4780,7 @@ function BravoGame() {
       const pending = rankedMatchRef.current;
       applyMatchPoints(won, {
         skipServerSync: !!pending?.matchId,
-        xpGain: won ? 60 : 25,
+        xpGain: won ? 120 : 50,
         kind: pending?.kind ?? "online",
       });
       if (pending?.matchId) {
@@ -5780,7 +5850,7 @@ function BravoGame() {
       }
     };
     void measure();
-    const id = window.setInterval(() => void measure(), inMatch ? 3000 : 5000);
+    const id = window.setInterval(() => void measure(), inMatch ? 3000 : 1500);
     return () => {
       cancelled = true;
       window.clearInterval(id);
@@ -5793,8 +5863,7 @@ function BravoGame() {
   // conta como "online agora" pros outros jogadores
   useEffect(() => {
     if (screen !== "menu") return;
-    let lastSavedPoints: number | null = null;
-    const retryPending = () => {
+    const tick = () => {
       // abandono devendo ou desfecho que não chegou no servidor:
       // tenta de novo até descontar/fechar de verdade
       applyOwedForfeit();
@@ -5812,30 +5881,15 @@ function BravoGame() {
           },
         );
       }
-    };
-    const tick = () => {
-      retryPending();
       // na tela de Entrar/Criar Conta nada sincroniza ainda:
       // só depois de entrar o nome/pontos vão pro servidor
       if (!playerName || profileState !== "in") return;
-      const currentPoints = pointsRef.current ?? START_POINTS;
-      void syncProfile(playerName, currentPoints);
-      // evita duas ações duráveis simultâneas no menu quando os
-      // pontos não mudaram (alivia a fila do Neon e HTTP 503)
-      if (lastSavedPoints !== currentPoints) {
-        lastSavedPoints = currentPoints;
-        saveProfilePoints(currentPoints);
-      }
+      void syncProfile(playerName, pointsRef.current ?? START_POINTS);
+      saveProfilePoints(pointsRef.current ?? START_POINTS);
     };
     tick();
-    const syncId = window.setInterval(tick, 60_000);
-    const retryId = window.setInterval(() => {
-      if (rankedRetryRef.current || forfeitOwedRef.current) retryPending();
-    }, 15_000);
-    return () => {
-      window.clearInterval(syncId);
-      window.clearInterval(retryId);
-    };
+    const id = window.setInterval(tick, 15_000);
+    return () => window.clearInterval(id);
   }, [screen, playerName, profileState, syncProfile, saveProfilePoints, applyOwedForfeit, settleRankedOnServer, showForfeitMsg]);
 
   const refreshLeaderboard = useCallback(async () => {
@@ -6176,32 +6230,13 @@ function BravoGame() {
             Math.floor(stats.lossesBot ?? stats.losses ?? 0),
           ),
         };
-        // exceção da restauração pedida pelo dono
-        // (2026-12-29 à noite): a conta exata dele volta do
-        // servidor com a Ranqueada Contra Bot em Platina IV,
-        // 2.655 pontos — se este aparelho tinha total maior
-        // do modo bot guardado, o servidor está atrás SÓ nos
-        // pontos do bot (online, XP e histórico iguais ou na
-        // frente) e isso é a restauração valendo, não
-        // snapshot velho: adota os 2.655 em vez de
-        // ressuscitar o total anterior daqui. Cache com o
-        // 1.000 zerado também adota: servidor na frente no
-        // modo bot nunca é cópia velha.
-        const ownerBotAdjustment =
-          name
-            .trim()
-            .normalize("NFKD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .toLowerCase() === "danielserra" &&
-          fromServer.pointsBot === 2655 &&
-          cached !== null &&
-          (cached.pointsBot ?? cached.points) > 2655 &&
-          fromServer.points >= cached.points &&
-          fromServer.xp >= cached.xp &&
-          fromServer.wins >= cached.wins &&
-          fromServer.losses >= cached.losses &&
-          fromServer.winsBot >= (cached.winsBot ?? cached.wins) &&
-          fromServer.lossesBot >= (cached.lossesBot ?? cached.losses);
+        // A restauração antiga da Contra Bot do dono
+        // (Platina IV, 2.655) NÃO é mais exceção aqui
+        // (2026-12-31): ela virou piso no servidor, e
+        // servidor devolvendo 2.655 pra aparelho que já
+        // provou Platina V (2.790) e Nv. 10 é cópia velha
+        // depois do HTTP 503 — vale o progresso daqui, que
+        // sobe de volta pelo sync/save do menu.
         // exceção do zero das estatísticas online pedido
         // pelo dono (2026-12-29): o servidor avisa
         // (onlineStatsReset) que o histórico do online da
@@ -6232,7 +6267,6 @@ function BravoGame() {
         ownerOnlineStatsResetAdopted = ownerOnlineStatsReset;
         if (
           cached &&
-          !ownerBotAdjustment &&
           !ownerOnlineStatsReset &&
           progressIsStaleCopy(fromServer, cached)
         ) {
@@ -6594,6 +6628,9 @@ function BravoGame() {
             : START_POINTS,
           token: tokenRef.current,
           profileKey: savedHere?.profileKey,
+          ...(recoveryCodeDraft.trim()
+            ? { recoveryCode: recoveryCodeDraft.trim() }
+            : {}),
         }),
       );
       if (!res.ok || !res.profileKey) {
@@ -6625,19 +6662,24 @@ function BravoGame() {
           );
           return;
         }
-        // servidor carregando as contas ou sugestão de nome
-        // livre: mantém nome/senha digitados pra tocar de novo
-        // sem repetir tudo
-        if (
-          res.errorCode !== "server_loading" &&
-          res.errorCode !== "name_taken"
-        ) {
-          setPasswordDraft("");
+        // servidor carregando as contas: mantém nome e senha
+        // digitados pra tocar de novo sem repetir nada.
+        // Conta do dono sem senha (recuperação de 2026-12-30):
+        // mantém a senha digitada pra ele só tocar ENTRAR
+        if (res.errorCode !== "server_loading") {
+          if (res.errorCode !== "password_not_set") {
+            setPasswordDraft("");
+          }
           setConfirmPasswordDraft("");
         }
-        if (res.errorCode === "password_exists") {
+        if (
+          res.errorCode === "password_exists" ||
+          res.errorCode === "password_not_set"
+        ) {
           // nome que já tem conta com senha: Criar Conta manda
-          // pro Entrar com o mesmo nome (nunca o contrário)
+          // pro Entrar com o mesmo nome (nunca o contrário).
+          // Conta sem senha na recuperação do dono: idem, o
+          // Entrar define a senha nova uma vez
           setAuthMode("login");
         }
         setProfileError(
@@ -6679,6 +6721,7 @@ function BravoGame() {
         !res.created,
       );
       if (musicOn) startMenuMusicFromTap();
+      setRecoveryCodeDraft("");
       // sem aviso de "bem-vindo de volta" ao entrar: só conta
       // criada / senha definida avisam, porque é informação
       // que ele precisa guardar (senha)
@@ -7082,7 +7125,6 @@ function BravoGame() {
       "gata-branca",
       "panda",
       "raposa",
-      "bebe-stive",
       "robo",
     ];
     const pickChar = () =>
@@ -7771,6 +7813,34 @@ function BravoGame() {
               </button>
             </div>
           </div>
+
+          {authMode === "login" &&
+            cleanTypedName(nameDraft).toLowerCase() ===
+              "danielserra" && (
+              <div className="nick-field">
+                <label className="nick-label" htmlFor="conta-recuperacao">
+                  Código de recuperação
+                </label>
+                <div className="nick-input-wrap">
+                  <LobbyIcon name="chave" className="nick-input-icon" />
+                  <input
+                    {...FIELDS.enterProfile.recoveryCode}
+                    id="conta-recuperacao"
+                    name="recovery-code"
+                    className="nick-input"
+                    type="text"
+                    aria-label="Código de recuperação"
+                    placeholder="Só se a Muse te passou um código"
+                    autoComplete="one-time-code"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={recoveryCodeDraft}
+                    onChange={(e) => setRecoveryCodeDraft(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
 
           {authMode === "register" && (
             <div className="nick-field">
@@ -8935,7 +9005,7 @@ function BravoGame() {
                           <button
                             key={v.id}
                             type="button"
-                            className={`character-card rarity-${rarityClass}${selected ? " on" : ""}${locked ? " locked" : ""}${v.id === "soldado-verde" ? " green" : ""}${v.id === "dourada" ? " gold" : ""}${v.id === "ninja" ? " ninja" : ""}${v.id === "bebe-stive" ? " bebe" : ""}`}
+                            className={`character-card rarity-${rarityClass}${selected ? " on" : ""}${locked ? " locked" : ""}${v.id === "soldado-verde" ? " green" : ""}${v.id === "dourada" ? " gold" : ""}${v.id === "ninja" ? " ninja" : ""}${v.id === "bebe-stive" || v.id === "cao-brian" ? " bebe" : ""}`}
                             aria-pressed={selected}
                             aria-label={
                               locked
@@ -8979,7 +9049,7 @@ function BravoGame() {
                               </>
                               <CharacterPreview
                                 id={v.preview}
-                                className={`character-card-img${v.id === "dourada" ? " skin-fx-dourada" : v.id === "ninja" ? " skin-fx-ninja" : v.id === "bebe-stive" ? " skin-fx-bebe" : ""}`}
+                                className={`character-card-img${v.id === "dourada" ? " skin-fx-dourada" : v.id === "ninja" ? " skin-fx-ninja" : v.id === "bebe-stive" || v.id === "cao-brian" ? " skin-fx-bebe" : ""}`}
                               />
                             </span>
                             <b>{v.name}</b>
@@ -9290,7 +9360,11 @@ function BravoGame() {
                           sem Ninja/Rei Dourado (prêmio de
                           patente do jogador) */}
                       {VISUALS.filter(
-                        (v) => v.id !== "dourada" && v.id !== "ninja",
+                        (v) =>
+                          v.id !== "dourada" &&
+                          v.id !== "ninja" &&
+                          v.id !== "bebe-stive" &&
+                          v.id !== "cao-brian",
                       ).map((v) => {
                         const redLocked = !visualUnlocked(
                           v,
@@ -10075,8 +10149,9 @@ function BravoGame() {
                       Prêmios de patente: no Prata tu libera o
                       Panda, no Ouro a Raposa Brava e na Platina o
                       Robô Neon, tudo em Personagens; no Diamante tu libera o
-                      Ninja Yoru em Personagens e tua arma fica
-                      azul brilhante na partida, e no Mestre teu
+                      Bebê Stive e o Ninja Yoru em Personagens e tua arma fica
+                      azul brilhante na partida, e no Mestre tu libera o
+                      Cão Brian e o Rei Dourado em Personagens e teu
                       personagem fica bem dourado e brilhando forte,
                       com halo dourado ao redor, coroa e arma
                       dourada, e tu também ganha o banner vermelho

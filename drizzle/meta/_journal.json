@@ -344,6 +344,13 @@
       "when": 1798587614769,
       "tag": "0049_recupera_conta_danielserra_restore_3_codigo_velho_render",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1798720211177,
+      "tag": "0050_piso_progresso_dono_platina_v_nv10",
+      "breakpoints": true
     }
   ]
 }

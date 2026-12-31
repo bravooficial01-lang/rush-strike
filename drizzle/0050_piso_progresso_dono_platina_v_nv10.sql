@@ -1,0 +1,21 @@
+-- Conta do dono (danielserra, nome exato), prints de
+-- 2026-12-31: ele estava Platina V com 2.790 pontos na
+-- Ranqueada Contra Bot e Nv. 10, apareceu HTTP 503 e a
+-- conta voltou pra Platina IV, 2.655 pontos, Nv. 9
+-- (20/260 XP = 1.380). A pedido dele ("Faz isso"), só a
+-- conta exata dele ganha PISO de 2.790 pontos no modo bot
+-- e 1.620 de XP (começo do Nv. 10): MAX nunca rebaixa
+-- total maior já guardado, derrota jogada depois derruba
+-- normalmente. Online, histórico e qualquer outra conta
+-- não são tocados; o registro cortado dele no ranking
+-- acompanha pra não ressuscitar o valor velho no
+-- sync/tabela. No servidor externo esta migração roda no
+-- banco local antes da baixa do Neon e pode pegar zero
+-- linhas; quem garante a conta pública é o piso pós-pull
+-- em actions.ts (applyOwnerProgressFloor, uma vez só, com
+-- marca espelhada no Neon) — por isso a marca NÃO nasce
+-- aqui: marca sem a conta baixada fecharia o piso antes
+-- dele aplicar.
+UPDATE profiles SET points_bot = MAX(points_bot, 2790), xp = MAX(xp, 1620), updated_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000 WHERE lower(name) = 'danielserra';
+--> statement-breakpoint
+UPDATE players SET points_bot = MAX(points_bot, 2790), xp = MAX(xp, 1620), updated_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000 WHERE lower(name) IN ('danielserra', 'danielserr', 'danielser', 'danielse');

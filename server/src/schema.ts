@@ -85,6 +85,7 @@ export const roomPlayers = sqliteTable(
         "raposa",
         "robo",
         "bebe-stive",
+        "cao-brian",
         "ninja",
         "dourado",
       ],
@@ -116,8 +117,8 @@ export const players = sqliteTable("players", {
   pointsBot: integer("points_bot").notNull().default(1000),
   winsBot: integer("wins_bot").notNull().default(0),
   lossesBot: integer("losses_bot").notNull().default(0),
-  // XP do nível do perfil: só sobe (vitória ranqueada +60,
-  // derrota +25; abandono não ganha), nunca cai com os pontos
+  // XP do nível do perfil: só sobe (vitória ranqueada +120,
+  // derrota +50; abandono não ganha), nunca cai com os pontos
   xp: integer("xp").notNull().default(0),
   // histórico do online (Ranqueada BR): vitórias e derrotas
   // salvas no servidor pro perfil; abandono conta como derrota,
@@ -254,6 +255,7 @@ export const profiles = sqliteTable("profiles", {
       "raposa",
       "robo",
       "bebe-stive",
+      "cao-brian",
       "ninja",
       "dourado",
     ],
@@ -268,6 +270,7 @@ export const profiles = sqliteTable("profiles", {
       "raposa",
       "robo",
       "bebe-stive",
+      "cao-brian",
       "ninja",
       "dourado",
     ],

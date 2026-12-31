@@ -82,6 +82,7 @@ export type CharacterId =
   | "raposa"
   | "robo"
   | "bebe-stive"
+  | "cao-brian"
   | "ninja"
   | "dourado";
 export const CHARACTER_IDS: CharacterId[] = [
@@ -93,6 +94,7 @@ export const CHARACTER_IDS: CharacterId[] = [
   "raposa",
   "robo",
   "bebe-stive",
+  "cao-brian",
   "ninja",
   "dourado",
 ];
@@ -118,6 +120,7 @@ export function isCharacterId(v: unknown): v is CharacterId {
     v === "raposa" ||
     v === "robo" ||
     v === "bebe-stive" ||
+    v === "cao-brian" ||
     v === "ninja" ||
     v === "dourado"
   );
@@ -8752,11 +8755,15 @@ export class Game {
     // continua mandando na cor quando tá ativo.
     const blackCat = p.character === "gato-preto" && !master && !diamond;
     const robot = p.character === "robo" && !master;
+    const dog = p.character === "cao-brian" && !master;
     if (blackCat) {
       ctx.shadowColor = "rgba(226,232,240,.95)";
       ctx.shadowBlur = this.shadowBlurFor(7);
     } else if (robot && !diamond) {
       ctx.shadowColor = "rgba(34,211,238,.9)";
+      ctx.shadowBlur = this.shadowBlurFor(10);
+    } else if (dog && !diamond) {
+      ctx.shadowColor = "rgba(168,85,247,.9)";
       ctx.shadowBlur = this.shadowBlurFor(10);
     }
     const body = master
@@ -8765,14 +8772,16 @@ export class Game {
         ? "#0284c7"
         : robot
           ? "#164e63"
-          : blackCat
-            ? "#454f60"
-            : "#22262e";
+          : dog
+            ? "#232733"
+            : blackCat
+              ? "#454f60"
+              : "#22262e";
     const light = master
       ? "#fde68a"
       : diamond
         ? "#7dd3fc"
-        : robot
+        : robot || dog
           ? "#67e8f9"
           : blackCat
             ? "#e2e8f0"
@@ -8783,21 +8792,25 @@ export class Game {
         ? "#0369a1"
         : robot
           ? "#155e75"
-          : blackCat
-            ? "#232833"
-            : "#161a20";
+          : dog
+            ? "#14161c"
+            : blackCat
+              ? "#232833"
+              : "#161a20";
     const wood = master
       ? "#b45309"
       : diamond
         ? "#0369a1"
         : robot
           ? "#0e7490"
-          : blackCat
-            ? "#5b6b82"
-            : "#92400e";
+          : dog
+            ? "#7c3aed"
+            : blackCat
+              ? "#5b6b82"
+              : "#92400e";
     const gloss = master
       ? "rgba(255,255,255,.5)"
-      : blackCat || robot
+      : blackCat || robot || dog
         ? "rgba(255,255,255,.45)"
         : "rgba(255,255,255,.22)";
     let muzzleX = 40;
@@ -9393,6 +9406,15 @@ export class Game {
       // desenho muda (cabeça oval, macacão vermelho,
       // mochila de engenhocas e pistola de raios)
       this.drawBebeStive(p, step, recoil, master, diamond);
+      ctx.restore();
+      this.drawHealthBar(p);
+      return;
+    }
+    if (p.character === "cao-brian") {
+      // Cão Brian: mesma vida, arma e escudo — só o
+      // desenho muda (branquinho de focinho comprido,
+      // coleira vermelha com medalha dourada)
+      this.drawCaoBrian(p, step, recoil, master, diamond, rewardColor);
       ctx.restore();
       this.drawHealthBar(p);
       return;
@@ -10240,8 +10262,8 @@ export class Game {
     this.drawHealthBar(p);
   }
 
-  // Bebê Stive, o bebê inventor (libera no Ouro, 1.725+,
-  // ou com 10 vitórias na ranqueada), desenhado de cima no
+  // Bebê Stive, o bebê inventor (libera no Diamante, 2.900+),
+  // desenhado de cima no
   // mesmo eixo do soldado (+x é pra frente, pra onde mira)
   // a partir do código que o dono mandou: cabeça oval
   // grandona com fiozinhos de cabelo e olhos bravos,
@@ -10861,6 +10883,318 @@ export class Game {
     this.drawCharacterVolume(p);
     if (p.flash > 0) {
       // piscada vermelha no corpo todo + núcleo branco
+      ctx.globalAlpha = Math.min(0.62, p.flash * 3);
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.ellipse(2, 0, 21, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = Math.min(0.55, p.flash * 2.6);
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(2, 0, 12, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const rel = p.hitAngle - p.aim;
+      ctx.globalAlpha = Math.min(0.9, p.flash * 4.2);
+      ctx.strokeStyle = "#f87171";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.ellipse(2, 0, 24, 23, 0, rel - 0.75, rel + 0.75);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Cão Brian (personagem que o dono mandou em 2026-12-31:
+  // cachorro branco de focinho comprido e nariz preto
+  // grandão, olhos meio caídos de quem tá de boa, orelhas
+  // caídas, coleira vermelha com medalha dourada e pistola
+  // futurista), desenhado de cima no mesmo eixo do soldado
+  // (+x é pra frente, pra onde mira): rabinho fino
+  // balançando atrás, patinhas andando, corpo branquinho,
+  // focinho na frente e as patinhas segurando a mesma arma
+  // equipada (com acabamento escuro de luz ciano/roxa, igual
+  // à pistola da arte). No Mestre ele também fica dourado
+  // com coroa; no Diamante a arma é azul. Mesma vida, dano
+  // e escudo de todo mundo — só o desenho muda.
+  private drawCaoBrian(
+    p: Player,
+    step: number,
+    recoil: number,
+    master: boolean,
+    diamond: boolean,
+    rewardColor: string,
+  ) {
+    const ctx = this.ctx;
+    ctx.scale(1.03, 1.03);
+    const ink = "#232733";
+    const fur = master ? "#f5c518" : "#ffffff";
+    const furShade = master ? "#d97706" : "#dbe2ec";
+    const outline = master ? "#92400e" : ink;
+    const tailSway = Math.sin(this.time * 7 + p.slot * 2.2) * 5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // rabinho fino atrás, balançando de um lado pro outro
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.quadraticCurveTo(-25, tailSway, -31, tailSway * 1.6 - 2);
+    ctx.stroke();
+    ctx.strokeStyle = fur;
+    ctx.lineWidth = 4.4;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.quadraticCurveTo(-25, tailSway, -31, tailSway * 1.6 - 2);
+    ctx.stroke();
+
+    // patinhas de trás andando, com dedinhos
+    for (const side of [-1, 1]) {
+      const footX = -16 + (side < 0 ? step : -step);
+      ctx.fillStyle = fur;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(footX, side * 11.5, 7.5, 4.8, side * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(35,39,51,.45)";
+      ctx.lineWidth = 1.1;
+      for (const toe of [-2.4, 0.4]) {
+        ctx.beginPath();
+        ctx.moveTo(footX - 5.8, side * 11.5 + toe);
+        ctx.lineTo(footX - 2.8, side * 11.5 + toe * 1.15);
+        ctx.stroke();
+      }
+    }
+
+    // corpo branquinho com volume (luz em cima, sombra
+    // embaixo), nunca cor chapada
+    const bodyGrad = ctx.createLinearGradient(-14, -14, 12, 14);
+    bodyGrad.addColorStop(0, master ? "#fde68a" : "#ffffff");
+    bodyGrad.addColorStop(0.55, fur);
+    bodyGrad.addColorStop(1, furShade);
+    ctx.fillStyle = bodyGrad;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(-3, 0, 16, 13.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // fios de pelo nas costas seguindo a curva do corpo
+    for (let i = 0; i < 6; i++) {
+      const a = -2.3 + i * 0.44;
+      const fx = -3 + Math.cos(a) * 13;
+      const fy = Math.sin(a) * 10.8;
+      ctx.strokeStyle = i < 3 ? "rgba(255,255,255,.5)" : "rgba(100,116,139,.35)";
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.quadraticCurveTo(
+        fx + Math.cos(a + 0.7) * 3.2,
+        fy + Math.sin(a + 0.7) * 3.2,
+        fx + Math.cos(a + 1.15) * 5,
+        fy + Math.sin(a + 1.15) * 5,
+      );
+      ctx.stroke();
+    }
+
+    // coleira vermelha em volta do pescoço (a cabeça cobre o
+    // meio, as pontas aparecem dos lados)
+    ctx.strokeStyle = "#dc2626";
+    ctx.lineWidth = 4.6;
+    ctx.beginPath();
+    ctx.arc(1, 0, 12.2, -1.28, 1.28);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,.35)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(1, 0, 13.6, -1.1, 1.1);
+    ctx.stroke();
+
+    // bracinhos branquinhos indo pra arma
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 8.6;
+    ctx.beginPath();
+    ctx.moveTo(3, -11);
+    ctx.quadraticCurveTo(14, -11, 24 - recoil, -3.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(3, 11);
+    ctx.quadraticCurveTo(10, 11, 13 - recoil, 4);
+    ctx.stroke();
+    ctx.strokeStyle = fur;
+    ctx.lineWidth = 6.2;
+    ctx.beginPath();
+    ctx.moveTo(3, -11);
+    ctx.quadraticCurveTo(14, -11, 24 - recoil, -3.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(3, 11);
+    ctx.quadraticCurveTo(10, 11, 13 - recoil, 4);
+    ctx.stroke();
+
+    // a mesma arma equipada (azul no Diamante, dourada no
+    // Mestre, escura com luz ciano/roxa no visual dele)
+    this.drawWeapon(p, master, diamond, rewardColor, recoil, false);
+
+    // patinhas segurando a arma, com dedinhos
+    for (const [gx, gy] of [
+      [24 - recoil, -3.5],
+      [13 - recoil, 4],
+    ] as [number, number][]) {
+      ctx.fillStyle = fur;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(35,39,51,.5)";
+      ctx.lineWidth = 1;
+      for (const toe of [-1.8, 0.6]) {
+        ctx.beginPath();
+        ctx.moveTo(gx + 1.2, gy + toe);
+        ctx.lineTo(gx + 3.7, gy + toe * 1.2);
+        ctx.stroke();
+      }
+    }
+
+    // orelhas caídas dos lados da cabeça, pontinha pra trás
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = fur;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(-1, side * 14.5, 10.5, 5.4, side * -0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = master ? "#fde68a" : "#e8edf4";
+      ctx.beginPath();
+      ctx.ellipse(-2, side * 14.8, 6.8, 3.2, side * -0.42, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // cabeça branquinha com o mesmo degradê do corpo
+    const headGrad = ctx.createLinearGradient(-4, -12, 16, 12);
+    headGrad.addColorStop(0, master ? "#fde68a" : "#ffffff");
+    headGrad.addColorStop(0.55, fur);
+    headGrad.addColorStop(1, furShade);
+    ctx.fillStyle = headGrad;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(6, 0, 12, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // focinho comprido na frente, igual ao da arte
+    ctx.fillStyle = fur;
+    ctx.beginPath();
+    ctx.ellipse(16.5, 0, 9.5, 6.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // boquinha de lado, sorriso de quem tá de boa
+    ctx.strokeStyle = "rgba(35,39,51,.65)";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(22.5, 1.8);
+    ctx.quadraticCurveTo(18.5, 4.4, 14.5, 3.4);
+    ctx.stroke();
+    // nariz preto grandão na ponta do focinho, com brilho
+    ctx.fillStyle = "#101216";
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(24.6, 0, 4.8, 4.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.75)";
+    ctx.beginPath();
+    ctx.ellipse(23, -1.6, 1.7, 1.1, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // olhos meio caídos, olhando pra frente (cara de boa da
+    // arte): oval branquinho, pupila e pálpebra por cima
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(10.5, side * 4.9, 3.6, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#101216";
+      ctx.beginPath();
+      ctx.arc(12.2, side * 4.9, 1.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.9)";
+      ctx.beginPath();
+      ctx.arc(11.7, side * 4.9 - 0.6, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      // pálpebra caída por cima do olho
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(7.2, side * 7.6);
+      ctx.quadraticCurveTo(10.5, side * 6.2, 13.8, side * 7.4);
+      ctx.stroke();
+    }
+
+    // medalha dourada da coleira, pendurada do lado
+    ctx.fillStyle = "#f59e0b";
+    ctx.strokeStyle = "#92400e";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(8.5, 12.6, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.arc(7.4, 11.5, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (master) {
+      // coroa dourada do Mestre também no Cão Brian
+      ctx.save();
+      ctx.shadowColor = "#facc15";
+      ctx.shadowBlur = this.shadowBlurFor(24 + Math.sin(this.time * 6) * 7);
+      ctx.fillStyle = "#facc15";
+      ctx.strokeStyle = "#92400e";
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + 0.45;
+        const bx = 6 + Math.cos(a) * 10;
+        const by = Math.sin(a) * 10;
+        const tx = 6 + Math.cos(a) * 17;
+        const ty = Math.sin(a) * 17;
+        const px = Math.cos(a + Math.PI / 2) * 3.6;
+        const py = Math.sin(a + Math.PI / 2) * 3.6;
+        ctx.beginPath();
+        ctx.moveTo(bx + px, by + py);
+        ctx.lineTo(tx, ty);
+        ctx.lineTo(bx - px, by - py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(tx, ty, 2.3, 0, Math.PI * 2);
+        ctx.fillStyle = "#fff3b0";
+        ctx.fill();
+        ctx.fillStyle = "#facc15";
+      }
+      ctx.beginPath();
+      ctx.arc(6, 0, 11, 0, Math.PI * 2);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 3.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    this.drawCharacterVolume(p);
+    if (p.flash > 0) {
+      // piscada vermelha ao tomar tiro, igual aos outros
       ctx.globalAlpha = Math.min(0.62, p.flash * 3);
       ctx.fillStyle = "#ef4444";
       ctx.beginPath();

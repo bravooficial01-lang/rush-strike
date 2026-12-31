@@ -19,9 +19,10 @@
 // de perfil (ou parecido/cortado) sem o perfil aberto não entra nem
 // ganha selo, e a conta verificada do dono (danielserra) só abre
 // com a senha certa dela ou a chave salva no aparelho dele, dentro
-// ou fora do app (única exceção: a recuperação simplificada de
-// uso único pedida por ele só até 2026-12-28 23:59:59 -03, ver
-// OWNER_SIMPLE_CLAIM_MARK); e as ações têm rate limit (criar perfil/sala, busca, sync)
+// ou fora do app (exceções de uso único pedidas por ele: a
+// recuperação simplificada até 2026-12-28 23:59:59 -03, ver
+// OWNER_SIMPLE_CLAIM_MARK, e a de senha de 2026-12-30, ver
+// OWNER_PASSWORD_CLAIM_MARK); e as ações têm rate limit (criar perfil/sala, busca, sync)
 // contra spam. O perfil entra com nome de usuário e senha
 // (sem e-mail), como na v177.
 
@@ -52,7 +53,7 @@ import {
 // print — foi o que travou a recuperação da conta do dono
 // (o repo estava com código/migrações velhos e o deploy
 // manual redeployava a versão antiga). Ver DEPLOY-RENDER.md.
-const BUILD_MARKER = "b20261229-3";
+const BUILD_MARKER = "b20261231-2";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
@@ -296,6 +297,13 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
         // manda no estado final, e sobe pro Neon no push
         // abaixo (ver applyOwnerAccountRecovery)
         await applyOwnerAccountRecovery(ctx).catch(() => undefined);
+        // piso do progresso provado do dono (2026-12-31):
+        // Platina V, 2.790 pontos na Contra Bot e Nv. 10,
+        // depois da recuperação e antes da ação responder —
+        // a resposta já vem com a patente/nível dele e o
+        // piso sobe pro Neon no push abaixo
+        // (ver applyOwnerProgressFloor)
+        await applyOwnerProgressFloor(ctx).catch(() => undefined);
         // ID do jogador: conta que já existia (inclusive a do
         // dono) ganha o ID numérico permanente aqui, depois da
         // baixa do Neon e antes da ação responder — migração
@@ -330,12 +338,27 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
         // continua em segundo plano e a próxima ação tenta
         // de novo o que faltar) e falha de subida nunca
         // derruba quem já entrou
-        const push = neonPush(ctx, pull).catch(() => undefined);
+        // Subida conferida (2026-12-31, bug da patente que
+        // voltava com HTTP 503): se o Neon recusou/não
+        // respondeu, tenta UMA vez mais antes de responder —
+        // responder "salvo" com o progresso só no banco local
+        // do servidor é o que fazia Platina V/Nv. 10 voltarem
+        // pra Platina IV/Nv. 9 quando a instância caía. A
+        // conferência de leitura dentro do neonPush garante
+        // que linha mantida pela fusão de lá continua suja e
+        // sobe de novo na próxima ação.
+        const pushWithRetry = async () => {
+          const first = await neonPush(ctx, pull).catch(() => null);
+          if (!first || first.ok || first.disabled) return;
+          await new Promise((r) => setTimeout(r, 700));
+          await neonPush(ctx, pull).catch(() => undefined);
+        };
+        const push = pushWithRetry();
         // baixa já falhou/lenta: Neon tá fora ou acordando,
         // a subida espelha em segundo plano sem segurar a
         // resposta de quem já entrou
         if (spec.fallback) {
-          await withinBudget(push, pull.status === "failed" ? 3_000 : 8_000);
+          await withinBudget(push, pull.status === "failed" ? 1_500 : 4_000);
         }
         else await push;
         return result;
@@ -1268,6 +1291,7 @@ const snapshotSchema = z.object({
       "raposa",
       "robo",
       "bebe-stive",
+      "cao-brian",
       "ninja",
       "dourado",
     ])
@@ -1606,13 +1630,15 @@ const knownPointsCache = new Map<
 
 // cadeado dos visuais por patente (mesmos limites do cliente):
 // gatinhos liberados desde o começo, Panda no Prata (1.400),
-// Raposa e Bebê Stive no Ouro (1.725), Robô Neon na Platina (2.225),
-// Ninja Yoru no Diamante (2.900) e Rei Dourado no Mestre
+// Raposa no Ouro (1.725), Robô Neon na Platina (2.225),
+// Bebê Stive e Ninja Yoru no Diamante (2.900) e Cão Brian
+// e Rei Dourado no Mestre
 // (3.500, pela skin dourada)
 const SKIN_UNLOCK_POINTS: Record<string, number> = {
   panda: 1400,
   raposa: 1725,
-  "bebe-stive": 1725,
+  "bebe-stive": 2900,
+  "cao-brian": 3500,
   robo: 2225,
   ninja: 2900,
 };
@@ -1622,7 +1648,6 @@ const SKIN_UNLOCK_POINTS: Record<string, number> = {
 const SKIN_UNLOCK_WINS: Record<string, number> = {
   panda: 3,
   raposa: 10,
-  "bebe-stive": 10,
 };
 
 function pruneMemoryMaps(now: number) {
@@ -2642,16 +2667,16 @@ const OWNER_RESTORE_WINS = 7; // 2 que ele já tinha + 5 da subida
 // Nome parecido (danielserra1, danielserr...) não entra
 // nesta janela, nenhuma outra conta ganha selo/ponto/ID
 // com ela, e Criar Conta não reivindica nada.
-// Janela curta de uso único para definir a senha do perfil
-// exato do dono (danielserra) enquanto ele estiver SEM senha
-// (password_hash NULL/vazio), válida até 2027-01-01 23:59:59 -03.
-// Fecha imediatamente ao definir a senha (pelo próprio hash
-// gravado e pela marca única abaixo espelhada no Neon) e nunca
-// sobrescreve uma senha já existente.
-const OWNER_CLAIM_UNTIL_MS = 1798858799000; // 2027-01-01 23:59:59 -03
-// marca de uso único desta recuperação (trocada da v223 para
-// não ficar travada por uma marca antiga de tentativa anterior)
-const OWNER_SIMPLE_CLAIM_MARK = "claim:danielserra:2026-12-30-entrar";
+// Janela vencida em 2026-12-28 23:59:59 -03 e FECHADA de vez
+// (0 = nunca abre): só a senha certa ou a chave salva abre a
+// conta do dono, como qualquer outra. Nome exato sozinho não
+// define senha nem restaura nada.
+const OWNER_CLAIM_UNTIL_MS = 0;
+// marca de uso único da recuperação simplificada da v223:
+// gravada no Entrar que define a senha (ou que entra com a
+// senha já certa) e espelhada no Neon junto com a conta,
+// pra redeploy/servidor novo não reabrir a janela
+const OWNER_SIMPLE_CLAIM_MARK = "claim:danielserra:2026-12-28-entrar";
 // ID numérico do dono: a conta dele é a primeira do jogo
 // (o amigo dele já aparece com 10000002), então restauração
 // da linha dele volta com 10000001 se ninguém mais tiver
@@ -2824,6 +2849,49 @@ const OWNER_RECOVERY_BOT_POINTS = OWNER_BOT_RANK_POINTS; // Platina IV, 2.655
 // usa este piso pra nível não voltar atrás junto.
 const OWNER_RECOVERY_XP = 1380;
 const OWNER_RECOVERY_ONLINE_POINTS = OWNER_ONLINE_RANK_POINTS; // Bronze I, 1.000
+// Recuperação de senha do dono pedida em 2026-12-30 01:24
+// -03 ("Oque eu faço pra resolver isso da conta", print do
+// link público às 01:20): a conta exata danielserra existe
+// no servidor mas está SEM senha guardada, e neste celular/
+// APK o perfil dele não está salvo — então o Criar Conta
+// barrava ("perfil salvo em outro celular e ainda não tem
+// senha") e sugeria danielserra1234, sem caminho pra ele
+// voltar pra conta dele. A pedido dele, janela curta de uso
+// único só hoje (2026-12-30 23:59:59 -03): ENTRAR com o nome
+// EXATO danielserra, o código de recuperação secreto que a
+// Muse passou só pra ele (no servidor fica só o hash dele,
+// abaixo — saber o nome público não prova nada) e uma senha
+// nova (mín. 4) define essa senha uma vez e entra na conta
+// dele como ela está
+// (patente/pontos/XP/histórico preservados, selo e ID
+// 10000001 conferidos), e a marca abaixo fecha a janela na
+// hora, espelhada no Neon junto com a senha. Trava
+// importante: só vale se NENHUMA linha da conta tiver senha
+// guardada — se a senha dele voltar a aparecer no servidor,
+// ela confere normal e esta janela não troca nada. Nome
+// parecido não entra, nenhuma outra conta é tocada, e ele
+// entra logo depois do deploy, sem compartilhar o link
+// antes disso. Vencido o prazo ou usada a marca, volta a
+// exigência normal (senha certa ou chave salva).
+const OWNER_PASSWORD_CLAIM_UNTIL_MS = 1798685999000; // 2026-12-30 23:59:59 -03
+const OWNER_PASSWORD_CLAIM_MARK = "claim:danielserra:2026-12-30-senha";
+// hash SHA-256 do código de recuperação de uso único que a
+// Muse passou só pro dono (o código em si não fica no
+// código-fonte nem no banco): sem ele, o nome exato sozinho
+// não define senha nenhuma nesta janela
+const OWNER_PASSWORD_CLAIM_CODE_HASH =
+  "de8fe1031f74e5eacb777888c0f00a27ad02863bd01ab0a5f62ccab90e06aa8f";
+async function ownerRecoveryCodeOk(
+  raw: string | undefined,
+): Promise<boolean> {
+  const code = (raw ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length !== 12) return false;
+  const bytes = new TextEncoder().encode(
+    `rush-strike-owner-recovery-2026-12-30:${code}`,
+  );
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return toHex(new Uint8Array(digest)) === OWNER_PASSWORD_CLAIM_CODE_HASH;
+}
 function isOwnerProfileName(name: string): boolean {
   return nameKey(name) === OWNER_PROFILE_NAME_KEY;
 }
@@ -2954,6 +3022,20 @@ async function applyOwnerBotRankAdjustment(ctx: Ctx): Promise<void> {
         ownerBotRankDone = true;
         return;
       }
+    }
+    // Piso, nunca teto (2026-12-31): total acima dos 2.655
+    // é progresso jogado depois da restauração (Platina V,
+    // 2.790 no print dele) — a restauração encerra em vez
+    // de forçar 2.655 de volta. Era esse teto, rearmado a
+    // cada reinício sem a marca de fim no Neon, que fazia
+    // a patente "sempre voltar pro mesmo lugar".
+    const progressedBeyondRestore = [...exactProfiles, ...exactPlayers].some(
+      (row) => pointsOf(row, "bot") > OWNER_BOT_RANK_POINTS,
+    );
+    if (progressedBeyondRestore) {
+      await markOwnerRepaired(ctx, [OWNER_BOT_RANK_DONE_MARK], now);
+      ownerBotRankDone = true;
+      return;
     }
     let changed = false;
     for (const profile of exactProfiles) {
@@ -3410,6 +3492,8 @@ async function applyOwnerAccountRecovery(ctx: Ctx): Promise<void> {
       if (normalizePoints(profile.points) !== OWNER_RECOVERY_ONLINE_POINTS) {
         patch.points = OWNER_RECOVERY_ONLINE_POINTS;
       }
+      // piso, nunca teto: total do bot acima dos 2.655 é
+      // progresso jogado depois da recuperação (Platina V)
       if (pointsOf(profile, "bot") < OWNER_RECOVERY_BOT_POINTS) {
         patch.pointsBot = OWNER_RECOVERY_BOT_POINTS;
       }
@@ -3466,6 +3550,96 @@ async function applyOwnerAccountRecovery(ctx: Ctx): Promise<void> {
     ownerAccountRecoveryRetryAt = now + 30_000;
     console.warn(
       "Recuperação da conta do dono não aplicou agora, tento de novo na próxima ação.",
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+// Piso do progresso provado do dono (2026-12-31, prints
+// dele): ele estava Platina V com 2.790 pontos na
+// Ranqueada Contra Bot e Nv. 10, apareceu HTTP 503 e a
+// conta voltou pra Platina IV, 2.655 pontos, Nv. 9
+// (20/260 XP) — o progresso novo nunca tinha chegado no
+// Neon e a restauração antiga segurava os 2.655 como teto.
+// A pedido dele ("Faz isso"), só a conta exata danielserra
+// (e os registros dele no ranking, nome exato e cortado)
+// ganha PISO de 2.790 pontos no modo bot e 1.620 de XP
+// (começo do Nv. 10): aplica uma vez depois da baixa do
+// Neon, grava a marca e sobe pro Neon na mesma ação.
+// Piso, nunca teto nem valor forçado: total maior já
+// guardado fica, e derrota jogada depois derruba
+// normalmente — a marca impede reaplicar. Online,
+// histórico e qualquer outra conta não são tocados.
+const OWNER_PROGRESS_FLOOR_MARK =
+  "progress-floor:danielserra:2026-12-31-platina-v-2790-nv10";
+const OWNER_PROGRESS_FLOOR_POINTS_BOT = 2790; // Platina V
+const OWNER_PROGRESS_FLOOR_XP = 1620; // começo do Nv. 10
+let ownerProgressFloorDone = false;
+let ownerProgressFloorRetryAt = 0;
+async function applyOwnerProgressFloor(ctx: Ctx): Promise<void> {
+  if (ownerProgressFloorDone) return;
+  const now = Date.now();
+  if (now < ownerProgressFloorRetryAt) return;
+  try {
+    const marks = await ownerRepairMarks(ctx);
+    if (marks.has(OWNER_PROGRESS_FLOOR_MARK)) {
+      ownerProgressFloorDone = true;
+      return;
+    }
+    const db = ctx.db<typeof schema>();
+    const exactProfiles = (await db.select().from(schema.profiles)).filter(
+      (a) => isOwnerProfileName(a.name),
+    );
+    const ownerPlayers = (await db.select().from(schema.players)).filter(
+      (p) =>
+        isOwnerProfileName(p.name) ||
+        isTruncatedVariant(p.name, OWNER_PROFILE_NAME_KEY),
+    );
+    if (exactProfiles.length === 0 && ownerPlayers.length === 0) {
+      // conta ainda não baixou do Neon: não grava marca e
+      // tenta de novo na próxima ação durável
+      ownerProgressFloorRetryAt = now + 30_000;
+      return;
+    }
+    let changed = false;
+    for (const profile of exactProfiles) {
+      const patch: Partial<ProfileRow> = {};
+      if (pointsOf(profile, "bot") < OWNER_PROGRESS_FLOOR_POINTS_BOT) {
+        patch.pointsBot = OWNER_PROGRESS_FLOOR_POINTS_BOT;
+      }
+      if (profile.xp < OWNER_PROGRESS_FLOOR_XP) {
+        patch.xp = OWNER_PROGRESS_FLOOR_XP;
+      }
+      if (Object.keys(patch).length > 0) {
+        await db
+          .update(schema.profiles)
+          .set({ ...patch, updatedAt: now })
+          .where(eq(schema.profiles.profileId, profile.profileId));
+        changed = true;
+      }
+    }
+    for (const player of ownerPlayers) {
+      const patch: Partial<(typeof ownerPlayers)[number]> = {};
+      if (pointsOf(player, "bot") < OWNER_PROGRESS_FLOOR_POINTS_BOT) {
+        patch.pointsBot = OWNER_PROGRESS_FLOOR_POINTS_BOT;
+      }
+      if (player.xp < OWNER_PROGRESS_FLOOR_XP) {
+        patch.xp = OWNER_PROGRESS_FLOOR_XP;
+      }
+      if (Object.keys(patch).length > 0) {
+        await db
+          .update(schema.players)
+          .set({ ...patch, updatedAt: now })
+          .where(eq(schema.players.token, player.token));
+        changed = true;
+      }
+    }
+    await markOwnerRepaired(ctx, [OWNER_PROGRESS_FLOOR_MARK], now);
+    ownerProgressFloorDone = true;
+    if (changed) ctx.invalidateQueries();
+  } catch (error) {
+    ownerProgressFloorRetryAt = now + 30_000;
+    console.warn(
+      "Piso de progresso do dono não aplicou agora, tento de novo na próxima ação.",
       error instanceof Error ? error.message : error,
     );
   }
@@ -4609,6 +4783,7 @@ const characterSettingSchema = z.enum([
   "raposa",
   "robo",
   "bebe-stive",
+  "cao-brian",
   "ninja",
   "dourado",
 ]);
@@ -4864,18 +5039,8 @@ async function getPlayer(ctx: Ctx, code: string, slot: number) {
 // quem fica fora de verdade, sem voltar pra partida
 const RANKED_HIDDEN_GRACE_MS = 60_000;
 // sem sinal de vida há mais que isso no meio da ranqueada =
-// abandonou (o jogo manda sinal a cada 10s enquanto joga).
-// 150s (em vez de 90s) evita falso abandono em quedas rápidas
-// de rede ou instabilidade/HTTP 503 momentâneo no servidor.
-const RANKED_STALE_MS = 150_000;
-// Hora em que este processo do servidor subiu: partidas cujo
-// último sinal é anterior ao restart (salas e heartbeats são
-// só locais, não vão pro Neon) não viram falso abandono (−25).
-const SERVER_BOOT_AT = Date.now();
-const SERVER_BOOT_GRACE_MS = 3 * 60_000;
-// Evita varrer ranked_matches inteira em toda chamada simultânea.
-let lastRankedSweepAt = 0;
-const RANKED_SWEEP_INTERVAL_MS = 15_000;
+// abandonou (o jogo manda sinal a cada 10s enquanto joga)
+const RANKED_STALE_MS = 90_000;
 const rankedMatchIdSchema = z.string().trim().min(8).max(64);
 const rankedStatusSchema = z.enum([
   "active",
@@ -4894,7 +5059,7 @@ const rankedResultSchema = z.object({
   // a partida já tinha desfecho: nada foi descontado de novo
   alreadyResolved: z.boolean(),
   // XP do nível do perfil depois do desfecho e quanto essa
-  // partida rendeu (vitória +60, derrota +25, abandono 0)
+  // partida rendeu (vitória +120, derrota +50, abandono 0)
   xp: z.number().optional(),
   xpGain: z.number().optional(),
   // histórico do online depois do desfecho (pro perfil):
@@ -5138,7 +5303,7 @@ async function profileOfRankedMatch(
 // adotava só os pontos e o XP da partida nunca aparecia na
 // tela/perfil até um sync posterior — parecia que o XP não
 // contou, mesmo já gravado no servidor. xpGain sai do
-// desfecho gravado (vitória +60, derrota +25, resto 0).
+// desfecho gravado (vitória +120, derrota +50, resto 0).
 async function rankedResultOf(
   ctx: Ctx,
   row: RankedMatchRow,
@@ -5154,7 +5319,7 @@ async function rankedResultOf(
     points: normalizePoints(row.pointsAfter ?? row.pointsBefore),
     alreadyResolved,
     xp,
-    xpGain: row.status === "won" ? 60 : row.status === "lost" ? 25 : 0,
+    xpGain: row.status === "won" ? 120 : row.status === "lost" ? 50 : 0,
     wins: record.wins,
     losses: record.losses,
     onlineStatsReset:
@@ -5203,10 +5368,10 @@ async function settleRankedMatch(
         ? 0
         : Math.max(START_POINTS, prev - step.loss) - prev;
   const total = Math.max(START_POINTS, prev + delta);
-  // nível do perfil: vitória rende 60 de XP, derrota jogada até
-  // o fim rende 25; abandonar ou o rival sair não rende nada.
+  // nível do perfil: vitória rende 120 de XP, derrota jogada até
+  // o fim rende 50; abandonar ou o rival sair não rende nada.
   // XP só sobe — perder ponto nunca derruba o nível.
-  const xpGain = outcome === "won" ? 60 : outcome === "lost" ? 25 : 0;
+  const xpGain = outcome === "won" ? 120 : outcome === "lost" ? 50 : 0;
   const xpTotal = (await serverKnownXp(ctx, row.token, profile)) + xpGain;
   // histórico do online pro perfil: vitória soma 1 vitória;
   // derrota e abandono somam 1 derrota; rival que saiu primeiro
@@ -5373,18 +5538,11 @@ async function settleByRoomVerdict(
 // descontando pelo aviso de fechamento, pela pendência ao
 // reabrir e ao começar outra ranqueada com ela aberta.
 async function sweepStaleRankedMatches(ctx: Ctx, now: number): Promise<void> {
-  // Se a última baixa do Neon falhou, o servidor está instável/
-  // recuperando (ex.: HTTP 503 / cold start): nunca punir ninguém
-  // com abandono (−25) usando dados potencialmente desatualizados.
-  if (neonMirrorState().pullFailed) return;
-  if (now - lastRankedSweepAt < RANKED_SWEEP_INTERVAL_MS) return;
-  lastRankedSweepAt = now;
   const db = ctx.db<typeof schema>();
   const active = await db
     .select()
     .from(schema.rankedMatches)
     .where(eq(schema.rankedMatches.status, "active"));
-  const inBootGrace = now - SERVER_BOOT_AT < SERVER_BOOT_GRACE_MS;
   for (const row of active) {
     if (row.kind === "bot") continue;
     const hiddenTooLong =
@@ -5412,19 +5570,6 @@ async function sweepStaleRankedMatches(ctx: Ctx, now: number): Promise<void> {
         continue;
       }
     }
-    // Se o último sinal/hiddenAt veio de antes deste processo subir
-    // (restart/deploy/HTTP 503), os heartbeats e salas locais foram
-    // perdidos — não dá pra provar abandono, então cancela sem tirar
-    // pontos em vez de descontar −25.
-    const beforeBoot =
-      row.updatedAt < SERVER_BOOT_AT ||
-      (row.hiddenAt !== null && row.hiddenAt < SERVER_BOOT_AT);
-    if (beforeBoot) {
-      await settleRankedMatch(ctx, row, "cancelled", now);
-      continue;
-    }
-    // Logo após o servidor subir, dá tempo de reconexão antes de punir
-    if (inBootGrace) continue;
     await settleRankedMatch(ctx, row, "forfeited", now);
   }
   // registro antigo já resolvido não precisa ficar pra sempre
@@ -6581,13 +6726,6 @@ export const Actions = {
           continue;
         }
         if (await settleByRoomVerdict(ctx, other, now)) continue;
-        // Se o servidor reiniciou/sofreu HTTP 503 ou a baixa do Neon
-        // falhou desde o último sinal dessa partida antiga, não dá pra
-        // provar abandono — cancela sem descontar −25 pontos.
-        if (neonMirrorState().pullFailed || other.updatedAt < SERVER_BOOT_AT) {
-          await settleRankedMatch(ctx, other, "cancelled", now);
-          continue;
-        }
         await settleRankedMatch(ctx, other, "forfeited", now);
       }
       const current = await getRankedMatch(ctx, row.id);
@@ -6782,6 +6920,17 @@ export const Actions = {
       // pontos da Ranqueada Bot (separados dos do Online);
       // celular antigo sem o campo não mexe no modo bot
       pointsBot: z.number().int().min(0).max(100000).optional(),
+      // XP/histórico provados neste aparelho (2026-12-31):
+      // se o servidor voltou pra cópia velha (503/reinício
+      // sem a subida chegar no Neon), o aparelho cura o
+      // nível/histórico pelo sync — com perfil provado e
+      // trava de ganho por sync, igual aos pontos. Celular
+      // antigo sem os campos não mexe em nada.
+      xp: z.number().int().min(0).max(1000000).optional(),
+      wins: z.number().int().min(0).max(100000).optional(),
+      losses: z.number().int().min(0).max(100000).optional(),
+      winsBot: z.number().int().min(0).max(100000).optional(),
+      lossesBot: z.number().int().min(0).max(100000).optional(),
       // qual top devolver: Bot ou Online (pessoas reais)
       mode: z.enum(["online", "bot"]).optional(),
       // perfil aberto neste aparelho (opcional): prova que os
@@ -6946,7 +7095,7 @@ export const Actions = {
       // os repetidos e o perfil provado, e o perfil fica
       // igualado. Conta trocada neste celular começa do XP
       // dela: nível de outra conta nunca vaza pra cá.
-      const xp = Math.max(
+      let xp = Math.max(
         0,
         mineSamePlayer ? (mine?.xp ?? 0) : 0,
         ...duplicates.map((r) => r.xp),
@@ -7030,18 +7179,48 @@ export const Actions = {
       ) {
         pointsBot = Math.max(pointsBot, OWNER_BOT_RANK_POINTS);
       }
-      const winsBot = Math.max(
+      let winsBot = Math.max(
         0,
         mineSamePlayer && mine ? winsOf(mine, "bot") : 0,
         ...duplicates.map((r) => winsOf(r, "bot")),
         provenProfile ? winsOf(provenProfile, "bot") : 0,
       );
-      const lossesBot = Math.max(
+      let lossesBot = Math.max(
         0,
         mineSamePlayer && mine ? lossesOf(mine, "bot") : 0,
         ...duplicates.map((r) => lossesOf(r, "bot")),
         provenProfile ? lossesOf(provenProfile, "bot") : 0,
       );
+      // cura do aparelho (2026-12-31): XP/histórico que este
+      // celular já viu a conta ter e o servidor perdeu
+      // (cópia velha depois de 503/reinício) voltam pelo
+      // sync, um pedaço por vez — XP até +120 (duas
+      // vitórias) e histórico até +2 por sync, só com o
+      // perfil provado. O tick do menu repete a cada 15s,
+      // então o nível/histórico alcançam o provado em
+      // segundos sem abrir porta pra salto inventado.
+      // Estatísticas online do dono zeradas a pedido dele
+      // não curam: o zero continua mandando.
+      if (provenProfile) {
+        const heal = (
+          current: number,
+          submitted: number | undefined,
+          step: number,
+        ) =>
+          submitted === undefined
+            ? current
+            : Math.max(current, Math.min(submitted, current + step));
+        xp = heal(xp, args.xp, 120);
+        winsBot = heal(winsBot, args.winsBot, 2);
+        lossesBot = heal(lossesBot, args.lossesBot, 2);
+        const ownerStatsZeroed =
+          isOwnerProfileName(name) &&
+          (await ownerOnlineStatsResetHoldActive(ctx));
+        if (!ownerStatsZeroed) {
+          wins = heal(wins, args.wins, 2);
+          losses = heal(losses, args.losses, 2);
+        }
+      }
       for (const dup of duplicates) {
         await db.delete(schema.players).where(eq(schema.players.token, dup.token));
       }
@@ -7131,7 +7310,7 @@ export const Actions = {
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Em 2026-12-29 à noite só a conta dele sumiu de novo no servidor externo (Entrar = usuário não encontrado, só o registro do ranking sobrou): a pedido dele, a conta exata danielserra é recriada/restaurada no estado que ele confirmou (Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I, 1.000 pontos, estatísticas do online zeradas; verificado; ID 10000001) e a senha dele entra — hash guardado que exista confere normal e nunca é trocado; sem hash, o Entrar define a senha digitada uma vez só com prova do aparelho dele (perfil exato salvo neste celular e token batendo com o registro dele no ranking, chave salva validada dele, ou ele como dono no app), até 2026-12-31 23:59:59 -03, e a marca de fim fecha a recuperação quando ele entra. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Em 2026-12-29 à noite só a conta dele sumiu de novo no servidor externo (Entrar = usuário não encontrado, só o registro do ranking sobrou): a pedido dele, a conta exata danielserra é recriada/restaurada no estado que ele confirmou (Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I, 1.000 pontos, estatísticas do online zeradas; verificado; ID 10000001) e a senha dele entra — hash guardado que exista confere normal e nunca é trocado; sem hash, o Entrar define a senha digitada uma vez só com prova do aparelho dele (perfil exato salvo neste celular e token batendo com o registro dele no ranking, chave salva validada dele, ou ele como dono no app), até 2026-12-31 23:59:59 -03, e a marca de fim fecha a recuperação quando ele entra. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Em 2026-12-30 a conta dele voltou a ficar sem senha guardada no servidor e sem perfil salvo neste celular (print das 01:20, Criar Conta sugerindo danielserra1234): a pedido dele, só até 2026-12-30 23:59:59 -03, ENTRAR com o nome exato danielserra e o código de recuperação secreto que a Muse passou só pra ele (no servidor só o hash) define a senha digitada uma vez — só se nenhuma linha da conta tiver senha guardada; nome sozinho não define nada; com senha guardada, ela confere normal e nada é trocado — preservando patente/pontos/XP/histórico, e a marca de uso único fecha a janela na hora. Criar Conta com o nome exato dele nessa janela manda pra aba Entrar em vez de sugerir nome parecido. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -7158,6 +7337,11 @@ export const Actions = {
       // e o registro da chave sumiram, e é o nome exato sem
       // senha definida que reivindica a conta uma vez
       profileKey: profileKeySchema,
+      // código de recuperação secreto de uso único (só a
+      // conta do dono, só na janela de 2026-12-30 e só se
+      // ela estiver sem senha guardada): a Muse passa o
+      // código só pra ele, o servidor confere o hash
+      recoveryCode: z.string().trim().max(32).optional(),
     }),
     response: profileSchema,
     // v224: Entrar nunca estoura erro genérico — falha
@@ -7168,7 +7352,20 @@ export const Actions = {
     // dele e espelha pro Neon quando der
     fallback: (args) =>
       serverLoadingProfile(cleanName(args.name), args.points),
-    onSlowPull: () => "fallback",
+    onSlowPull: (args) =>
+      args.mode === "login" &&
+      isOwnerProfileName(cleanName(args.name)) &&
+      (Date.now() < OWNER_CLAIM_UNTIL_MS ||
+        // recuperação da conta dele (2026-12-29 à noite):
+        // Entrar dele roda no local mesmo com a baixa lenta
+        // e a prova do aparelho é conferida no handler
+        Date.now() < OWNER_ACCOUNT_RECOVERY_UNTIL_MS ||
+        // recuperação de senha de 2026-12-30: Entrar dele
+        // roda no local mesmo com a baixa lenta, pra definir
+        // a senha uma vez sem esperar o Neon acordar
+        Date.now() < OWNER_PASSWORD_CLAIM_UNTIL_MS)
+        ? "proceed"
+        : "fallback",
     async handler(ctx, args): Promise<Profile> {
       args.points = normalizePoints(args.points);
       const db = ctx.db<typeof schema>();
@@ -7203,14 +7400,11 @@ export const Actions = {
       // uma vez e a marca fecha a janela — depois, só senha
       // certa. Nome parecido nunca entra aqui.
       const ownerMarks = await ownerRepairMarks(ctx);
-      const ownerClaimAllowed =
+      const ownerSimpleClaim =
+        args.mode === "login" &&
         isOwnerProfileName(name) &&
         now < OWNER_CLAIM_UNTIL_MS &&
         !ownerMarks.has(OWNER_SIMPLE_CLAIM_MARK);
-      const ownerSimpleClaimForMissing =
-        args.mode === "login" &&
-        ownerClaimAllowed &&
-        !neonMirrorState().pullFailed;
       // Recuperação da conta do dono (2026-12-29 à noite,
       // ver OWNER_ACCOUNT_RECOVERY_UNTIL_MS): só a conta
       // exata dele sumiu no Render e a linha já foi
@@ -7219,18 +7413,39 @@ export const Actions = {
       // 2.655, Online Bronze I 1.000 com estatísticas
       // zeradas, verificado, ID 10000001. Aqui a senha dele
       // entra: hash guardado que exista confere normal; sem
-      // hash, define a senha digitada uma vez (pela janela
-      // única ownerClaimAllowed ou prova do aparelho dele).
+      // hash, define a senha digitada uma vez SÓ com prova
+      // do aparelho dele (claimDeviceProof/ownerSavedOnDevice
+      // abaixo) ou ele como dono no app. Nome exato sozinho,
+      // de outro aparelho, não define nada.
       const ownerAccountRecovery =
         isOwnerProfileName(name) &&
         now < OWNER_ACCOUNT_RECOVERY_UNTIL_MS &&
         !ownerMarks.has(OWNER_ACCOUNT_RECOVERY_DONE_MARK);
+      // Recuperação de senha do dono (2026-12-30, ver
+      // OWNER_PASSWORD_CLAIM_MARK): conta exata dele sem
+      // senha guardada e sem perfil salvo neste celular.
+      // Só o ENTRAR define a senha digitada, uma vez, e só
+      // se nenhuma linha dele tiver senha (conferido abaixo
+      // em ownerClaim) — com senha guardada, vale a senha.
+      const ownerPasswordClaim =
+        isOwnerProfileName(name) &&
+        now < OWNER_PASSWORD_CLAIM_UNTIL_MS &&
+        !ownerMarks.has(OWNER_PASSWORD_CLAIM_MARK);
+      // prova da recuperação: o código secreto que a Muse
+      // passou só pra ele. Sem o código certo, esta janela
+      // não define senha nenhuma — o nome danielserra é
+      // público no ranking e não prova posse
+      const ownerPasswordClaimProven =
+        ownerPasswordClaim &&
+        (await ownerRecoveryCodeOk(args.recoveryCode));
       // anti força bruta: tentar senha atrás de senha (ou nome
       // atrás de nome) seguidos espera um pouquinho. A
-      // recuperação de uso único do dono (só enquanto sem senha)
-      // não trava aqui.
+      // recuperação simplificada acima não conta aqui: ele já
+      // tentou entrar várias vezes hoje e travar o Entrar que
+      // define a senha uma vez só repetiria o print das 21:49
       if (
-        !ownerClaimAllowed &&
+        !ownerSimpleClaim &&
+        !ownerPasswordClaimProven &&
         !(await hitRateLimit(
           ctx,
           "open_profile",
@@ -7408,18 +7623,17 @@ export const Actions = {
         // sem senha). É só neste estado que o Entrar define a
         // senha digitada sem a chave registrada; definiu,
         // fechou, e o próximo Entrar exige essa senha.
-        const passwordRows = sameName.filter((a) => a.passwordHash);
-        const ownerSimpleClaim =
-          ownerClaimAllowed && passwordRows.length === 0;
         const ownerClaim =
-          // recuperação de uso único: nome exato danielserra sem
-          // senha definida (password_hash NULL/vazio), em ENTRAR
-          // ou CRIAR CONTA — nunca sobrescreve senha já existente
+          // v223: recuperação simplificada de hoje — nome
+          // exato no ENTRAR, sem perfil salvo/token, define a
+          // senha digitada uma vez (marca fecha a janela),
+          // tenha a linha sumido, esteja sem senha ou com um
+          // hash que não é mais o dele
           ownerSimpleClaim ||
           (isOwnerProfileName(name) &&
             now < OWNER_CLAIM_UNTIL_MS &&
             claimDeviceProof &&
-            passwordRows.length === 0) ||
+            !sameName.some((a) => a.passwordHash)) ||
           // recuperação de 2026-12-29 à noite: conta exata
           // recriada sem senha define a senha digitada uma
           // vez com prova do aparelho dele (perfil salvo
@@ -7429,7 +7643,14 @@ export const Actions = {
           // confere normal abaixo
           (ownerAccountRecovery &&
             claimDeviceProof &&
-            passwordRows.length === 0);
+            !sameName.some((a) => a.passwordHash)) ||
+          // recuperação de senha de 2026-12-30: nome exato
+          // no ENTRAR, conta sem nenhuma senha guardada,
+          // define a senha digitada uma vez (marca fecha a
+          // janela). Com senha guardada esta porta não abre
+          (ownerPasswordClaimProven &&
+            args.mode === "login" &&
+            !sameName.some((a) => a.passwordHash));
         const ownerRecovery =
           isOwnerProfileName(name) &&
           now < OWNER_RECOVERY_UNTIL_MS &&
@@ -7438,7 +7659,7 @@ export const Actions = {
               sameName.some((a) => a.profileId === proofProfile.profileId))) &&
           // fecha assim que a conta recuperada tiver senha:
           // verificada com senha só abre com a senha dela
-          !(verifiedProfile && passwordRows.length > 0);
+          !(verifiedProfile && sameName.some((a) => a.passwordHash));
         const provenOwner =
           ownerRecovery ||
           ownerClaim ||
@@ -7451,6 +7672,7 @@ export const Actions = {
         // perfis repetidos do mesmo nome (de antes de o nome
         // ser único): a senha vale se bater com qualquer um
         // deles, e depois fica igualada em todos
+        const passwordRows = sameName.filter((a) => a.passwordHash);
         const openExisting = async (
           passwordDefined = false,
         ): Promise<Profile> => {
@@ -7466,15 +7688,136 @@ export const Actions = {
           // Render mesmo com a senha certa — Entrar entra
           // direto, sem Criar Conta nem repetir a senha
           if (ownerSimpleClaim) {
-            // recuperação de uso único: marca fecha a janela na
-            // hora sem rebaixar nem voltar pro piso antigo de
-            // Ouro IV (os valores atuais vêm de
-            // applyOwnerAccountRecovery: Bot Platina IV 2.655,
-            // Online Bronze I 1.000, 0V/0D, verificado, Nv. 9,
-            // ID 10000001)
+            // v223: este Entrar é a recuperação simplificada
+            // de hoje (nome exato, sem perfil salvo/token).
+            // Restaura só a conta dele no estado que ele
+            // confirmou — Ouro IV 2.135, verificado, 1.200 XP
+            // (Nv. 7), 7 vitórias/0 derrotas, ID 10000001 se
+            // estiver livre ou já for dele — sem rebaixar
+            // valor maior já provado, e grava a marca de uso
+            // único que fecha a janela na hora. Conta, marca
+            // e registro do ranking sobem pro Neon no
+            // neonPush desta mesma ação durável; depois,
+            // só a senha certa abre.
+            const ownerIdFree = !allProfiles.some(
+              (a) =>
+                a.playerId === OWNER_PLAYER_ID &&
+                !isOwnerProfileName(a.name),
+            );
+            const restoredPoints = Math.max(
+              OWNER_RESTORE_POINTS,
+              ...sameName.map((a) => normalizePoints(a.points)),
+              ...ownerExactPlayerRows.map((p) =>
+                normalizePoints(p.points),
+              ),
+            );
+            const restoredXp = Math.max(
+              OWNER_RESTORE_XP,
+              ...sameName.map((a) => a.xp),
+              ...ownerExactPlayerRows.map((p) => p.xp),
+            );
+            const restoredWins = Math.max(
+              OWNER_RESTORE_WINS,
+              ...sameName.map((a) => a.wins),
+              ...ownerExactPlayerRows.map((p) => p.wins),
+            );
+            for (const other of sameName) {
+              other.verified = 1;
+              other.points = restoredPoints;
+              other.xp = restoredXp;
+              other.wins = restoredWins;
+              other.losses = 0;
+              if (ownerIdFree) other.playerId = OWNER_PLAYER_ID;
+              other.updatedAt = now;
+              await db
+                .update(schema.profiles)
+                .set({
+                  verified: 1,
+                  points: restoredPoints,
+                  xp: restoredXp,
+                  wins: restoredWins,
+                  losses: 0,
+                  ...(ownerIdFree
+                    ? { playerId: OWNER_PLAYER_ID }
+                    : {}),
+                  updatedAt: now,
+                })
+                .where(
+                  eq(schema.profiles.profileId, other.profileId),
+                );
+            }
+            for (const player of ownerExactPlayerRows) {
+              await db
+                .update(schema.players)
+                .set({
+                  points: restoredPoints,
+                  xp: restoredXp,
+                  wins: restoredWins,
+                  losses: 0,
+                  updatedAt: now,
+                })
+                .where(eq(schema.players.token, player.token));
+            }
+            profile = {
+              ...profile,
+              verified: 1,
+              points: restoredPoints,
+              xp: restoredXp,
+              wins: restoredWins,
+              losses: 0,
+              playerId: ownerIdFree
+                ? OWNER_PLAYER_ID
+                : profile.playerId,
+              updatedAt: now,
+            };
             await markOwnerRepaired(
               ctx,
               [OWNER_SIMPLE_CLAIM_MARK],
+              now,
+            );
+          }
+          // recuperação de senha de 2026-12-30: senha nova
+          // definida neste Entrar — marca de uso único fecha
+          // a janela na hora (sobe pro Neon junto com a
+          // senha nesta mesma ação), selo volta, ID dele
+          // volta se estiver livre e o XP não fica abaixo
+          // dos 1.380 que ele já tinha. Patente, pontos e
+          // histórico ficam como estão no servidor: esta
+          // recuperação é só da senha, não mexe no progresso
+          if (ownerPasswordClaim && passwordDefined) {
+            const ownerIdFree = !allProfiles.some(
+              (a) =>
+                a.playerId === OWNER_PLAYER_ID &&
+                !isOwnerProfileName(a.name),
+            );
+            for (const other of sameName) {
+              const xp = Math.max(other.xp, OWNER_RECOVERY_XP);
+              await db
+                .update(schema.profiles)
+                .set({
+                  verified: 1,
+                  xp,
+                  ...(ownerIdFree
+                    ? { playerId: OWNER_PLAYER_ID }
+                    : {}),
+                  updatedAt: now,
+                })
+                .where(eq(schema.profiles.profileId, other.profileId));
+              other.verified = 1;
+              other.xp = xp;
+              if (ownerIdFree) other.playerId = OWNER_PLAYER_ID;
+            }
+            profile = {
+              ...profile,
+              verified: 1,
+              xp: Math.max(profile.xp, OWNER_RECOVERY_XP),
+              playerId: ownerIdFree
+                ? OWNER_PLAYER_ID
+                : profile.playerId,
+            };
+            await markOwnerRepaired(
+              ctx,
+              [OWNER_PASSWORD_CLAIM_MARK],
               now,
             );
           }
@@ -7494,7 +7837,12 @@ export const Actions = {
             profile,
             now,
             true,
-            false,
+            // piso Ouro IV neste Entrar só na recuperação de
+            // hoje (v223, marca fecha a janela) ou definindo
+            // a senha na reivindicação antiga; depois da
+            // marca/prazo, derrota de verdade vale normalmente
+            ownerSimpleClaim ||
+              (passwordDefined && ownerClaim && !ownerPasswordClaim),
           );
           const points = await mergedProfilePoints(ctx, profile);
           const pointsBot = await mergedProfilePoints(ctx, profile, "bot");
@@ -7569,6 +7917,12 @@ export const Actions = {
             if (provenOwner || ownerSavedOnDevice) {
               return definePasswordAndEnter();
             }
+            if (ownerPasswordClaim) {
+              return fail(
+                `Essa é a tua conta, ${profile.name} — ela tá sem senha no servidor. Digita o código de recuperação que a Muse te passou, cria tua senha nova (mín. 4 letras ou números) e toca ENTRAR pra ela valer na tua conta, com tua patente e teus pontos. Sem o código certo, nada é definido.`,
+                "password_not_set",
+              );
+            }
             return fail(
               `O nome ${profile.name} já tem perfil, mas ainda não tem senha definida. A senha só pode ser definida no celular onde esse perfil tá salvo. Se esse perfil não é teu, cria tua conta com outro nome.`,
               "password_not_set",
@@ -7598,6 +7952,16 @@ export const Actions = {
             return definePasswordAndEnter();
           }
           if (!matchedHash) {
+            // v223: recuperação simplificada de hoje — o hash
+            // guardado não bate com a senha que ele digitou
+            // (conta que sumiu/voltou entre deploys), então
+            // esta senha digitada vira a senha da conta dele
+            // uma vez, a marca fecha a janela e ele cai no
+            // lobby. Depois, senha errada volta a ser senha
+            // errada pra todo mundo, inclusive pra ele.
+            if (ownerSimpleClaim) {
+              return definePasswordAndEnter();
+            }
             return fail(
               `Senha errada pro nome ${profile.name}. O nome tá certo — confere a senha e tenta de novo!`,
               "wrong_password",
@@ -7634,6 +7998,18 @@ export const Actions = {
           !provenOwner &&
           !(ownerSavedOnDevice && passwordRows.length === 0)
         ) {
+          // recuperação de senha de 2026-12-30: Criar Conta
+          // com o nome exato dele não sugere danielserra1234
+          // — manda pra aba Entrar, onde a senha nova é
+          // definida uma vez na conta dele (a tela troca de
+          // aba sozinha com este código e mantém a senha
+          // digitada)
+          if (ownerPasswordClaim && passwordRows.length === 0) {
+            return fail(
+              `Essa é a tua conta, ${profile.name} — ela tá sem senha no servidor. Já deixei na aba Entrar: confere o nome ${profile.name}, digita o código de recuperação que a Muse te passou, cria tua senha nova (mín. 4 letras ou números) e toca ENTRAR pra ela valer na tua conta, com tua patente e teus pontos.`,
+              "password_not_set",
+            );
+          }
           if (passwordRows.length > 0) {
             return fail(
               `O nome ${profile.name} já tem conta com senha. Toca em Entrar e usa tua senha pra abrir teu perfil.`,
@@ -7682,9 +8058,9 @@ export const Actions = {
         ctx.viewer?.isOwner === true &&
         now < OWNER_RECOVERY_UNTIL_MS;
       const ownerClaimRecovery =
-        // recuperação de uso único só se a linha sumiu mesmo
-        // após a baixa do Neon concluir sem erro
-        ownerSimpleClaimForMissing ||
+        // v223: nome exato no ENTRAR de hoje recria a conta
+        // mesmo sem perfil salvo/token (print das 21:49)
+        ownerSimpleClaim ||
         (isOwnerProfileName(name) &&
           now < OWNER_CLAIM_UNTIL_MS &&
           claimDeviceProof) ||
@@ -7693,7 +8069,16 @@ export const Actions = {
         // Entrar dele com prova do aparelho recria a conta
         // exata nos valores confirmados e define a senha
         // digitada uma vez — nome sozinho não recria nada
-        (ownerAccountRecovery && claimDeviceProof);
+        (ownerAccountRecovery && claimDeviceProof) ||
+        // recuperação de senha de 2026-12-30: se a linha da
+        // conta sumiu de novo mas o registro dele no ranking
+        // existe, o ENTRAR com o nome exato recria a conta
+        // dele nos valores confirmados e define a senha
+        // digitada uma vez — sem registro dele, nome sozinho
+        // não cria conta verificada pra ninguém
+        (ownerPasswordClaimProven &&
+          args.mode === "login" &&
+          ownerExactPlayerRows.length > 0);
       const ownerSavedRecovery = ownerSavedOnDevice || ownerClaimRecovery;
       // v222: nome ausente no banco local com a baixa do Neon
       // falhada NÃO é "usuário não encontrado" nem conta nova
@@ -7801,6 +8186,7 @@ export const Actions = {
       const ownerStatsReset =
         isOwnerProfileName(name) &&
         (ownerAccountRecovery ||
+          ownerPasswordClaimProven ||
           (await ownerRepairMarks(ctx)).has(
             OWNER_ONLINE_STATS_RESET_MARK,
           ));
@@ -7847,7 +8233,9 @@ export const Actions = {
         // I 1.000, Contra Bot Platina IV 2.655, estatísticas
         // do online zeradas), sem o piso antigo do Ouro IV
         // nem o total velho do celular/registro levantarem
-        const ownerRecovering = ownerCreating && ownerAccountRecovery;
+        const ownerRecovering =
+          ownerCreating &&
+          (ownerAccountRecovery || ownerPasswordClaimProven);
         const startPoints = ownerRecovering
           ? OWNER_RECOVERY_ONLINE_POINTS
           : ownerCreating
@@ -7872,7 +8260,11 @@ export const Actions = {
           // nível do perfil nasce do XP que o jogador já tinha
           // neste aparelho (ou dos pontos acima dos 1.000)
           xp: Math.max(
-            ownerCreating ? OWNER_RESTORE_XP : 0,
+            ownerPasswordClaimProven
+              ? OWNER_RECOVERY_XP
+              : ownerCreating
+                ? OWNER_RESTORE_XP
+                : 0,
             ownerRecovering ? 0 : args.points - START_POINTS,
             ...(ownerCreating
               ? ownerExactPlayers.map((pl) => pl.xp)
@@ -7897,7 +8289,7 @@ export const Actions = {
           // da conta (v223: 7 vitórias/0 derrotas; 2026-12-29
           // à noite: estatísticas do online zeradas)
           losses:
-            ownerSimpleClaimForMissing || ownerRecovering
+            ownerSimpleClaim || ownerRecovering
               ? 0
               : ownerCreating
                 ? Math.max(
@@ -7987,7 +8379,12 @@ export const Actions = {
                 .map((pl) => `player:${pl.token}`),
               // v223: marca de uso único fecha a janela da
               // recuperação simplificada neste Entrar
-              ...(ownerSimpleClaimForMissing ? [OWNER_SIMPLE_CLAIM_MARK] : []),
+              ...(ownerSimpleClaim ? [OWNER_SIMPLE_CLAIM_MARK] : []),
+              // recuperação de senha de 2026-12-30 concluída
+              // neste Entrar: marca fecha a janela na hora
+              ...(ownerPasswordClaimProven
+                ? [OWNER_PASSWORD_CLAIM_MARK]
+                : []),
               // recuperação de 2026-12-29 à noite concluída
               // neste Entrar: marcas sobem pro Neon junto com
               // a conta recriada e a senha definida
@@ -8029,7 +8426,7 @@ export const Actions = {
                       wins: Math.max(profile.wins, pl.wins),
                       // derrotas preservadas (v216), menos o 0D
                       // confirmado na recuperação de hoje (v223)
-                      losses: ownerSimpleClaimForMissing
+                      losses: ownerSimpleClaim
                         ? 0
                         : Math.max(profile.losses, pl.losses),
                       updatedAt: now,
