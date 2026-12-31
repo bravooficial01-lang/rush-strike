@@ -456,7 +456,13 @@ export async function attachProfileSettings(
       }
     }
     if (!changed.has("character") && !changed.has("skin")) {
-      if (
+      if (saved.character == null && saved.skin == null) {
+        // conta ainda sem personagem salvo (recriada, por
+        // exemplo) NÃO é "soldado escolhido": o personagem
+        // equipado neste aparelho fica e sobe pra conta
+        // (b20261231-8 — era assim que o Bebê Stive sumia)
+        if (visualCache) dirty = true;
+      } else if (
         visualCache?.pending &&
         (visualCache.character !== saved.character ||
           visualCache.skin !== saved.skin)
@@ -469,10 +475,16 @@ export async function attachProfileSettings(
         dirty = true;
       } else {
         // conta manda (inclusive troca feita em outro
-        // aparelho) e a cópia daqui espelha confirmada
-        settings.character = saved.character;
-        settings.skin = saved.skin;
-        writeVisualCache(false);
+        // aparelho) e a cópia daqui espelha confirmada;
+        // campo vazio isolado mantém a cópia do aparelho
+        settings.character =
+          saved.character ??
+          visualCache?.character ??
+          DEFAULT_SETTINGS.character;
+        settings.skin =
+          saved.skin ?? visualCache?.skin ?? DEFAULT_SETTINGS.skin;
+        if (saved.character == null || saved.skin == null) dirty = true;
+        else writeVisualCache(false);
       }
     }
     if (!changed.has("controlsLayout")) {

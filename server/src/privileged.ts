@@ -60,9 +60,14 @@ export const privileged = definePrivilegedContracts({
         .max(200),
     }),
     response: z.object({
-      // false = sem NEON_DATABASE_URL neste servidor (Muse/
-      // local): jogo segue só no banco local
+      // false = sem NEON_DATABASE_URL válida neste servidor.
+      // Dentro da Muse é o estado normal (external=false,
+      // banco local do espaço é durável); no standalone
+      // público external=true e enabled=false é configuração
+      // quebrada: o espelho falha fechado (b20261231-8)
       enabled: z.boolean(),
+      external: z.boolean().optional(),
+      configured: z.boolean().optional(),
       results: z.array(
         z.array(
           z.record(
@@ -87,8 +92,15 @@ export const privilegedHandlers = definePrivilegedHandlers(privileged, {
   async neonSql(args) {
     const connectionString = neonConnectionString();
     if (!connectionString) {
-      return { enabled: false, results: [], error: null };
+      return {
+        enabled: false,
+        external: false,
+        configured: false,
+        results: [],
+        error: null,
+      };
     }
-    return runNeonHttpSql(connectionString, args.queries);
+    const result = await runNeonHttpSql(connectionString, args.queries);
+    return { ...result, external: false, configured: true };
   },
 });

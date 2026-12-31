@@ -17,9 +17,16 @@ export type NeonHttpQuery = {
 };
 
 export type NeonHttpResult = {
-  // false = sem NEON_DATABASE_URL neste servidor (Muse/
-  // local): jogo segue só no banco local
+  // false = sem NEON_DATABASE_URL válida neste servidor.
+  // Dentro da Muse isso é o estado normal (banco local
+  // durável do espaço); no servidor público standalone é
+  // configuração quebrada e o espelho precisa falhar
+  // fechado em vez de criar conta efêmera — quem distingue
+  // é `external`, preenchido por quem chama (ponte da Muse
+  // = false, servidor do Render/Fly = true)
   enabled: boolean;
+  external?: boolean;
+  configured?: boolean;
   results: Record<string, string | number | boolean | null>[][];
   error: string | null;
 };
@@ -91,12 +98,27 @@ export async function runNeonHttpSql(
 }
 
 // string de conexão válida ou null (variável vazia/errada no
-// painel conta como desligado, sem quebrar o jogo)
+// painel conta como desligado, sem quebrar o jogo).
+// b20261231-8: aceita o valor do jeito que ele costuma ser
+// colado no painel — com aspas em volta ou como comando
+// `psql 'postgres://...'` — porque variável presente mas
+// recusada aqui era indistinguível de variável ausente: o
+// servidor público rodava só no banco local efêmero e a
+// conta sumia a cada reinício/503 sem nenhum sinal.
 export function validNeonConnectionString(
   url: string | undefined | null,
 ): string | null {
   if (!url) return null;
-  const trimmed = url.trim();
-  if (!/^postgres(ql)?:\/\//i.test(trimmed)) return null;
+  let trimmed = url.trim();
+  const embedded = trimmed.match(/postgres(?:ql)?:\/\/[^\s'"]+/i);
+  if (embedded) trimmed = embedded[0];
+  trimmed = trimmed.replace(/^['"]|['"]$/g, "").trim();
+  if (!/^postgres(?:ql)?:\/\//i.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (!parsed.hostname || !parsed.username) return null;
+  } catch {
+    return null;
+  }
   return trimmed;
 }

@@ -205,9 +205,12 @@ function createCtx(): Ctx {
     // do Render/Fly.io — a chave nunca vai no código nem no
     // chat) e as consultas rodam pela API HTTP do Neon
     // (server/src/neon-http.ts, a mesma que a ponte de
-    // server/src/privileged.ts usa dentro da Muse). Sem a
-    // variável, responde desligado e o jogo usa só o banco
-    // local, como sempre.
+    // server/src/privileged.ts usa dentro da Muse). Este
+    // servidor é o público (external: true): sem a variável
+    // válida ele responde external/configured pra ação
+    // falhar fechada (misconfigured, b20261231-8) em vez de
+    // criar conta efêmera no banco local do Render, que
+    // some no próximo reinício/deploy.
     async executePrivileged(contract, args) {
       if (contract?.name !== "neonSql") {
         throw new Error(
@@ -218,12 +221,19 @@ function createCtx(): Ctx {
         process.env.NEON_DATABASE_URL ?? process.env.DATABASE_URL,
       );
       if (!connectionString) {
-        return { enabled: false, results: [], error: null } as never;
+        return {
+          enabled: false,
+          external: true,
+          configured: false,
+          results: [],
+          error: null,
+        } as never;
       }
       const { queries } = args as {
         queries: Parameters<typeof runNeonHttpSql>[1];
       };
-      return runNeonHttpSql(connectionString, queries) as never;
+      const result = await runNeonHttpSql(connectionString, queries);
+      return { ...result, external: true, configured: true } as never;
     },
     viewer: {
       isOwner: process.env.RUSH_STRIKE_OWNER === "1",
@@ -336,7 +346,7 @@ const server = Bun.serve({
       // público (comparar com o rodapé da entrada do jogo e
       // com BUILD_MARKER em actions.ts/App.tsx). A versão
       // mostrada no jogo continua v1.0.
-      return Response.json({ ok: true, game: "Rush Strike", build: "b20261231-7" });
+      return Response.json({ ok: true, game: "Rush Strike", build: "b20261231-8" });
     }
 
     if (pathname === "/actions" && req.method === "POST") {

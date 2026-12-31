@@ -12,6 +12,12 @@ services:
         value: /app/data
       - key: PORT
         value: "10000"
+      # Banco durável das contas (Neon): o valor mora só no
+      # painel do Render (Environment), nunca no repo. Declarar
+      # aqui sem valor pra sincronização de Blueprint não apagar
+      # a variável do painel (b20261231-8).
+      - key: NEON_DATABASE_URL
+        sync: false
     # Para manter contas, ranking e fotos de perfil salvos entre restarts/deploys,
     # mude `plan` acima para `starter` (plano pago) e descomente o disco abaixo:
     # disk:

@@ -32,6 +32,7 @@ import * as schema from "./schema";
 import {
   neonDeleteAvatar,
   neonMirrorState,
+  neonPersistenceProbe,
   neonPull,
   neonPush,
   neonSaveAvatar,
@@ -126,7 +127,30 @@ import {
 // na fila das ações duráveis e a subida pro Neon de ação de
 // fundo não segura a fila por minutos (probe no servidor
 // real: enterProfile passou de 90s atrás da fila).
-const BUILD_MARKER = "b20261231-7";
+// b20261231-8 (o dono entrou na b7, jogou, subiu pra
+// Diamante I, 2.955 pontos, Nv. 11, Bebê Stive equipado — e
+// ao reabrir depois do HTTP 503 a conta tinha sumido de
+// novo, pedindo código de recuperação): persistência
+// confirmada de verdade. (1) Servidor público sem
+// NEON_DATABASE_URL válida não é mais "desligado" silencioso:
+// é misconfigured e ação de conta falha fechada
+// (server_loading), sem criar conta efêmera no banco local
+// do Render. (2) Entrar/perfil salvo/desfecho ranqueado/
+// ajustes só respondem sucesso depois que a subida pro Neon
+// foi confirmada com leitura de volta dos campos críticos
+// (conta, senha, pontos, XP, personagem); sem confirmação, a
+// resposta é recuperável e a tela tenta de novo sozinha.
+// (3) Subida falhada agenda nova tentativa em segundo plano
+// e subidas rodam em fila única. (4) Ajuste/personagem/senha
+// seguem a cópia mais recente na fusão, sem a dominância de
+// progresso desfazer o personagem equipado. (5) Piso do dono
+// no estado provado por ele: Diamante I, 2.955, Nv. 11
+// (1.900 XP), Bebê Stive equipado. (6) Ação persistenceInfo
+// prova escrita+leitura no Neon e diz se a variável tá
+// ausente/errada ou se a escrita tá falhando, sem expor
+// segredo. Sem brecha: nome sozinho continua não abrindo
+// conta nenhuma.
+const BUILD_MARKER = "b20261231-8";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
@@ -341,6 +365,24 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
   // restaura a conta dele no local e espelha depois);
   // "fallback" responde server_loading sem rodar o handler
   onSlowPull?: (args: z.infer<Req>) => "proceed" | "fallback";
+  // persistência confirmada (b20261231-8): resultado que só
+  // pode ser respondido como sucesso depois que a subida pro
+  // Neon foi confirmada (leitura de volta em neon.ts). Sem
+  // confirmação dentro do orçamento, responde
+  // persistenceFallback (recuperável: a tela tenta de novo
+  // sozinha e a nova tentativa encontra a escrita local e
+  // tenta subir outra vez) em vez de "salvo" mentiroso que
+  // sumia no reinício/503. Dentro da Muse, sem Neon, a
+  // subida desligada conta como confirmada (banco local do
+  // espaço é durável); no servidor público sem variável
+  // válida, nunca confirma.
+  confirmPersistence?: (result: z.infer<Res>, args: z.infer<Req>) => boolean;
+  persistenceFallback?: (
+    result: z.infer<Res> | null,
+    args: z.infer<Req>,
+  ) => z.infer<Res>;
+  pushBudgetMs?: number;
+  priority?: boolean;
 }) {
   return defineAction({
     request: spec.request,
@@ -388,6 +430,23 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
             status: "failed" as const,
             seen: new Map<string, Set<string>>(),
           };
+        }
+        // servidor público sem NEON_DATABASE_URL válida
+        // (b20261231-8): banco local dele é efêmero, então
+        // conta/progresso/ajuste NÃO nascem nem se confirmam
+        // aqui — resposta recuperável sem rodar o handler,
+        // em vez de gravar no vazio, responder sucesso e a
+        // conta sumir no próximo reinício/503 pedindo código
+        // de recuperação de novo. Leitura de fundo (ranking,
+        // amigos) segue no local; escrita crítica, não.
+        if (
+          pull.status === "misconfigured" &&
+          (spec.fallback || spec.confirmPersistence)
+        ) {
+          if (spec.fallback) return spec.fallback(args);
+          if (spec.persistenceFallback) {
+            return spec.persistenceFallback(null, args);
+          }
         }
         // reparo único da conta do dono DEPOIS da baixa do Neon
         // e antes da ação (v216): migração local roda antes da
@@ -497,15 +556,27 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
         // sobe de novo na próxima ação.
         const pushWithRetry = async () => {
           const first = await neonPush(ctx, pull).catch(() => null);
-          if (!first || first.ok || first.disabled) return;
+          if (!first) return null;
+          if (first.ok || first.disabled) return first;
           await new Promise((r) => setTimeout(r, 700));
-          await neonPush(ctx, pull).catch(() => undefined);
+          return neonPush(ctx, pull).catch(() => null);
         };
         const push = pushWithRetry();
+        const needsConfirmation =
+          spec.confirmPersistence?.(result, args) === true;
         // baixa já falhou/lenta: Neon tá fora ou acordando,
         // a subida espelha em segundo plano sem segurar a
-        // resposta de quem já entrou
-        if (spec.fallback) {
+        // resposta de quem já entrou — MENOS quando o sucesso
+        // precisa de persistência confirmada (b20261231-8):
+        // aí a resposta espera a confirmação dentro do
+        // orçamento e, sem ela, volta recuperável
+        let pushResult: Awaited<ReturnType<typeof pushWithRetry>> = null;
+        if (needsConfirmation) {
+          pushResult = await withinBudget(
+            push,
+            spec.pushBudgetMs ?? (spec.fallback ? 12_000 : 9_000),
+          );
+        } else if (spec.fallback) {
           // 9s (era 4s): conta recriada/senha definida no
           // Entrar precisa CHEGAR no Neon antes da resposta —
           // responder com a subida ainda em segundo plano e a
@@ -517,17 +588,35 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
           // Neon lento/falhando com novas tentativas por
           // tabela segurava a fila inteira e o Entrar atrás
           // dela estourava o tempo da chamada. A subida
-          // continua em segundo plano e a próxima ação tenta
-          // de novo o que faltar (lastPushFailed força baixa
-          // nova); progresso de partida já tem a conferência
-          // de leitura dentro do neonPush
-          await withinBudget(push, 4_000);
+          // continua em segundo plano (com nova tentativa
+          // agendada em neon.ts) e a próxima ação tenta de
+          // novo o que faltar
+          await withinBudget(push, spec.pushBudgetMs ?? 4_000);
+        }
+        if (needsConfirmation && pushResult?.ok !== true) {
+          // sucesso ainda NÃO está no banco durável: não
+          // confirma pra tela. A escrita local fica, a subida
+          // continua em segundo plano com novas tentativas e
+          // a nova tentativa da tela encontra tudo aqui e só
+          // recebe sucesso quando o Neon confirmar — era o
+          // sucesso sem confirmação que sumia no 503
+          console.warn(
+            "Persistência ainda não confirmada no Neon; respondendo de forma recuperável pra tela tentar de novo.",
+            pushResult?.failedTables?.join(",") ?? "timeout",
+          );
+          if (spec.persistenceFallback) {
+            return spec.persistenceFallback(result, args);
+          }
+          if (spec.fallback) return spec.fallback(args);
         }
         return result;
       };
       // entrada (fallback) na frente das ações de fundo que
       // ainda não começaram (b20261231-7)
-      return enqueueDurable(run, spec.fallback !== undefined);
+      return enqueueDurable(
+        run,
+        spec.fallback !== undefined || spec.priority === true,
+      );
     },
   });
 }
@@ -3841,12 +3930,14 @@ async function applyOwnerAccountRecovery(ctx: Ctx): Promise<void> {
         setShowFps: null,
         setMusicOn: null,
         setArena: null,
-        setCharacter: null,
+        setCharacter: marks.has(OWNER_PROGRESS_FLOOR_MARK)
+          ? null
+          : OWNER_PROGRESS_FLOOR_CHARACTER,
         setRedCharacter: null,
         setSkin: null,
         setDifficulty: null,
-        // menu mostrando a patente da Contra Bot (Platina
-        // IV), que era a que ele tinha colocado
+        // menu mostrando a patente da Contra Bot (Diamante
+        // I), que era a que ele tinha colocado
         setRankedKind: "bot",
         setControlsOpacity: null,
         createdAt,
@@ -3924,24 +4015,27 @@ async function applyOwnerAccountRecovery(ctx: Ctx): Promise<void> {
   }
 }
 // Piso do progresso provado do dono (2026-12-31, prints
-// dele): ele estava Platina V com 2.790 pontos na
-// Ranqueada Contra Bot e Nv. 10, apareceu HTTP 503 e a
-// conta voltou pra Platina IV, 2.655 pontos, Nv. 9
-// (20/260 XP) — o progresso novo nunca tinha chegado no
-// Neon e a restauração antiga segurava os 2.655 como teto.
-// A pedido dele ("Faz isso"), só a conta exata danielserra
-// (e os registros dele no ranking, nome exato e cortado)
-// ganha PISO de 2.790 pontos no modo bot e 1.620 de XP
-// (começo do Nv. 10): aplica uma vez depois da baixa do
-// Neon, grava a marca e sobe pro Neon na mesma ação.
-// Piso, nunca teto nem valor forçado: total maior já
-// guardado fica, e derrota jogada depois derruba
-// normalmente — a marca impede reaplicar. Online,
-// histórico e qualquer outra conta não são tocados.
+// dele): na b20261231-7 ele entrou, jogou e subiu pra
+// Diamante I com 2.955 pontos na Ranqueada Contra Bot,
+// Nv. 11, Bebê Stive equipado — e ao reabrir depois do
+// HTTP 503 a conta tinha sumido de novo, pedindo código de
+// recuperação. Só a conta exata danielserra (e os registros
+// dele no ranking, nome exato e cortado) ganha PISO de
+// 2.955 pontos no modo bot e 1.900 de XP (começo do
+// Nv. 11), com o Bebê Stive equipado uma vez: aplica uma
+// vez depois da baixa do Neon, grava a marca nova e sobe
+// pro Neon confirmado na mesma ação. Piso, nunca teto nem
+// valor forçado: total maior já guardado fica, derrota
+// jogada depois derruba normalmente e trocar de personagem
+// depois não é desfeito — a marca impede reaplicar.
+// Online, histórico e qualquer outra conta não são tocados,
+// e XP/vitórias/derrotas não são inventados além do piso
+// mínimo do nível provado.
 const OWNER_PROGRESS_FLOOR_MARK =
-  "progress-floor:danielserra:2026-12-31-platina-v-2790-nv10";
-const OWNER_PROGRESS_FLOOR_POINTS_BOT = 2790; // Platina V
-const OWNER_PROGRESS_FLOOR_XP = 1620; // começo do Nv. 10
+  "progress-floor:danielserra:2026-12-31-diamante-i-2955-nv11-bebe-stive";
+const OWNER_PROGRESS_FLOOR_POINTS_BOT = 2955; // Diamante I
+const OWNER_PROGRESS_FLOOR_XP = 1900; // começo do Nv. 11
+const OWNER_PROGRESS_FLOOR_CHARACTER = "bebe-stive" as const;
 let ownerProgressFloorDone = false;
 let ownerProgressFloorRetryAt = 0;
 async function applyOwnerProgressFloor(ctx: Ctx): Promise<void> {
@@ -3979,6 +4073,12 @@ async function applyOwnerProgressFloor(ctx: Ctx): Promise<void> {
       if (profile.xp < OWNER_PROGRESS_FLOOR_XP) {
         patch.xp = OWNER_PROGRESS_FLOOR_XP;
       }
+      // personagem equipado provado no print dele: volta
+      // uma vez nesta rodada (a marca impede forçar de novo
+      // depois que ele trocar)
+      if (profile.setCharacter !== OWNER_PROGRESS_FLOOR_CHARACTER) {
+        patch.setCharacter = OWNER_PROGRESS_FLOOR_CHARACTER;
+      }
       if (Object.keys(patch).length > 0) {
         await db
           .update(schema.profiles)
@@ -4002,6 +4102,15 @@ async function applyOwnerProgressFloor(ctx: Ctx): Promise<void> {
           .where(eq(schema.players.token, player.token));
         changed = true;
       }
+    }
+    if (exactProfiles.length === 0) {
+      // só o registro do ranking existe por enquanto: piso
+      // dele já subiu acima, mas a marca NÃO grava — a conta
+      // recriada depois ainda precisa nascer com o Bebê
+      // Stive equipado (b20261231-8)
+      ownerProgressFloorRetryAt = now + 30_000;
+      if (changed) ctx.invalidateQueries();
+      return;
     }
     await markOwnerRepaired(ctx, [OWNER_PROGRESS_FLOOR_MARK], now);
     ownerProgressFloorDone = true;
@@ -4465,7 +4574,12 @@ async function repairOwnerMirrorRows(ctx: Ctx): Promise<void> {
           setShowFps: null,
           setMusicOn: null,
           setArena: null,
-          setCharacter: null,
+          // recuperação do dono nasce com o personagem que ele
+          // tinha equipado (Bebê Stive, print dele), não com o
+          // padrão que apagava a escolha ao reentrar
+          setCharacter: repairMarks.has(OWNER_PROGRESS_FLOOR_MARK)
+            ? null
+            : OWNER_PROGRESS_FLOOR_CHARACTER,
           setRedCharacter: null,
           setSkin: null,
           setDifficulty: null,
@@ -5177,9 +5291,17 @@ const profileSettingsSchema = z.object({
   showFps: z.boolean(),
   musicOn: z.boolean(),
   arena: arenaSchema,
-  character: characterSettingSchema,
+  // null na leitura = conta ainda não tem personagem/skin
+  // salvos (conta recriada, por exemplo): NÃO é "soldado
+  // escolhido" — o cliente mantém o personagem equipado
+  // neste aparelho e regrava (b20261231-8). Na gravação o
+  // cliente manda o personagem concreto; null não apaga o
+  // que já tá salvo na conta
+  character: characterSettingSchema.nullable(),
   redCharacter: characterSettingSchema,
-  skin: z.enum(["padrao", "neon", "fogo", "gelo", "sombria", "dourada"]),
+  skin: z
+    .enum(["padrao", "neon", "fogo", "gelo", "sombria", "dourada"])
+    .nullable(),
   difficulty: z.enum(["facil", "normal", "dificil"]),
   // modo ranqueado escolhido (patente/pontos do menu e do
   // perfil); null na leitura = perfil ainda não escolheu
@@ -5273,9 +5395,9 @@ async function profileSettingsOf(
     showFps: profile.setShowFps !== 0,
     musicOn: profile.setMusicOn !== 0,
     arena: profile.setArena ?? "classica",
-    character: profile.setCharacter ?? "soldado",
+    character: profile.setCharacter,
     redCharacter: profile.setRedCharacter ?? "soldado",
-    skin: profile.setSkin ?? "padrao",
+    skin: profile.setSkin,
     difficulty: profile.setDifficulty ?? "normal",
     // null = nunca escolheu o modo nesta versão (não é o
     // mesmo que escolher Online): o cliente decide entre a
@@ -6329,6 +6451,137 @@ export const Actions = {
       return { ok: true, game: "Rush Strike", build: BUILD_MARKER };
     },
   }),
+  // diagnóstico de persistência (b20261231-8): prova
+  // escrita+leitura no Neon e diz se a variável tá
+  // ausente/errada no servidor público (misconfigured), se
+  // a escrita tá falhando (failed) ou se tá tudo durável
+  // (ok), com a conta do dono como ela tá NO NEON. Nunca
+  // devolve segredo, hash nem string de conexão.
+  persistenceInfo: defineDurableAction({
+    description:
+      "Diagnostica a persistência das contas: prova escrita e leitura no banco durável e devolve o estado da sincronização e da conta do dono sem expor segredo.",
+    request: z.object({}),
+    response: z.object({
+      build: z.string(),
+      status: z.enum(["disabled", "misconfigured", "ok", "failed"]),
+      external: z.boolean(),
+      configured: z.boolean().nullable(),
+      errorKind: z.string().nullable(),
+      pullOutcome: z.string(),
+      pullEverSucceeded: z.boolean(),
+      lastPullOkAt: z.number(),
+      lastPushOkAt: z.number(),
+      lastPushFailed: z.boolean(),
+      failedTables: z.array(z.string()),
+      localProfiles: z.number(),
+      localPlayers: z.number(),
+      remoteProfiles: z.number().nullable(),
+      remotePlayers: z.number().nullable(),
+      ownerLocal: z
+        .object({
+          pointsBot: z.number(),
+          pointsOnline: z.number(),
+          xp: z.number(),
+          character: z.string().nullable(),
+          verified: z.boolean(),
+          playerId: z.number().nullable(),
+          hasPassword: z.boolean(),
+        })
+        .nullable(),
+      ownerRemote: z
+        .object({
+          pointsBot: z.number(),
+          pointsOnline: z.number(),
+          xp: z.number(),
+          character: z.string().nullable(),
+          verified: z.boolean(),
+          playerId: z.number().nullable(),
+          hasPassword: z.boolean(),
+        })
+        .nullable(),
+    }),
+    priority: true,
+    pushBudgetMs: 12_000,
+    async handler(ctx) {
+      const now = Date.now();
+      const allowed = await hitRateLimit(
+        ctx,
+        "sync_profile",
+        "persistence-info",
+        30,
+        60 * 60_000,
+        now,
+      ).catch(() => true);
+      const db = ctx.db<typeof schema>();
+      const [profileRows, playerRows] = await Promise.all([
+        db.select().from(schema.profiles),
+        db.select().from(schema.players),
+      ]);
+      const ownerLocalRow = profileRows
+        .filter((a) => isOwnerProfileName(a.name))
+        .sort((a, b) => pointsOf(b, "bot") - pointsOf(a, "bot"))[0];
+      const ownerLocal = ownerLocalRow
+        ? {
+            pointsBot: pointsOf(ownerLocalRow, "bot"),
+            pointsOnline: normalizePoints(ownerLocalRow.points),
+            xp: ownerLocalRow.xp,
+            character: ownerLocalRow.setCharacter,
+            verified: ownerLocalRow.verified === 1,
+            playerId: ownerLocalRow.playerId,
+            hasPassword: ownerLocalRow.passwordHash !== null,
+          }
+        : null;
+      if (!allowed) {
+        const mirror = neonMirrorState();
+        return {
+          build: BUILD_MARKER,
+          status: "failed" as const,
+          external: mirror.external,
+          configured: mirror.configured,
+          errorKind: "rate_limited",
+          pullOutcome: mirror.lastPullOutcome,
+          pullEverSucceeded: mirror.pullEverSucceeded,
+          lastPullOkAt: mirror.lastPullOkAt,
+          lastPushOkAt: mirror.lastPushOkAt,
+          lastPushFailed: mirror.lastPushFailed,
+          failedTables: mirror.lastPushFailedTables,
+          localProfiles: profileRows.length,
+          localPlayers: playerRows.length,
+          remoteProfiles: null,
+          remotePlayers: null,
+          ownerLocal,
+          ownerRemote: null,
+        };
+      }
+      // sobe o estado atual (piso do dono incluso) antes de
+      // provar: o diagnóstico mostra a conta como ela ficou
+      // no Neon depois desta ação, não antes dela
+      await neonPush(ctx, { status: "failed", seen: new Map() }).catch(
+        () => undefined,
+      );
+      const probe = await neonPersistenceProbe(ctx);
+      const mirror = neonMirrorState();
+      return {
+        build: BUILD_MARKER,
+        status: probe.status,
+        external: probe.external,
+        configured: probe.configured,
+        errorKind: probe.errorKind ?? mirror.lastErrorKind,
+        pullOutcome: mirror.lastPullOutcome,
+        pullEverSucceeded: mirror.pullEverSucceeded,
+        lastPullOkAt: mirror.lastPullOkAt,
+        lastPushOkAt: mirror.lastPushOkAt,
+        lastPushFailed: mirror.lastPushFailed,
+        failedTables: mirror.lastPushFailedTables,
+        localProfiles: profileRows.length,
+        localPlayers: playerRows.length,
+        remoteProfiles: probe.remoteProfiles,
+        remotePlayers: probe.remotePlayers,
+        ownerLocal,
+        ownerRemote: probe.owner,
+      };
+    },
+  }),
   createRoom: defineDurableAction({
     description: "Cria uma sala x1 online começando na arena escolhida (depois a arena muda a cada rodada, rodando pelas 4) e devolve o código de 4 letras pra mandar pro amigo.",
     request: z.object({
@@ -7047,6 +7300,15 @@ export const Actions = {
       "Registra no servidor a partida ranqueada que começou (busca online, contra jogador real ou contra o Bot), pra abandono no meio descontar a derrota mesmo fechando o jogo.",
     request: z.object(rankedMatchRequest),
     response: rankedResultSchema,
+    confirmPersistence: (result) => result.ok,
+    persistenceFallback: (result) => ({
+      ok: true,
+      status: "active" as const,
+      delta: 0,
+      points: result ? result.points - result.delta : START_POINTS,
+      alreadyResolved: false,
+    }),
+    pushBudgetMs: 4_000,
     async handler(ctx, args): Promise<RankedResult> {
       const now = Date.now();
       await sweepStaleRankedMatches(ctx, now);
@@ -7111,6 +7373,14 @@ export const Actions = {
       "Abandona a partida ranqueada em andamento: desconta na hora, no servidor, os pontos de derrota da patente (uma vez só) e devolve a pontuação nova já descontada.",
     request: z.object(rankedMatchRequest),
     response: rankedResultSchema,
+    confirmPersistence: (result) => result.ok && result.status !== "active",
+    persistenceFallback: (result) => ({
+      ok: true,
+      status: "active" as const,
+      delta: 0,
+      points: result ? result.points - result.delta : START_POINTS,
+      alreadyResolved: false,
+    }),
     async handler(ctx, args): Promise<RankedResult> {
       const now = Date.now();
       const row = await ensureRankedMatch(ctx, args, now);
@@ -7150,6 +7420,17 @@ export const Actions = {
       outcome: z.enum(["won", "lost", "cancelled"]),
     }),
     response: rankedResultSchema,
+    // desfecho só é confirmado pra tela com pontos/XP no
+    // banco durável; sem confirmação volta "active" e o
+    // jogo tenta de novo sozinho (b20261231-8)
+    confirmPersistence: (result) => result.ok && result.status !== "active",
+    persistenceFallback: (result) => ({
+      ok: true,
+      status: "active" as const,
+      delta: 0,
+      points: result ? result.points - result.delta : START_POINTS,
+      alreadyResolved: false,
+    }),
     async handler(ctx, args): Promise<RankedResult> {
       const now = Date.now();
       const row = await ensureRankedMatch(ctx, args, now);
@@ -7314,6 +7595,24 @@ export const Actions = {
       country: countrySchema.optional(),
     }),
     response: leaderboardSchema,
+    // sync grava progresso: no servidor público sem Neon
+    // válido ele não cria registro efêmero (b20261231-8)
+    confirmPersistence: () => true,
+    persistenceFallback: (result, args) =>
+      result ?? {
+        players: [],
+        myPosition: null,
+        totalPlayers: 0,
+        onlineNow: 0,
+        nameReserved: false,
+        myXp: null,
+        myWins: null,
+        myLosses: null,
+        mode: args.mode ?? "online",
+        myCountry: null,
+        myAvatarUrl: null,
+      },
+    pushBudgetMs: 6_000,
     async handler(ctx, args): Promise<Leaderboard> {
       args.points = normalizePoints(args.points);
       if (args.pointsBot !== undefined) {
@@ -7737,6 +8036,12 @@ export const Actions = {
     // mesmo com a baixa lenta/falhando, restaura a conta
     // dele e espelha pro Neon quando der
     fallback: (args) =>
+      serverLoadingProfile(cleanName(args.name), args.points),
+    // b20261231-8: entrar/criar só responde sucesso com a
+    // conta confirmada no banco durável; sem confirmação a
+    // tela mantém nome/senha e tenta de novo sozinha
+    confirmPersistence: (result) => result.ok,
+    persistenceFallback: (_result, args) =>
       serverLoadingProfile(cleanName(args.name), args.points),
     onSlowPull: (args) =>
       args.mode === "login" &&
@@ -8929,6 +9234,11 @@ export const Actions = {
           (await ownerRepairMarks(ctx)).has(
             OWNER_ONLINE_STATS_RESET_MARK,
           ));
+      // piso b20261231-8 ainda não aplicado: conta do dono
+      // recriada já nasce com o Bebê Stive equipado dele
+      const ownerFloorMarkPresent = (await ownerRepairMarks(ctx)).has(
+        OWNER_PROGRESS_FLOOR_MARK,
+      );
       // conta nova já nasce com a senha guardada só como hash
       const newPasswordHash = await hashPassword(args.password);
       for (let attempt = 0; attempt < 12; attempt++) {
@@ -9123,12 +9433,18 @@ export const Actions = {
           setShowFps: null,
           setMusicOn: null,
           setArena: null,
-          setCharacter: null,
+          // recuperação do dono nasce com o personagem que ele
+          // tinha equipado (Bebê Stive, print dele), não com o
+          // padrão que apagava a escolha ao reentrar
+          setCharacter:
+            ownerCreating && !ownerFloorMarkPresent
+              ? OWNER_PROGRESS_FLOOR_CHARACTER
+              : null,
           setRedCharacter: null,
           setSkin: null,
           setDifficulty: null,
           // recuperação dele: menu mostrando a patente da
-          // Contra Bot (Platina IV), a que ele tinha colocado
+          // Contra Bot (Diamante I), a que ele tinha colocado
           setRankedKind:
             ownerRecovering ||
             ownerEmptyServerClaim ||
@@ -9360,6 +9676,8 @@ export const Actions = {
     response: profileSchema,
     // v224: perfil salvo também nunca estoura erro genérico
     fallback: () => serverLoadingProfile("", START_POINTS),
+    confirmPersistence: (result) => result.ok,
+    persistenceFallback: () => serverLoadingProfile("", START_POINTS),
     async handler(ctx, args): Promise<Profile> {
       // abandonou a ranqueada fechando o jogo e voltou: o
       // desconto já vale antes de o perfil devolver os pontos,
@@ -9493,6 +9811,12 @@ export const Actions = {
       points: z.number(),
       pointsBot: z.number().optional(),
     }),
+    confirmPersistence: (result) => result.ok,
+    persistenceFallback: (result, args) => ({
+      ok: false,
+      points: result?.points ?? args.points,
+      pointsBot: result?.pointsBot ?? args.pointsBot,
+    }),
     async handler(ctx, args) {
       args.points = normalizePoints(args.points);
       if (args.pointsBot !== undefined) {
@@ -9600,6 +9924,11 @@ export const Actions = {
       profileKey: profileKeySchema,
     }),
     response: z.object({ ok: z.boolean(), country: z.string() }),
+    confirmPersistence: (result) => result.ok,
+    persistenceFallback: (_result, args) => ({
+      ok: false,
+      country: args.country,
+    }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const now = Date.now();
@@ -9665,6 +9994,11 @@ export const Actions = {
       settings: profileSettingsSchema,
     }),
     response: z.object({ ok: z.boolean() }),
+    // personagem/ajustes só confirmados com a conta no
+    // banco durável; sem confirmação o cliente mantém a
+    // escolha pendente e tenta de novo (b20261231-8)
+    confirmPersistence: (result) => result.ok,
+    persistenceFallback: () => ({ ok: false }),
     async handler(ctx, args) {
       const profile = await profileByKey(ctx, args.profileKey);
       if (!profile) return { ok: false };
@@ -9693,9 +10027,11 @@ export const Actions = {
           setShowFps: st.showFps ? 1 : 0,
           setMusicOn: st.musicOn ? 1 : 0,
           setArena: st.arena,
-          setCharacter: st.character,
+          // null (leitura devolvida/cliente antigo) não apaga
+          // personagem/skin já salvos na conta
+          setCharacter: st.character ?? profile.setCharacter,
           setRedCharacter: st.redCharacter,
-          setSkin: st.skin,
+          setSkin: st.skin ?? profile.setSkin,
           setDifficulty: st.difficulty,
           // cliente antigo (sem o campo) ou leitura devolvida
           // não apaga a escolha já salva na conta
@@ -9743,6 +10079,13 @@ export const Actions = {
       error: z.string().nullable(),
       avatarUrl: z.string().nullable(),
     }),
+    confirmPersistence: (result) => result.ok,
+    persistenceFallback: (result) => ({
+      ok: false,
+      error:
+        "O servidor ainda tá salvando tua conta. Espera alguns segundos e tenta de novo — tua foto não foi apagada.",
+      avatarUrl: result?.avatarUrl ?? null,
+    }),
     async handler(ctx, args) {
       const profile = await profileByKey(ctx, args.profileKey);
       if (!profile) {
@@ -9774,7 +10117,14 @@ export const Actions = {
       // fica mostrando a foto antiga do cache
       const key = `avatar/${profile.profileId.slice(0, 16)}-${now}.jpg`;
       await ctx.blobs.put(key, bytes, { contentType: "image/jpeg" });
-      await neonSaveAvatar(ctx, key, bytes);
+      if (!(await neonSaveAvatar(ctx, key, bytes))) {
+        return {
+          ok: false,
+          error:
+            "O servidor ainda tá salvando tua conta. Espera alguns segundos e tenta de novo — tua foto não foi apagada.",
+          avatarUrl: await avatarUrlOf(ctx, profile.avatarBlobKey),
+        };
+      }
       const db = ctx.db<typeof schema>();
       const sameName = await sameNameProfiles(ctx, profile.name);
       const oldKeys = new Set(
@@ -9804,6 +10154,12 @@ export const Actions = {
       profileKey: z.string().trim().min(8).max(128),
     }),
     response: z.object({ ok: z.boolean(), error: z.string().nullable() }),
+    confirmPersistence: (result) => result.ok,
+    persistenceFallback: () => ({
+      ok: false,
+      error:
+        "O servidor ainda tá salvando tua conta. Espera alguns segundos e tenta de novo.",
+    }),
     async handler(ctx, args) {
       const profile = await profileByKey(ctx, args.profileKey);
       if (!profile) {
@@ -9924,6 +10280,14 @@ export const Actions = {
       playerId: z.number().int().min(1).max(999_999_999),
     }),
     response: friendActionSchema,
+    confirmPersistence: (result) => result.ok,
+    persistenceFallback: (result) => ({
+      ok: false,
+      error:
+        "O servidor ainda tá salvando as contas. Espera alguns segundos e tenta de novo.",
+      relation: "none" as const,
+      player: result?.player ?? null,
+    }),
     async handler(ctx, args): Promise<FriendAction> {
       const actor = await friendActor(ctx, args.profileKey);
       if (!actor) {
@@ -10027,6 +10391,14 @@ export const Actions = {
       accept: z.boolean(),
     }),
     response: friendActionSchema,
+    confirmPersistence: (result) => result.ok,
+    persistenceFallback: (result) => ({
+      ok: false,
+      error:
+        "O servidor ainda tá salvando as contas. Espera alguns segundos e tenta de novo.",
+      relation: "none" as const,
+      player: result?.player ?? null,
+    }),
     async handler(ctx, args): Promise<FriendAction> {
       const actor = await friendActor(ctx, args.profileKey);
       if (!actor) {
@@ -10102,6 +10474,14 @@ export const Actions = {
       playerId: z.number().int().min(1).max(999_999_999),
     }),
     response: friendActionSchema,
+    confirmPersistence: (result) => result.ok,
+    persistenceFallback: (result) => ({
+      ok: false,
+      error:
+        "O servidor ainda tá salvando as contas. Espera alguns segundos e tenta de novo.",
+      relation: "none" as const,
+      player: result?.player ?? null,
+    }),
     async handler(ctx, args): Promise<FriendAction> {
       const actor = await friendActor(ctx, args.profileKey);
       if (!actor) {

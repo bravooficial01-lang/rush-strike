@@ -316,3 +316,134 @@ celular mostrarem `b20261231-7` e a conta abrir normal
 (Platina V/2.790/Nv. 10). Ele entra logo depois do deploy,
 sem compartilhar o link antes: o resgate é de uso único e
 fecha no primeiro Entrar dele.
+
+## b20261231-8 — persistência confirmada (conta sumiu depois do 503)
+
+O dono entrou na `b20261231-7`, jogou e subiu pra **Diamante I,
+2.955 pontos na Ranqueada Contra Bot, Nv. 11, Bebê Stive
+equipado**. Ao reabrir depois do HTTP 503, a conta tinha sumido
+de novo e a tela pedia código de recuperação dizendo que o
+servidor perdeu os registros. Diagnóstico ao vivo na b7:
+`/health`/`buildInfo` em `b20261231-7` e ranking com
+`danielserra` em 2.790/Platina V/Nv. 10 — ou seja, o estado
+jogado (2.955/Nv. 11) não estava confirmado no banco durável, e
+não havia como distinguir variável ausente/errada de escrita
+falhando. O `render.yaml` do repo também não declarava
+`NEON_DATABASE_URL` (só `HOST`/`DATA_DIR`/`PORT`): se o serviço
+for sincronizado pelo Blueprint, a variável manual do painel
+pode sumir sem sinal nenhum.
+
+Correção `b20261231-8`:
+
+- Servidor público sem `NEON_DATABASE_URL` válida não é mais
+  "desligado" silencioso: é **misconfigured** e Entrar/perfil
+  salvo/desfecho ranqueado/ajustes falham fechados
+  (`server_loading`/resposta recuperável), sem criar conta
+  efêmera no SQLite local do Render. Dentro da Muse, sem Neon
+  continua normal (banco local do espaço é durável).
+- Entrar, perfil salvo, desfecho ranqueado, salvamento de
+  pontos/ajustes/país/foto/amigos só respondem sucesso depois
+  que a subida pro Neon foi **confirmada com leitura de volta**
+  dos campos críticos (conta, hash da senha, pontos dos dois
+  modos, XP, histórico, selo, ID, personagem/modo do menu).
+  Divergência é subida falhada, não sucesso com linha "suja".
+- Subida falhada agenda nova tentativa em segundo plano
+  (5s/15s/30s/60s/120s) e subidas rodam em fila única.
+- Ajustes/personagem equipado/senha seguem a cópia mais recente
+  na fusão; ajuste ausente na conta não apaga mais o personagem
+  equipado no aparelho.
+- Piso do dono no estado provado: **Diamante I/2.955, Nv. 11
+  (1.900 XP), Bebê Stive equipado**, marca nova de uso único,
+  só na conta exata dele. Online/histórico não são inventados.
+- Ação nova **`persistenceInfo`**: prova escrita+leitura no
+  Neon (nonce em `persistence_probe`) e devolve build,
+  `external`, `configured`, status
+  (`disabled`/`misconfigured`/`ok`/`failed`), tipo de erro sem
+  segredo, última baixa/subida, tabelas falhas, contagens
+  locais/remotas e a conta do dono local e **no Neon**
+  (`hasPassword` booleano, nunca hash nem string de conexão).
+
+### Antes de publicar a b8
+
+1. No painel do Render, serviço `rush-strike` > Environment:
+   conferir se **`NEON_DATABASE_URL` existe** (sem mostrar,
+   copiar ou mandar o valor por chat/print). Se não existir ou
+   estiver errada, corrigir direto no painel com a string do
+   Neon. Como a senha do Neon já apareceu em print/chat antes,
+   o certo é **trocar a chave no Neon e atualizar só no
+   Render**, sem passar o valor por aqui.
+2. Ainda na b7 no ar, chamar uma ação durável de leitura
+   (ex.: `getLeaderboard`) uma vez pra forçar a tentativa de
+   subida da conta que tá no banco local atual antes do
+   reinício do deploy.
+3. Publicar o código inteiro num commit só, como sempre
+   (nunca `package.json`/`bun.lock`/`sdk/` da Muse), conferindo
+   tamanho/SHA no repo, inclusive `drizzle/` e
+   `drizzle/meta/_journal.json`.
+4. No repo, além do marcador do `/health` pra `b20261231-8`,
+   atualizar a ponte Neon do `server/src/index.ts` pra dizer
+   que é externa e se tá configurada (adaptar os nomes aos do
+   arquivo, sem expor valor nenhum):
+
+   ```ts
+   const connectionString = validNeonConnectionString(
+     process.env.NEON_DATABASE_URL ?? process.env.DATABASE_URL,
+   );
+   if (!connectionString) {
+     return {
+       enabled: false,
+       external: true,
+       configured: false,
+       results: [],
+       error: null,
+     };
+   }
+   const result = await runNeonHttpSql(connectionString, queries);
+   return { ...result, external: true, configured: true };
+   ```
+
+   Standalone antigo sem esses campos também é reconhecido
+   como externo pelo `viewer` sem `source`, mas a ponte nova é
+   o diagnóstico certo.
+5. No `render.yaml` do repo, declarar a variável sem valor
+   (mantendo `HOST`/`DATA_DIR`/`PORT` como estão), pra
+   sincronização de Blueprint não apagar a variável do painel:
+
+   ```yaml
+   envVars:
+     - key: NEON_DATABASE_URL
+       sync: false
+   ```
+
+6. Mandar o link pro dono permitir/acompanhar o Manual Deploy.
+
+### Depois do deploy, antes de pedir pra ele entrar
+
+1. `/health` e `buildInfo` têm que mostrar `b20261231-8`.
+2. Chamar **`persistenceInfo`** e conferir:
+   `external: true`, `configured: true`, `status: "ok"`,
+   `lastPushFailed: false` e `ownerRemote` presente com
+   2.955 pontos no bot (ou mais), XP ≥ 1.900,
+   `character: "bebe-stive"`, `verified: true`,
+   `playerId: 10000001` e `hasPassword: true`.
+   - `status: "misconfigured"`: variável ausente/inválida no
+     Render. Corrigir no painel e redeployar/reiniciar; não
+     pedir pra ele entrar nem criar conta antes disso.
+   - `status: "failed"`: Neon configurado mas escrita/leitura
+     falhando; olhar `errorKind`/`failedTables` e corrigir a
+     causa (chave trocada, banco/branch errado, Neon fora).
+   - `status: "ok"` mas `ownerRemote: null`: o Neon tá
+     funcionando, mas a conta não estava lá (banco vazio ou
+     conta só no local efêmero da b7). Nesse caso o resgate de
+     uso único já existente pode ser necessário **uma última
+     vez**; depois do Entrar, a b8 só confirma sucesso com a
+     conta gravada e relida no Neon. Não prometer "sem código"
+     antes de ver `ownerRemote` presente.
+3. Só então pedir pra ele abrir o jogo, conferir o rodapé
+   `b20261231-8` e entrar com nome/senha. Menu tem que mostrar
+   Diamante I/2.955/Nv. 11 com o Bebê Stive equipado.
+4. Prova final de persistência: fechar e reabrir o jogo;
+   depois, com o servidor dormindo/reiniciando (ou um deploy
+   controlado), abrir de novo e confirmar conta, patente,
+   nível e personagem **sem código**. Só dizer que corrigiu
+   definitivamente depois dessa prova no celular dele.

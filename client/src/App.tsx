@@ -673,13 +673,23 @@ const FIELDS = actionFields<typeof Actions>();
 // tabelas do Neon sem a enxurrada de ALTERs e Entrar com
 // prioridade na fila das ações duráveis. Na tela nada muda:
 // nome, senha e ENTRAR, com o aviso verde enquanto carrega.
+// b20261231-8 (ele entrou na b7, jogou, subiu pra Diamante
+// I, 2.955 pontos, Nv. 11, Bebê Stive equipado — e ao
+// reabrir depois do HTTP 503 a conta sumiu de novo pedindo
+// código): no servidor, conta/progresso/personagem só são
+// confirmados pra tela depois de gravados e relidos no
+// banco durável; servidor público sem o banco configurado
+// responde server_loading em vez de criar conta efêmera; e
+// personagem equipado não é mais apagado por ajuste ausente
+// na conta (settings.ts). Na tela nada muda: nome, senha e
+// ENTRAR, com o aviso verde enquanto carrega/salva.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20261231-7";
+const BUILD_MARKER = "b20261231-8";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)

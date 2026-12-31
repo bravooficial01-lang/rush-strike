@@ -159,9 +159,13 @@ export const neonSqlContract = {
       .max(200),
   }),
   response: z.object({
-    // false = sem NEON_DATABASE_URL neste servidor (Muse/
-    // local): jogo segue só no banco local
+    // false = sem NEON_DATABASE_URL válida neste servidor.
+    // Dentro da Muse é o estado normal (external=false);
+    // no standalone público external=true e enabled=false
+    // é configuração quebrada (b20261231-8)
     enabled: z.boolean(),
+    external: z.boolean().optional(),
+    configured: z.boolean().optional(),
     results: z.array(
       z.array(
         z.record(
@@ -185,9 +189,53 @@ type NeonQuery = NeonHttpQuery;
 
 let neonState: "unknown" | "on" | "off" = "unknown";
 let neonRetryAt = 0;
+// b20261231-8 (conta do dono sumiu DE NOVO depois de ele
+// entrar, jogar e subir pra Diamante I, ao reabrir depois
+// do HTTP 503): o espelho precisa distinguir "sem Neon
+// dentro da Muse" (banco local do espaço é durável, estado
+// normal) de "sem Neon no servidor público" (banco local do
+// Render é efêmero: conta criada ali some no reinício).
+// Antes os dois eram o mesmo "disabled" silencioso, a baixa
+// era dada como completa com o servidor vazio e o Entrar
+// pedia código de recuperação de novo. Agora a ponte diz
+// se é externa (external) e se a variável tá configurada;
+// standalone antigo, que ainda não manda esses campos, é
+// reconhecido pelo viewer sem `source` (o servidor do repo
+// monta viewer só com isOwner; a Muse sempre manda source).
+let bridgeExternal = false;
+let bridgeConfigured: boolean | null = null;
+let lastNeonErrorKind: string | null = null;
+let lastPushOkAt = 0;
+let lastPushFailedTables: string[] = [];
+
+function ctxLooksExternal(ctx: Ctx): boolean {
+  const viewer = (ctx as { viewer?: unknown }).viewer;
+  return (
+    viewer !== null &&
+    typeof viewer === "object" &&
+    !("source" in (viewer as Record<string, unknown>))
+  );
+}
+
+export function neonMisconfigured(): boolean {
+  return neonState === "off" && bridgeExternal;
+}
+
+function neonErrorKind(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const status = message.match(/Neon respondeu (\d{3})/)?.[1];
+  if (status) return `neon_http_${status}`;
+  if (/abort|timeout|timed out/i.test(message)) return "timeout";
+  if (/fetch|network|ECONN|ENOTFOUND|socket/i.test(message)) {
+    return "network";
+  }
+  return "unknown";
+}
 
 // sem a variável neste servidor: sinal interno pra parar a
-// sincronização em silêncio, sem tocar em nada
+// sincronização sem tocar em nada (dentro da Muse é o
+// estado normal; no servidor público vira misconfigured e
+// as ações de conta falham fechadas, ver actions.ts)
 class NeonDisabled extends Error {}
 
 export function neonEnabled(): boolean {
@@ -213,6 +261,8 @@ async function neonSql(
     .executePrivileged;
   if (typeof executor !== "function") {
     neonState = "off";
+    bridgeExternal = ctxLooksExternal(ctx);
+    bridgeConfigured = false;
     neonRetryAt = Date.now() + 5 * 60_000;
     throw new NeonDisabled();
   }
@@ -221,13 +271,21 @@ async function neonSql(
     neonSqlContract,
     { queries },
   );
+  bridgeExternal =
+    response.external ?? (ctxLooksExternal(ctx) || bridgeExternal);
+  bridgeConfigured =
+    response.configured ?? (response.enabled ? true : false);
   if (!response.enabled) {
     neonState = "off";
     neonRetryAt = Date.now() + 5 * 60_000;
     throw new NeonDisabled();
   }
   neonState = "on";
-  if (response.error) throw new Error(response.error);
+  if (response.error) {
+    lastNeonErrorKind = neonErrorKind(new Error(response.error));
+    throw new Error(response.error);
+  }
+  lastNeonErrorKind = null;
   return response.results;
 }
 
@@ -584,8 +642,14 @@ async function ensureTables(ctx: Ctx): Promise<void> {
 // - "ok": baixou agora e fundiu no banco local;
 // - "fresh": baixa que deu certo há poucos segundos, vale
 //   ela (não baixa de novo a cada ação);
-// - "disabled": sem NEON_DATABASE_URL neste servidor
-//   (Muse/local), o banco local é a fonte e pronto;
+// - "disabled": sem NEON_DATABASE_URL dentro da Muse, o
+//   banco local do espaço é a fonte durável e pronto;
+// - "misconfigured": servidor público standalone sem
+//   NEON_DATABASE_URL válida (b20261231-8). O banco local
+//   dele é efêmero, então conta/progresso NÃO podem ser
+//   criados nem confirmados aqui: ação de conta falha
+//   fechada (server_loading) em vez de gravar no vazio e
+//   sumir no próximo reinício/503;
 // - "failed": tem Neon configurado mas a baixa NÃO chegou
 //   (fora do ar, acordando, instância velha do deploy
 //   disputando a criação das tabelas...). Conta ausente no
@@ -599,7 +663,12 @@ async function ensureTables(ctx: Ctx): Promise<void> {
 // o jogador apagar de verdade durante a ação (logout,
 // remover amigo...). Baixa que falhou devolve seen vazio:
 // ausência local nunca vira exclusão no banco durável.
-export type NeonPullStatus = "ok" | "fresh" | "disabled" | "failed";
+export type NeonPullStatus =
+  | "ok"
+  | "fresh"
+  | "disabled"
+  | "misconfigured"
+  | "failed";
 export type NeonPullResult = {
   status: NeonPullStatus;
   seen: Map<string, Set<string>>;
@@ -667,15 +736,37 @@ export function neonMirrorState(): {
   pullFailed: boolean;
   pullPending: boolean;
   pullEverSucceeded: boolean;
+  misconfigured: boolean;
+  external: boolean;
+  configured: boolean | null;
+  lastPullOutcome: NeonPullStatus | "none";
+  lastPullOkAt: number;
+  lastPushOkAt: number;
+  lastPushFailed: boolean;
+  lastPushFailedTables: string[];
+  lastErrorKind: string | null;
 } {
+  const misconfigured =
+    lastPullOutcome === "misconfigured" || neonMisconfigured();
   const pullPending =
     lastPullOutcome !== "disabled" &&
+    !misconfigured &&
     !pullEverSucceeded &&
     (pullInFlight !== null || lastPullOutcome === "none");
   return {
-    pullFailed: lastPullOutcome === "failed" || pullPending,
+    pullFailed:
+      lastPullOutcome === "failed" || pullPending || misconfigured,
     pullPending,
     pullEverSucceeded,
+    misconfigured,
+    external: bridgeExternal,
+    configured: bridgeConfigured,
+    lastPullOutcome,
+    lastPullOkAt,
+    lastPushOkAt,
+    lastPushFailed,
+    lastPushFailedTables: [...lastPushFailedTables],
+    lastErrorKind: lastNeonErrorKind,
   };
 }
 
@@ -1110,6 +1201,33 @@ export function mergeMirrorRow(
   base.wins_bot = botSource.wins_bot ?? 0;
   base.losses_bot = botSource.losses_bot ?? 0;
   base.xp = Math.max(progressNum(local, "xp"), progressNum(remote, "xp"));
+  // ajustes/personagem equipado seguem a cópia MAIS RECENTE,
+  // mesmo se o progresso dela estiver atrás (b20261231-8):
+  // equipar o Bebê Stive mexe em set_character/updated_at,
+  // não em pontos/XP — a dominância de progresso da outra
+  // cópia não pode desfazer a escolha nem a foto/país/modo
+  // do menu. Progresso continua fundindo pelas regras acima.
+  const newerRow = remoteAt > localAt ? remote : local;
+  for (const col of [
+    "name",
+    "country",
+    "avatar_blob_key",
+    "set_weapon",
+    "set_red_weapon",
+    "set_fps",
+    "set_quality",
+    "set_show_fps",
+    "set_music_on",
+    "set_arena",
+    "set_character",
+    "set_red_character",
+    "set_skin",
+    "set_difficulty",
+    "set_ranked_kind",
+    "set_controls_opacity",
+  ]) {
+    if (col in newerRow) base[col] = newerRow[col] ?? null;
+  }
   // restauração do modo bot do dono ativa: points_bot da
   // linha dele tem PISO de Platina IV, 2.655, mesmo se a
   // cópia velha (1.000) tiver relógio na frente — era ela
@@ -1185,13 +1303,16 @@ export function mergeMirrorRow(
   // por cima do hash velho que sobrou no Neon — senão a
   // senha que ele acabou de usar pra entrar não entraria na
   // próxima vez
-  if (ownerRecovery) {
+  // hash da cópia mais recente ganha (b20261231-8): senha
+  // definida/trocada numa cópia com progresso atrás não pode
+  // perder pra dominância de pontos da outra — era o caminho
+  // pra senha que ele acabou de usar não entrar depois do
+  // reinício. Cópia sem hash nunca apaga o guardado.
+  {
     const newer = remoteAt > localAt ? remote : local;
     const older = remoteAt > localAt ? local : remote;
     base.password_hash =
       newer.password_hash ?? older.password_hash ?? null;
-  } else if (!base.password_hash) {
-    base.password_hash = local.password_hash ?? remote.password_hash ?? null;
   }
   if (tableName === "profiles") {
     base.verified = Math.max(
@@ -1560,10 +1681,17 @@ async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
     return { status: "ok", seen };
   } catch (error) {
     if (error instanceof NeonDisabled) {
-      lastPullOutcome = "disabled";
-      return { status: "disabled", seen: new Map() };
+      const status = bridgeExternal ? "misconfigured" : "disabled";
+      lastPullOutcome = status;
+      if (status === "misconfigured") {
+        console.warn(
+          "Neon: servidor público sem NEON_DATABASE_URL válida; contas não são criadas nem confirmadas no banco local efêmero.",
+        );
+      }
+      return { status, seen: new Map() };
     }
     lastPullOutcome = "failed";
+    lastNeonErrorKind = neonErrorKind(error);
     console.warn(
       "Neon: não consegui baixar as contas agora, seguindo no banco local e tentando de novo na próxima ação.",
       error instanceof Error ? error.message : error,
@@ -1574,8 +1702,9 @@ async function neonPullOnce(ctx: Ctx): Promise<NeonPullResult> {
 
 export async function neonPull(ctx: Ctx): Promise<NeonPullResult> {
   if (!neonEnabled()) {
-    lastPullOutcome = "disabled";
-    return { status: "disabled", seen: new Map() };
+    const status = bridgeExternal ? "misconfigured" : "disabled";
+    lastPullOutcome = status;
+    return { status, seen: new Map() };
   }
   const now = Date.now();
   // intervalo só depois de baixa que deu certo: servidor
@@ -1700,28 +1829,141 @@ export type NeonPushResult = {
   failedTables: string[];
 };
 
-export async function neonPush(
+// subida desligada só é sucesso dentro da Muse (banco local
+// durável). No servidor público, desligada = variável
+// ausente/inválida e NADA está durável: ok=false pra ação de
+// conta falhar fechada em vez de responder "salvo" e sumir
+// no reinício (b20261231-8)
+function disabledPushResult(): NeonPushResult {
+  if (!bridgeExternal) {
+    return { ok: true, disabled: true, failedTables: [] };
+  }
+  lastPushFailed = true;
+  lastPushFailedTables = ["profiles", "players"];
+  lastNeonErrorKind = "misconfigured";
+  return {
+    ok: false,
+    disabled: true,
+    failedTables: [...lastPushFailedTables],
+  };
+}
+
+// confere a linha de conta relida do Neon depois da subida
+// (b20261231-8): antes, divergência só deixava a linha
+// "suja" pra próxima ação e a ação atual respondia sucesso
+// mesmo assim — servidor caindo antes da próxima ação
+// (503/reinício) perdia patente, nível e personagem já
+// mostrados na tela. Agora divergência nos campos críticos
+// é subida FALHADA: ação de conta não confirma sucesso e a
+// nova tentativa em segundo plano continua tentando.
+// Cópia remota comprovadamente mais nova (outra instância
+// gravou depois) ou com mais partidas no modo pode ter
+// valor diferente legítimo (derrota derruba ponto, senha/
+// personagem trocados lá): isso não é falha.
+export function accountReadbackMatches(
+  tableName: string,
+  local: Record<string, unknown>,
+  remote: Record<string, unknown>,
+  ownerOnlineStatsReset: boolean,
+  ownerAccountRecovery: boolean,
+): boolean {
+  const localAt = progressNum(local, "updated_at");
+  const remoteAt = progressNum(remote, "updated_at");
+  const remoteNewer = remoteAt > localAt;
+  if (
+    String(local.name ?? "").toLowerCase() !==
+    String(remote.name ?? "").toLowerCase()
+  ) {
+    return false;
+  }
+  if (local.password_hash && remote.password_hash !== local.password_hash) {
+    if (!remoteNewer) return false;
+  }
+  const ownerRow = isOwnerRowName(local.name) || isOwnerRowName(remote.name);
+  const onlineGames = (row: Record<string, unknown>) =>
+    progressNum(row, "wins") + progressNum(row, "losses");
+  const botGames = (row: Record<string, unknown>) =>
+    progressNum(row, "wins_bot") + progressNum(row, "losses_bot");
+  if (
+    progressNum(remote, "points") < progressNum(local, "points") &&
+    onlineGames(remote) <= onlineGames(local) &&
+    !((ownerOnlineStatsReset || ownerAccountRecovery) && ownerRow && remoteNewer)
+  ) {
+    return false;
+  }
+  if (
+    progressNum(remote, "points_bot") < progressNum(local, "points_bot") &&
+    botGames(remote) <= botGames(local)
+  ) {
+    return false;
+  }
+  for (const col of ["xp", "wins", "losses", "wins_bot", "losses_bot"]) {
+    if (progressNum(remote, col) >= progressNum(local, col)) continue;
+    if (
+      (ownerOnlineStatsReset || ownerAccountRecovery) &&
+      ownerRow &&
+      (col === "wins" || col === "losses") &&
+      remoteNewer
+    ) {
+      continue;
+    }
+    return false;
+  }
+  if (tableName === "profiles") {
+    if (
+      progressNum(local, "verified") > 0 &&
+      progressNum(remote, "verified") === 0
+    ) {
+      return false;
+    }
+    if (
+      progressNum(local, "player_id") > 0 &&
+      progressNum(remote, "player_id") === 0
+    ) {
+      return false;
+    }
+    if (
+      local.set_character &&
+      remote.set_character !== local.set_character &&
+      !remoteNewer
+    ) {
+      return false;
+    }
+    if (
+      local.set_ranked_kind &&
+      remote.set_ranked_kind !== local.set_ranked_kind &&
+      !remoteNewer
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function neonPushOnce(
   ctx: Ctx,
   pull?: NeonPullResult,
 ): Promise<NeonPushResult> {
   if (!neonEnabled()) {
-    return { ok: true, disabled: true, failedTables: [] };
+    return disabledPushResult();
   }
   try {
     await ensureTables(ctx);
   } catch (error) {
     if (error instanceof NeonDisabled) {
-      return { ok: true, disabled: true, failedTables: [] };
+      return disabledPushResult();
     }
     console.warn(
       "Neon: não consegui preparar as tabelas pra subir as contas agora, tento de novo na próxima ação.",
       error instanceof Error ? error.message : error,
     );
     lastPushFailed = true;
+    lastPushFailedTables = TABLES.map((t) => t.name);
+    lastNeonErrorKind = neonErrorKind(error);
     return {
       ok: false,
       disabled: false,
-      failedTables: TABLES.map((t) => t.name),
+      failedTables: [...lastPushFailedTables],
     };
   }
   const db = ctx.db<typeof schema>();
@@ -1793,16 +2035,6 @@ export async function neonPush(
         behind: (c: string) => string,
       ) =>
         `(${cols.map((c) => `COALESCE(${ahead(c)}, 0) >= COALESCE(${behind(c)}, 0)`).join(" AND ")} AND (${cols.map((c) => `COALESCE(${ahead(c)}, 0) > COALESCE(${behind(c)}, 0)`).join(" OR ")}))`;
-      const existingDominates = dominatesSql(
-        PROGRESS_COLUMNS,
-        existing,
-        incoming,
-      );
-      const incomingDominates = dominatesSql(
-        PROGRESS_COLUMNS,
-        incoming,
-        existing,
-      );
       const existingDominatesOnline = dominatesSql(
         ["points", "wins", "losses"],
         existing,
@@ -1920,16 +2152,17 @@ export async function neonPush(
               return `"${col}" = GREATEST(COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0))`;
             }
             if (col === "password_hash") {
-              // recuperação do dono ativa: a senha definida
-              // no Entrar dele (cópia mais recente) sobe por
-              // cima do hash velho, sem a dominância da cópia
-              // antiga segurar a senha que ele acabou de usar
-              if (ownerAccountRecovery) {
-                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${incomingNewer} THEN COALESCE(${incoming(col)}, ${existing(col)}) WHEN ${ownerRowSql} THEN COALESCE(${existing(col)}, ${incoming(col)}) WHEN ${existingDominates} THEN COALESCE(${existing(col)}, ${incoming(col)}) WHEN ${incomingNewer} THEN COALESCE(${incoming(col)}, ${existing(col)}) ELSE COALESCE(${existing(col)}, ${incoming(col)}) END`;
-              }
-              return `"${col}" = CASE WHEN ${existingDominates} THEN COALESCE(${existing(col)}, ${incoming(col)}) WHEN ${incomingNewer} THEN COALESCE(${incoming(col)}, ${existing(col)}) ELSE COALESCE(${existing(col)}, ${incoming(col)}) END`;
+              // senha segue a cópia mais recente (b20261231-8,
+              // igual mergeMirrorRow): hash definido/trocado
+              // numa cópia com progresso atrás sobe por cima
+              // do velho; cópia sem hash nunca apaga o guardado
+              return `"${col}" = CASE WHEN ${incomingNewer} THEN COALESCE(${incoming(col)}, ${existing(col)}) ELSE COALESCE(${existing(col)}, ${incoming(col)}) END`;
             }
-            return `"${col}" = CASE WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
+            // ajustes/personagem equipado/foto/país seguem a
+            // cópia mais recente (b20261231-8): dominância de
+            // progresso da outra cópia não desfaz o Bebê
+            // Stive equipado nem o modo do menu
+            return `"${col}" = CASE WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
           }
           return `"${col}" = ${incoming(col)}`;
         })
@@ -2030,10 +2263,36 @@ export async function neonPush(
         const byKey = new Map(
           (rows ?? []).map((row) => [pkKeyOf(table, row), row]),
         );
+        const changedByKey = new Map(
+          changed.map((row) => [pkKeyOf(table, row), row]),
+        );
+        let readbackMismatch = false;
         for (const pushed of pushedVersions) {
           const remote = byKey.get(pushed.key);
           if (remote) synced.set(pushed.key, versionOf(table, remote));
           else synced.delete(pushed.key);
+          const localRow = changedByKey.get(pushed.key);
+          if (
+            !remote ||
+            (localRow &&
+              !accountReadbackMatches(
+                table.name,
+                snakeRowOf(table, localRow),
+                remote,
+                ownerOnlineStatsReset,
+                ownerAccountRecovery,
+              ))
+          ) {
+            readbackMismatch = true;
+          }
+        }
+        if (readbackMismatch) {
+          // o Neon não ficou com a conta/progresso/personagem
+          // que a tela já mostrou: subida falhada de verdade
+          // (b20261231-8), não sucesso com linha suja
+          throw new Error(
+            `Neon readback divergente em ${table.name}: conta ainda não confirmada no banco durável.`,
+          );
         }
       } else {
         for (const pushed of pushedVersions) {
@@ -2042,9 +2301,10 @@ export async function neonPush(
       }
     } catch (error) {
       if (error instanceof NeonDisabled) {
-        return { ok: true, disabled: true, failedTables: [] };
+        return disabledPushResult();
       }
       failedTables.push(table.name);
+      lastNeonErrorKind = neonErrorKind(error);
       console.warn(
         `Neon: não consegui subir ${table.name} agora, tento de novo na próxima ação (as outras tabelas seguem).`,
         error instanceof Error ? error.message : error,
@@ -2052,11 +2312,192 @@ export async function neonPush(
     }
   }
   lastPushFailed = failedTables.length > 0;
+  lastPushFailedTables = [...failedTables];
+  if (!lastPushFailed) {
+    lastPushOkAt = Date.now();
+    lastNeonErrorKind = null;
+  }
   return {
     ok: failedTables.length === 0,
     disabled: false,
     failedTables,
   };
+}
+
+// ---------- subida com fila única e nova tentativa ----------
+// b20261231-8: subidas nunca rodam ao mesmo tempo (ação que
+// passou do orçamento + ação seguinte + tentativa de fundo
+// disputavam o syncedVersion) e subida falhada com Neon
+// ligado agenda nova tentativa sozinha, com espera crescente,
+// mesmo se nenhuma ação nova chegar — progresso confirmado
+// na tela não pode depender de o jogador fazer outra ação
+// antes de o servidor cair. A tentativa de fundo usa
+// snapshot sem exclusões: ausência local nunca apaga linha
+// durável por snapshot velho.
+let pushChain: Promise<unknown> = Promise.resolve();
+let pushRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let pushRetryAttempt = 0;
+const PUSH_RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000];
+
+function schedulePushRetry(ctx: Ctx): void {
+  if (pushRetryTimer !== null || pushRetryAttempt >= 12) return;
+  const delay =
+    PUSH_RETRY_DELAYS_MS[
+      Math.min(pushRetryAttempt, PUSH_RETRY_DELAYS_MS.length - 1)
+    ] ?? 120_000;
+  pushRetryAttempt++;
+  pushRetryTimer = setTimeout(() => {
+    pushRetryTimer = null;
+    void neonPush(ctx, { status: "failed", seen: new Map() }).catch(() => {
+      // neonPush já registra a falha e reagenda sozinho
+    });
+  }, delay);
+  const timer = pushRetryTimer as { unref?: () => void };
+  timer.unref?.();
+}
+
+export async function neonPush(
+  ctx: Ctx,
+  pull?: NeonPullResult,
+): Promise<NeonPushResult> {
+  const run = pushChain.then(
+    () => neonPushOnce(ctx, pull),
+    () => neonPushOnce(ctx, pull),
+  );
+  pushChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  const result = await run;
+  if (result.ok) {
+    pushRetryAttempt = 0;
+    if (pushRetryTimer !== null) {
+      clearTimeout(pushRetryTimer);
+      pushRetryTimer = null;
+    }
+  } else if (!result.disabled) {
+    schedulePushRetry(ctx);
+  }
+  return result;
+}
+
+// ---------- diagnóstico de persistência (b20261231-8) ----------
+// Prova escrita+leitura no Neon sem expor segredo: grava um
+// nonce numa tabelinha própria e lê de volta. É o que
+// distingue, depois do deploy, "variável ausente/errada no
+// Render" (misconfigured) de "Neon ligado mas escrita
+// falhando" (failed) de "persistência funcionando" (ok) —
+// antes não havia como saber sem o jogador perder a conta.
+export type NeonPersistenceProbe = {
+  status: "disabled" | "misconfigured" | "ok" | "failed";
+  external: boolean;
+  configured: boolean | null;
+  errorKind: string | null;
+  remoteProfiles: number | null;
+  remotePlayers: number | null;
+  owner: {
+    pointsBot: number;
+    pointsOnline: number;
+    xp: number;
+    character: string | null;
+    verified: boolean;
+    playerId: number | null;
+    hasPassword: boolean;
+  } | null;
+};
+
+export async function neonPersistenceProbe(
+  ctx: Ctx,
+): Promise<NeonPersistenceProbe> {
+  const base = {
+    external: bridgeExternal,
+    configured: bridgeConfigured,
+    remoteProfiles: null,
+    remotePlayers: null,
+    owner: null,
+  };
+  try {
+    const nonce = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const results = await neonSql(ctx, [
+      {
+        query: `CREATE TABLE IF NOT EXISTS "persistence_probe" ("id" TEXT PRIMARY KEY, "nonce" TEXT NOT NULL, "updated_at" BIGINT NOT NULL)`,
+        params: [],
+      },
+      {
+        query: `INSERT INTO "persistence_probe" ("id", "nonce", "updated_at") VALUES ('probe', $1, $2) ON CONFLICT ("id") DO UPDATE SET "nonce" = EXCLUDED."nonce", "updated_at" = EXCLUDED."updated_at"`,
+        params: [nonce, Date.now()],
+      },
+      {
+        query: `SELECT "nonce" FROM "persistence_probe" WHERE "id" = 'probe'`,
+        params: [],
+      },
+    ]);
+    const readBack = results[2]?.[0]?.nonce;
+    if (readBack !== nonce) {
+      return {
+        ...base,
+        external: bridgeExternal,
+        configured: bridgeConfigured,
+        status: "failed",
+        errorKind: "readback_mismatch",
+      };
+    }
+    await ensureTables(ctx);
+    const [profileCount, playerCount, ownerRows] = await neonSql(ctx, [
+      { query: `SELECT COUNT(*) AS "n" FROM "profiles"`, params: [] },
+      { query: `SELECT COUNT(*) AS "n" FROM "players"`, params: [] },
+      {
+        query: `SELECT "points", "points_bot", "xp", "set_character", "verified", "player_id", ("password_hash" IS NOT NULL) AS "has_password" FROM "profiles" WHERE lower("name") = 'danielserra' ORDER BY "points_bot" DESC, "xp" DESC LIMIT 1`,
+        params: [],
+      },
+    ]);
+    const owner = ownerRows?.[0];
+    return {
+      status: "ok",
+      external: bridgeExternal,
+      configured: bridgeConfigured,
+      errorKind: null,
+      remoteProfiles: Number(profileCount?.[0]?.n ?? 0),
+      remotePlayers: Number(playerCount?.[0]?.n ?? 0),
+      owner: owner
+        ? {
+            pointsBot: Number(owner.points_bot ?? 0),
+            pointsOnline: Number(owner.points ?? 0),
+            xp: Number(owner.xp ?? 0),
+            character:
+              typeof owner.set_character === "string"
+                ? owner.set_character
+                : null,
+            verified: Number(owner.verified ?? 0) > 0,
+            playerId:
+              owner.player_id === null || owner.player_id === undefined
+                ? null
+                : Number(owner.player_id),
+            hasPassword:
+              owner.has_password === true ||
+              owner.has_password === 1 ||
+              owner.has_password === "true",
+          }
+        : null,
+    };
+  } catch (error) {
+    if (error instanceof NeonDisabled) {
+      return {
+        ...base,
+        external: bridgeExternal,
+        configured: bridgeConfigured,
+        status: bridgeExternal ? "misconfigured" : "disabled",
+        errorKind: bridgeExternal ? "misconfigured" : null,
+      };
+    }
+    return {
+      ...base,
+      external: bridgeExternal,
+      configured: bridgeConfigured,
+      status: "failed",
+      errorKind: neonErrorKind(error),
+    };
+  }
 }
 
 // ---------- foto de perfil no Neon ----------
@@ -2065,8 +2506,8 @@ export async function neonSaveAvatar(
   ctx: Ctx,
   key: string,
   bytes: Uint8Array,
-): Promise<void> {
-  if (!neonEnabled()) return;
+): Promise<boolean> {
+  if (!neonEnabled()) return !bridgeExternal;
   try {
     await ensureTables(ctx);
     let binary = "";
@@ -2080,12 +2521,15 @@ export async function neonSaveAvatar(
       },
     ]);
     avatarCheckedAt.set(key, Date.now());
+    return true;
   } catch (error) {
-    if (error instanceof NeonDisabled) return;
+    if (error instanceof NeonDisabled) return !bridgeExternal;
+    lastNeonErrorKind = neonErrorKind(error);
     console.warn(
       "Neon: não consegui guardar a foto de perfil no banco externo.",
       error instanceof Error ? error.message : error,
     );
+    return false;
   }
 }
 
