@@ -5780,7 +5780,7 @@ function BravoGame() {
       }
     };
     void measure();
-    const id = window.setInterval(() => void measure(), inMatch ? 3000 : 1500);
+    const id = window.setInterval(() => void measure(), inMatch ? 3000 : 5000);
     return () => {
       cancelled = true;
       window.clearInterval(id);
@@ -5793,7 +5793,8 @@ function BravoGame() {
   // conta como "online agora" pros outros jogadores
   useEffect(() => {
     if (screen !== "menu") return;
-    const tick = () => {
+    let lastSavedPoints: number | null = null;
+    const retryPending = () => {
       // abandono devendo ou desfecho que não chegou no servidor:
       // tenta de novo até descontar/fechar de verdade
       applyOwedForfeit();
@@ -5811,15 +5812,30 @@ function BravoGame() {
           },
         );
       }
+    };
+    const tick = () => {
+      retryPending();
       // na tela de Entrar/Criar Conta nada sincroniza ainda:
       // só depois de entrar o nome/pontos vão pro servidor
       if (!playerName || profileState !== "in") return;
-      void syncProfile(playerName, pointsRef.current ?? START_POINTS);
-      saveProfilePoints(pointsRef.current ?? START_POINTS);
+      const currentPoints = pointsRef.current ?? START_POINTS;
+      void syncProfile(playerName, currentPoints);
+      // evita duas ações duráveis simultâneas no menu quando os
+      // pontos não mudaram (alivia a fila do Neon e HTTP 503)
+      if (lastSavedPoints !== currentPoints) {
+        lastSavedPoints = currentPoints;
+        saveProfilePoints(currentPoints);
+      }
     };
     tick();
-    const id = window.setInterval(tick, 15_000);
-    return () => window.clearInterval(id);
+    const syncId = window.setInterval(tick, 60_000);
+    const retryId = window.setInterval(() => {
+      if (rankedRetryRef.current || forfeitOwedRef.current) retryPending();
+    }, 15_000);
+    return () => {
+      window.clearInterval(syncId);
+      window.clearInterval(retryId);
+    };
   }, [screen, playerName, profileState, syncProfile, saveProfilePoints, applyOwedForfeit, settleRankedOnServer, showForfeitMsg]);
 
   const refreshLeaderboard = useCallback(async () => {

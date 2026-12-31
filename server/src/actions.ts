@@ -2957,7 +2957,7 @@ async function applyOwnerBotRankAdjustment(ctx: Ctx): Promise<void> {
     }
     let changed = false;
     for (const profile of exactProfiles) {
-      if (pointsOf(profile, "bot") !== OWNER_BOT_RANK_POINTS) {
+      if (pointsOf(profile, "bot") < OWNER_BOT_RANK_POINTS) {
         await db
           .update(schema.profiles)
           .set({ pointsBot: OWNER_BOT_RANK_POINTS, updatedAt: now })
@@ -2966,7 +2966,7 @@ async function applyOwnerBotRankAdjustment(ctx: Ctx): Promise<void> {
       }
     }
     for (const player of exactPlayers) {
-      if (pointsOf(player, "bot") !== OWNER_BOT_RANK_POINTS) {
+      if (pointsOf(player, "bot") < OWNER_BOT_RANK_POINTS) {
         await db
           .update(schema.players)
           .set({ pointsBot: OWNER_BOT_RANK_POINTS, updatedAt: now })
@@ -3410,7 +3410,7 @@ async function applyOwnerAccountRecovery(ctx: Ctx): Promise<void> {
       if (normalizePoints(profile.points) !== OWNER_RECOVERY_ONLINE_POINTS) {
         patch.points = OWNER_RECOVERY_ONLINE_POINTS;
       }
-      if (pointsOf(profile, "bot") !== OWNER_RECOVERY_BOT_POINTS) {
+      if (pointsOf(profile, "bot") < OWNER_RECOVERY_BOT_POINTS) {
         patch.pointsBot = OWNER_RECOVERY_BOT_POINTS;
       }
       if (profile.wins !== 0) patch.wins = 0;
@@ -3438,7 +3438,7 @@ async function applyOwnerAccountRecovery(ctx: Ctx): Promise<void> {
       if (normalizePoints(player.points) !== OWNER_RECOVERY_ONLINE_POINTS) {
         patch.points = OWNER_RECOVERY_ONLINE_POINTS;
       }
-      if (pointsOf(player, "bot") !== OWNER_RECOVERY_BOT_POINTS) {
+      if (pointsOf(player, "bot") < OWNER_RECOVERY_BOT_POINTS) {
         patch.pointsBot = OWNER_RECOVERY_BOT_POINTS;
       }
       if (player.wins !== 0) patch.wins = 0;
@@ -4864,8 +4864,18 @@ async function getPlayer(ctx: Ctx, code: string, slot: number) {
 // quem fica fora de verdade, sem voltar pra partida
 const RANKED_HIDDEN_GRACE_MS = 60_000;
 // sem sinal de vida há mais que isso no meio da ranqueada =
-// abandonou (o jogo manda sinal a cada 10s enquanto joga)
-const RANKED_STALE_MS = 90_000;
+// abandonou (o jogo manda sinal a cada 10s enquanto joga).
+// 150s (em vez de 90s) evita falso abandono em quedas rápidas
+// de rede ou instabilidade/HTTP 503 momentâneo no servidor.
+const RANKED_STALE_MS = 150_000;
+// Hora em que este processo do servidor subiu: partidas cujo
+// último sinal é anterior ao restart (salas e heartbeats são
+// só locais, não vão pro Neon) não viram falso abandono (−25).
+const SERVER_BOOT_AT = Date.now();
+const SERVER_BOOT_GRACE_MS = 3 * 60_000;
+// Evita varrer ranked_matches inteira em toda chamada simultânea.
+let lastRankedSweepAt = 0;
+const RANKED_SWEEP_INTERVAL_MS = 15_000;
 const rankedMatchIdSchema = z.string().trim().min(8).max(64);
 const rankedStatusSchema = z.enum([
   "active",
@@ -5363,11 +5373,18 @@ async function settleByRoomVerdict(
 // descontando pelo aviso de fechamento, pela pendência ao
 // reabrir e ao começar outra ranqueada com ela aberta.
 async function sweepStaleRankedMatches(ctx: Ctx, now: number): Promise<void> {
+  // Se a última baixa do Neon falhou, o servidor está instável/
+  // recuperando (ex.: HTTP 503 / cold start): nunca punir ninguém
+  // com abandono (−25) usando dados potencialmente desatualizados.
+  if (neonMirrorState().pullFailed) return;
+  if (now - lastRankedSweepAt < RANKED_SWEEP_INTERVAL_MS) return;
+  lastRankedSweepAt = now;
   const db = ctx.db<typeof schema>();
   const active = await db
     .select()
     .from(schema.rankedMatches)
     .where(eq(schema.rankedMatches.status, "active"));
+  const inBootGrace = now - SERVER_BOOT_AT < SERVER_BOOT_GRACE_MS;
   for (const row of active) {
     if (row.kind === "bot") continue;
     const hiddenTooLong =
@@ -5395,6 +5412,19 @@ async function sweepStaleRankedMatches(ctx: Ctx, now: number): Promise<void> {
         continue;
       }
     }
+    // Se o último sinal/hiddenAt veio de antes deste processo subir
+    // (restart/deploy/HTTP 503), os heartbeats e salas locais foram
+    // perdidos — não dá pra provar abandono, então cancela sem tirar
+    // pontos em vez de descontar −25.
+    const beforeBoot =
+      row.updatedAt < SERVER_BOOT_AT ||
+      (row.hiddenAt !== null && row.hiddenAt < SERVER_BOOT_AT);
+    if (beforeBoot) {
+      await settleRankedMatch(ctx, row, "cancelled", now);
+      continue;
+    }
+    // Logo após o servidor subir, dá tempo de reconexão antes de punir
+    if (inBootGrace) continue;
     await settleRankedMatch(ctx, row, "forfeited", now);
   }
   // registro antigo já resolvido não precisa ficar pra sempre
@@ -6551,6 +6581,13 @@ export const Actions = {
           continue;
         }
         if (await settleByRoomVerdict(ctx, other, now)) continue;
+        // Se o servidor reiniciou/sofreu HTTP 503 ou a baixa do Neon
+        // falhou desde o último sinal dessa partida antiga, não dá pra
+        // provar abandono — cancela sem descontar −25 pontos.
+        if (neonMirrorState().pullFailed || other.updatedAt < SERVER_BOOT_AT) {
+          await settleRankedMatch(ctx, other, "cancelled", now);
+          continue;
+        }
         await settleRankedMatch(ctx, other, "forfeited", now);
       }
       const current = await getRankedMatch(ctx, row.id);
@@ -6991,7 +7028,7 @@ export const Actions = {
         isOwnerProfileName(name) &&
         (await ownerBotRankHoldActive(ctx))
       ) {
-        pointsBot = OWNER_BOT_RANK_POINTS;
+        pointsBot = Math.max(pointsBot, OWNER_BOT_RANK_POINTS);
       }
       const winsBot = Math.max(
         0,
@@ -8260,7 +8297,7 @@ export const Actions = {
         isOwnerProfileName(profile.name) &&
         (await ownerBotRankHoldActive(ctx))
       ) {
-        pointsBot = OWNER_BOT_RANK_POINTS;
+        pointsBot = Math.max(pointsBot, OWNER_BOT_RANK_POINTS);
       }
       // salva em todas os perfis do mesmo nome: entrar com
       // qualquer uma delas mostra a mesma patente/pontos

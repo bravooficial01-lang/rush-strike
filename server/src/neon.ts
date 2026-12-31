@@ -569,7 +569,10 @@ export type NeonPullResult = {
 // no banco local vazio do deploy novo e responder que a
 // conta não existia.
 let lastPullOkAt = 0;
-const PULL_INTERVAL_MS = 4_000;
+// 15s em vez de 4s: evita bombardear o Neon com SELECT * nas
+// tabelas inteiras dentro da fila global (durableQueue),
+// reduzindo lentidão e erros HTTP 503 no Render.
+const PULL_INTERVAL_MS = 15_000;
 let pullEverSucceeded = false;
 let lastPullOutcome: NeonPullStatus | "none" = "none";
 // baixa em andamento: quem chegar durante ela espera a
@@ -1032,9 +1035,15 @@ export function mergeMirrorRow(
       progressNum(local, "wins_bot") + progressNum(local, "losses_bot");
     const remoteBotGames =
       progressNum(remote, "wins_bot") + progressNum(remote, "losses_bot");
+    // usa piso (>= 2.655) em vez de valor fixo: nunca rebaixa
+    // Platina V (2.765+) de volta pra Platina IV (2.655)
     base.points_bot =
       localBotGames === remoteBotGames
-        ? OWNER_BOT_RANK_RESTORE_POINTS
+        ? Math.max(
+            OWNER_BOT_RANK_RESTORE_POINTS,
+            progressNum(local, "points_bot"),
+            progressNum(remote, "points_bot"),
+          )
         : progressNum(
             localBotGames > remoteBotGames ? local : remote,
             "points_bot",
@@ -1653,7 +1662,8 @@ export async function neonPush(
               if (ownerBotRankRestore && col === "points_bot") {
                 const existingBotGames = `(COALESCE(${existing("wins_bot")}, 0) + COALESCE(${existing("losses_bot")}, 0))`;
                 const incomingBotGames = `(COALESCE(${incoming("wins_bot")}, 0) + COALESCE(${incoming("losses_bot")}, 0))`;
-                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${existingBotGames} = ${incomingBotGames} THEN ${OWNER_BOT_RANK_RESTORE_POINTS} WHEN ${ownerRowSql} AND ${incomingBotGames} > ${existingBotGames} THEN ${incoming(col)} WHEN ${ownerRowSql} THEN ${existing(col)} WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
+                // piso (>= 2.655) no Postgres: nunca rebaixa Platina V pra Platina IV
+                return `"${col}" = CASE WHEN ${ownerRowSql} AND ${existingBotGames} = ${incomingBotGames} THEN GREATEST(${OWNER_BOT_RANK_RESTORE_POINTS}, COALESCE(${existing(col)}, 0), COALESCE(${incoming(col)}, 0)) WHEN ${ownerRowSql} AND ${incomingBotGames} > ${existingBotGames} THEN ${incoming(col)} WHEN ${ownerRowSql} THEN ${existing(col)} WHEN ${existingDominates} THEN ${existing(col)} WHEN ${incomingDominates} THEN ${incoming(col)} WHEN ${incomingNewer} THEN ${incoming(col)} ELSE ${existing(col)} END`;
               }
               // recuperação da conta do dono ativa: pontos
               // restaurados (online 1.000, bot 2.655) sobem
