@@ -95,6 +95,34 @@ dono permitir/acompanhar e só dizer que atualizou quando
 Rodapé `b20261229-3` = ainda antigo: não é cache do
 celular, é deploy que não chegou.
 
+Depois do deploy da `b20261231-2` (rodapé confirmado no
+celular do dono), o Entrar voltou a dizer "usuário não
+encontrado" pra conta dele com perfil salvo neste celular
+(print das 10:24). Causa: a primeira baixa das contas do
+deploy novo demorava mais que o orçamento e o servidor
+respondia no banco local ainda vazio. Correção
+**`b20261231-3`**: baixa pendente responde
+`server_loading` (a tela tenta de novo sozinha, nunca
+"usuário não encontrado"), conta cuja linha sumiu mas
+cujo registro no ranking existe recria no Entrar com
+prova do aparelho (perfil salvo com este nome neste
+celular + token batendo com o registro dele), a partir
+dos pontos/XP/histórico do registro, definindo a senha
+digitada uma vez — só saber o nome não recria nada — e
+a tela tenta de novo sozinha antes de mostrar erro
+quando há perfil salvo neste celular. O dono autorizou
+publicar a `b20261231-3` em 2026-12-31: enviar o código
+inteiro num commit só (regra abaixo, nunca
+`package.json`/`bun.lock`/`sdk/` daqui; no repo, trocar
+também o marcador do `server/src/index.ts`/`/health`
+pra `b20261231-3`, mantendo o resto igual), conferir
+tamanho/SHA no repo (inclusive `drizzle/` até a `0050`
+e `drizzle/meta/_journal.json`), mandar o link pro dono
+permitir/acompanhar o Manual Deploy e só dizer que
+atualizou quando `/health`, `buildInfo` E o rodapé no
+celular mostrarem `b20261231-3` e a conta abrir normal
+(Platina V/2.790/Nv. 10).
+
 ## Regra pra próximos envios pro GitHub
 
 **Enviar sempre o código inteiro, num commit só**, nunca só os

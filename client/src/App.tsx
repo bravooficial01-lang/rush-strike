@@ -609,13 +609,25 @@ const FIELDS = actionFields<typeof Actions>();
 // que ele mandou (cao-brian-art.ts) e desenho de cima na
 // arena (drawCaoBrian em game.ts). Mesma vida, arma e
 // escudo de todo mundo. Marcador b20261231-2.
+// Ainda em 2026-12-31, print das 10:24 já na b20261231-2:
+// ENTRAR com perfil salvo danielserra neste celular voltou
+// a dizer "usuário não encontrado". Causa: primeira baixa
+// das contas do deploy novo lenta passava do orçamento e o
+// servidor respondia no banco local ainda vazio; e as
+// janelas antigas de recuperação já tinham fechado.
+// Correção b20261231-3: baixa pendente vira server_loading
+// (a tela tenta de novo sozinha), conta sumida com perfil
+// salvo + token do aparelho recria a partir do registro do
+// ranking definindo a senha digitada uma vez, e aqui na
+// tela "usuário não encontrado" com perfil salvo neste
+// celular tenta de novo sozinho antes de mostrar erro.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20261231-2";
+const BUILD_MARKER = "b20261231-3";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -6616,23 +6628,49 @@ function BravoGame() {
     setProfileError("");
     setProfileMsg("");
     try {
-      const res = await callProfileActionWithLoadingRetry(() =>
-        api.enterProfile({
-          mode: authMode,
-          name,
-          password: passwordDraft,
-          // conta nova de outra pessoa neste celular nasce dos
-          // 1.000 iniciais, nunca dos pontos do perfil anterior
-          points: sameAsCurrent
-            ? (pointsRef.current ?? START_POINTS)
-            : START_POINTS,
-          token: tokenRef.current,
-          profileKey: savedHere?.profileKey,
-          ...(recoveryCodeDraft.trim()
-            ? { recoveryCode: recoveryCodeDraft.trim() }
-            : {}),
-        }),
-      );
+      const attemptEnter = () =>
+        callProfileActionWithLoadingRetry(() =>
+          api.enterProfile({
+            mode: authMode,
+            name,
+            password: passwordDraft,
+            // conta nova de outra pessoa neste celular nasce dos
+            // 1.000 iniciais, nunca dos pontos do perfil anterior
+            points: sameAsCurrent
+              ? (pointsRef.current ?? START_POINTS)
+              : START_POINTS,
+            token: tokenRef.current,
+            profileKey: savedHere?.profileKey,
+              ...(recoveryCodeDraft.trim()
+                ? { recoveryCode: recoveryCodeDraft.trim() }
+              : {}),
+          }),
+        );
+      let res = await attemptEnter();
+      // Perfil salvo neste celular NÃO some: se o servidor
+      // responder "usuário não encontrado" pra ele, é o
+      // servidor ainda acordando/baixando as contas (deploy
+      // novo) — tenta de novo sozinho algumas vezes antes
+      // de mostrar qualquer erro, mantendo nome e senha
+      // (print de 2026-12-31 10:24)
+      for (
+        let attempt = 0;
+        authMode === "login" &&
+        savedHere &&
+        !res.ok &&
+        res.errorCode === "user_not_found" &&
+        attempt < 6;
+        attempt++
+      ) {
+        setProfileMsg(
+          "Servidor acordando e carregando tua conta… tentando de novo sozinho, não precisa tocar em nada.",
+        );
+        await new Promise((resolve) =>
+          setTimeout(resolve, 2500 * (attempt + 1)),
+        );
+        res = await attemptEnter();
+      }
+      if (res.ok) setProfileMsg("");
       if (!res.ok || !res.profileKey) {
         // v217: ENTRAR nunca troca sozinho pra CRIAR CONTA e
         // nunca renomeia o nome — perfil salvo neste celular

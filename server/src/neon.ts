@@ -599,13 +599,28 @@ const avatarCheckedAt = new Map<string, number>();
 // estado do espelho pra quem precisa distinguir "conta não
 // existe" de "contas ainda não baixaram" (Entrar, atribuição
 // de ID em actions.ts): pullFailed = tem Neon configurado e
-// a última tentativa de baixa não chegou
+// a última tentativa de baixa não chegou. pullPending =
+// baixa ainda em andamento (ou nenhuma baixa completou neste
+// processo ainda): era o buraco do print de 2026-12-31
+// 10:24 — deploy novo, primeira baixa lenta passou do
+// orçamento de 5s do Entrar, o handler rodou no banco local
+// ainda vazio com a baixa em segundo plano, lastPullOutcome
+// ainda era "none" (não "failed") e a resposta foi "usuário
+// não encontrado" pra conta que existe. Baixa pendente conta
+// como falhada pra quem decide: ausência local com baixa
+// pendente/falhada NUNCA é conta inexistente, é
+// server_loading e a tela tenta de novo sozinha.
 export function neonMirrorState(): {
   pullFailed: boolean;
+  pullPending: boolean;
   pullEverSucceeded: boolean;
 } {
+  const pullPending =
+    lastPullOutcome !== "disabled" &&
+    (pullInFlight !== null || lastPullOutcome === "none");
   return {
-    pullFailed: lastPullOutcome === "failed",
+    pullFailed: lastPullOutcome === "failed" || pullPending,
+    pullPending,
     pullEverSucceeded,
   };
 }

@@ -53,7 +53,7 @@ import {
 // print — foi o que travou a recuperação da conta do dono
 // (o repo estava com código/migrações velhos e o deploy
 // manual redeployava a versão antiga). Ver DEPLOY-RENDER.md.
-const BUILD_MARKER = "b20261231-2";
+const BUILD_MARKER = "b20261231-3";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
@@ -358,7 +358,12 @@ function defineDurableAction<Req extends z.ZodType, Res extends z.ZodType>(spec:
         // a subida espelha em segundo plano sem segurar a
         // resposta de quem já entrou
         if (spec.fallback) {
-          await withinBudget(push, pull.status === "failed" ? 1_500 : 4_000);
+          // 9s (era 4s): conta recriada/senha definida no
+          // Entrar precisa CHEGAR no Neon antes da resposta —
+          // responder com a subida ainda em segundo plano e a
+          // instância cair/redeployar em seguida era o caminho
+          // pra conta "sumir" de novo no próximo deploy
+          await withinBudget(push, pull.status === "failed" ? 1_500 : 9_000);
         }
         else await push;
         return result;
@@ -3345,7 +3350,11 @@ async function applyOwnerAccountRecovery(ctx: Ctx): Promise<void> {
       isOwnerProfileName(p.name),
     );
     if (exactProfiles.length === 0 && exactPlayers.length === 0) {
-      ownerAccountRecoveryRetryAt = now + 30_000;
+      // conta ainda baixando do Neon: tenta de novo em 3s,
+      // não 30s — a espera longa deixava o Entrar seguinte
+      // (já com a baixa pronta) sem recuperação/piso e ele
+      // respondia "usuário não encontrado" (print 10:24)
+      ownerAccountRecoveryRetryAt = now + 3_000;
       return;
     }
     const startedAt = marks.get(OWNER_ACCOUNT_RECOVERY_MARK);
@@ -3596,8 +3605,9 @@ async function applyOwnerProgressFloor(ctx: Ctx): Promise<void> {
     );
     if (exactProfiles.length === 0 && ownerPlayers.length === 0) {
       // conta ainda não baixou do Neon: não grava marca e
-      // tenta de novo na próxima ação durável
-      ownerProgressFloorRetryAt = now + 30_000;
+      // tenta de novo em 3s (30s deixava o Entrar seguinte
+      // sem o piso, com a patente velha na tela)
+      ownerProgressFloorRetryAt = now + 3_000;
       return;
     }
     let changed = false;
@@ -7310,7 +7320,7 @@ export const Actions = {
 
   enterProfile: defineDurableAction({
     description:
-      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Em 2026-12-29 à noite só a conta dele sumiu de novo no servidor externo (Entrar = usuário não encontrado, só o registro do ranking sobrou): a pedido dele, a conta exata danielserra é recriada/restaurada no estado que ele confirmou (Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I, 1.000 pontos, estatísticas do online zeradas; verificado; ID 10000001) e a senha dele entra — hash guardado que exista confere normal e nunca é trocado; sem hash, o Entrar define a senha digitada uma vez só com prova do aparelho dele (perfil exato salvo neste celular e token batendo com o registro dele no ranking, chave salva validada dele, ou ele como dono no app), até 2026-12-31 23:59:59 -03, e a marca de fim fecha a recuperação quando ele entra. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Em 2026-12-30 a conta dele voltou a ficar sem senha guardada no servidor e sem perfil salvo neste celular (print das 01:20, Criar Conta sugerindo danielserra1234): a pedido dele, só até 2026-12-30 23:59:59 -03, ENTRAR com o nome exato danielserra e o código de recuperação secreto que a Muse passou só pra ele (no servidor só o hash) define a senha digitada uma vez — só se nenhuma linha da conta tiver senha guardada; nome sozinho não define nada; com senha guardada, ela confere normal e nada é trocado — preservando patente/pontos/XP/histórico, e a marca de uso único fecha a janela na hora. Criar Conta com o nome exato dele nessa janela manda pra aba Entrar em vez de sugerir nome parecido. Devolve a chave do perfil pra ficar salva neste aparelho.",
+      "Entrar/Criar Conta com nome de usuário e senha (sem e-mail), antes do menu: Entrar abre direto o perfil existente com a senha certa em qualquer celular, sem precisar de Criar Conta nem repetir a senha; Criar Conta cria perfil novo já com senha. Perfil antigo ainda sem senha conferível define a senha digitada no Entrar só a partir da sessão salva no aparelho dele, sem perder pontos, patente, XP, histórico nem HUD. A conta do dono (danielserra) entra com a senha certa dela dentro ou fora do app, direto; como a conta dele voltou a aparecer como inexistente no servidor externo depois dos deploys de ID/amigos (ele já tinha entrado certo com a senha definida, e no print das 21:49 estava numa aba sem perfil salvo), a pedido explícito dele a recuperação foi simplificada só até 2026-12-28 23:59:59 -03: ENTRAR com o nome exato danielserra recria/restaura só a conta dele (Ouro IV, 2.135 pontos, verificado, Nv. 7, 7 vitórias/0 derrotas, ID 10000001), define a senha digitada uma vez mesmo sem perfil salvo/token do aparelho, espelha pro banco durável e cai no lobby; a marca gravada nesse Entrar fecha a janela na hora. Depois disso, e vencido o prazo, só saber o nome exato não define senha nem abre a conta — vale a senha certa, a chave salva validada ou o dono dentro do app. Se as contas ainda não baixaram do banco durável, o Entrar pede pra esperar alguns segundos em vez de dizer que o usuário não existe. Se o banco durável estiver lento/falhando ou tabela nova faltar no servidor, o Entrar nunca estoura erro genérico: o dono na janela de hoje restaura no banco local e espelha depois, e os outros recebem server_loading com nova tentativa automática em segundos (v224). Em 2026-12-29 à noite só a conta dele sumiu de novo no servidor externo (Entrar = usuário não encontrado, só o registro do ranking sobrou): a pedido dele, a conta exata danielserra é recriada/restaurada no estado que ele confirmou (Ranqueada Contra Bot Platina IV, 2.655 pontos; Ranqueada Online Bronze I, 1.000 pontos, estatísticas do online zeradas; verificado; ID 10000001) e a senha dele entra — hash guardado que exista confere normal e nunca é trocado; sem hash, o Entrar define a senha digitada uma vez só com prova do aparelho dele (perfil exato salvo neste celular e token batendo com o registro dele no ranking, chave salva validada dele, ou ele como dono no app), até 2026-12-31 23:59:59 -03, e a marca de fim fecha a recuperação quando ele entra. Nome parecido de outra pessoa continua recusado pela trava anti-imitação, sem selo nem pontos do dono. Em 2026-12-30 a conta dele voltou a ficar sem senha guardada no servidor e sem perfil salvo neste celular (print das 01:20, Criar Conta sugerindo danielserra1234): a pedido dele, só até 2026-12-30 23:59:59 -03, ENTRAR com o nome exato danielserra e o código de recuperação secreto que a Muse passou só pra ele (no servidor só o hash) define a senha digitada uma vez — só se nenhuma linha da conta tiver senha guardada; nome sozinho não define nada; com senha guardada, ela confere normal e nada é trocado — preservando patente/pontos/XP/histórico, e a marca de uso único fecha a janela na hora. Criar Conta com o nome exato dele nessa janela manda pra aba Entrar em vez de sugerir nome parecido. Autocura permanente (2026-12-31, erro de entrar voltou no print das 10:24): baixa das contas ainda em andamento responde server_loading, nunca usuário não encontrado; e conta cuja linha sumiu mas cujo registro no ranking existe recria no Entrar com prova do aparelho (perfil salvo com este nome neste celular + token batendo com o registro dele), a partir dos pontos/XP/histórico do registro, definindo a senha digitada uma vez — só saber o nome não recria nada. Devolve a chave do perfil pra ficar salva neste aparelho.",
     request: z.object({
       // "login" = Entrar, "register" = Criar Conta
       mode: z.enum(["login", "register"]),
@@ -7582,6 +7592,18 @@ export const Actions = {
         (!!args.profileKey &&
           args.token !== undefined &&
           ownerExactPlayerRows.some((pl) => pl.token === args.token));
+      // mesma prova do aparelho, pra qualquer jogador (não só
+      // o dono): perfil salvo com este nome neste celular +
+      // token batendo com o registro do nome exato no ranking.
+      // É ela que recria conta sumida e define senha de conta
+      // que ficou sem hash (autocura de 2026-12-31)
+      const exactPlayerRowsAll = allPlayers.filter(
+        (pl) => nameKey(pl.name) === nameKey(name),
+      );
+      const deviceProof =
+        !!args.profileKey &&
+        args.token !== undefined &&
+        exactPlayerRowsAll.some((pl) => pl.token === args.token);
       // Nome que já tem perfil: Entrar abre com a senha certa
       // (em qualquer celular) e continua de onde estava
       // (patente, pontos, XP, histórico, visuais, ajustes e
@@ -7914,7 +7936,7 @@ export const Actions = {
             // exato, perfil salvo neste aparelho dentro da
             // janela de reparo (v217) — define a senha
             // digitada no Entrar uma vez e entra direto
-            if (provenOwner || ownerSavedOnDevice) {
+            if (provenOwner || ownerSavedOnDevice || deviceProof) {
               return definePasswordAndEnter();
             }
             if (ownerPasswordClaim) {
@@ -8053,6 +8075,26 @@ export const Actions = {
       // exato, só até 2026-12-28 23:59:59 -03 e fechando com
       // a senha definida aqui — recria e entra neste Entrar,
       // no mínimo coerente, sem Criar Conta nem 1234.
+      // Autocura permanente da conta sumida (print de
+      // 2026-12-31 10:24: deploy novo no ar, perfil salvo
+      // danielserra neste celular, nome e senha certos e
+      // mesmo assim "usuário não encontrado" — as janelas de
+      // recuperação antigas já tinham fechado/marca de fim
+      // gravada, então nenhuma porta recriava a conta).
+      // Regra nova, sem prazo e pra qualquer jogador: linha
+      // da conta ausente MAS registro dele no ranking presente
+      // e prova do aparelho DE VERDADE — perfil salvo com
+      // este nome neste celular (o cliente só manda a chave
+      // desse nome) E token deste aparelho batendo com o
+      // registro dele no ranking — recria a conta a partir
+      // do registro (pontos dos dois modos, XP, histórico),
+      // define a senha digitada uma vez e entra direto.
+      // Só saber o nome, de outro aparelho, não recria nem
+      // define senha de ninguém; nome parecido não entra
+      // (registro tem que ser do nome exato); selo/ID do
+      // dono só pro nome exato dele, como sempre.
+      const exactPlayerRows = exactPlayerRowsAll;
+      const deviceHeal = args.mode === "login" && deviceProof;
       const ownerRecovery =
         isOwnerProfileName(name) &&
         ctx.viewer?.isOwner === true &&
@@ -8078,8 +8120,26 @@ export const Actions = {
         // não cria conta verificada pra ninguém
         (ownerPasswordClaimProven &&
           args.mode === "login" &&
-          ownerExactPlayerRows.length > 0);
+          ownerExactPlayerRows.length > 0) ||
+        // autocura permanente (2026-12-31): conta do dono
+        // sumida de novo depois das janelas fecharem recria
+        // com prova do aparelho dele, sem prazo
+        (deviceHeal && isOwnerProfileName(name));
       const ownerSavedRecovery = ownerSavedOnDevice || ownerClaimRecovery;
+      // Baixa do Neon ainda em andamento: nome ausente no
+      // local é "contas baixando", NUNCA "usuário não
+      // encontrado" nem conta recriada por cima da que ainda
+      // vai baixar (print 10:24: primeira baixa do deploy
+      // novo passou do orçamento, handler rodou no local
+      // vazio e respondeu que a conta não existia). A tela
+      // tenta de novo sozinha em segundos, já com a baixa
+      // pronta — vale pra todo mundo, dono incluso.
+      if (neonMirrorState().pullPending) {
+        return fail(
+          "O servidor ainda tá carregando as contas guardadas. Espera alguns segundos e toca de novo — tua conta não foi apagada.",
+          "server_loading",
+        );
+      }
       // v222: nome ausente no banco local com a baixa do Neon
       // falhada NÃO é "usuário não encontrado" nem conta nova
       // pra criar — é o servidor ainda carregando as contas
@@ -8104,7 +8164,12 @@ export const Actions = {
       // encontrado, sem rodeio — a tela fica no Entrar (v217:
       // nunca troca sozinha pra Criar Conta) e quem quiser
       // criar conta toca na aba Criar Conta
-      if (args.mode === "login" && !ownerRecovery && !ownerSavedRecovery) {
+      if (
+        args.mode === "login" &&
+        !ownerRecovery &&
+        !ownerSavedRecovery &&
+        !deviceHeal
+      ) {
         return fail(
           `Usuário não encontrado: não tem conta com o nome ${name}. Confere o nome ou toca em Criar Conta pra criar a tua!`,
           "user_not_found",
@@ -8149,6 +8214,7 @@ export const Actions = {
       if (
         !ownerRecovery &&
         !ownerSavedRecovery &&
+        !deviceHeal &&
         (truncatedOfSomeone ||
           extendsProfile ||
           (relatedPlayers.length > 0 && !ownsRelatedPlayers))
@@ -8168,7 +8234,9 @@ export const Actions = {
       if (
         // recuperação do dono no Entrar não é spam de conta
         // nova: não trava nas tentativas que ele já fez hoje
+        // (autocura provada pelo aparelho idem)
         !ownerSavedRecovery &&
+        !deviceHeal &&
         (!(await peekRateLimit(ctx, "create_profile_key", subject, 10, 60 * 60_000, now)) ||
           !(await hitRateLimit(ctx, "create_profile_key", subject, 10, 60 * 60_000, now)))
       ) {
@@ -8236,25 +8304,44 @@ export const Actions = {
         const ownerRecovering =
           ownerCreating &&
           (ownerAccountRecovery || ownerPasswordClaimProven);
-        const startPoints = ownerRecovering
-          ? OWNER_RECOVERY_ONLINE_POINTS
-          : ownerCreating
-            ? Math.max(
-                args.points,
-                OWNER_RESTORE_POINTS,
-                ...ownerExactPlayers.map((pl) =>
-                  normalizePoints(pl.points),
-                ),
+        // autocura pelo aparelho: valores vêm do registro
+        // dele no ranking (os dois modos separados), com o
+        // piso provado do dono (Platina V 2.790/Nv. 10) se
+        // for a conta exata dele — nunca o total do online
+        // copiado pro modo bot nem estatística zerada
+        // ressuscitada
+        const healRows = deviceHeal ? exactPlayerRows : [];
+        const startPoints = deviceHeal
+          ? ownerCreating && ownerStatsReset
+            ? OWNER_RECOVERY_ONLINE_POINTS
+            : Math.max(
+                START_POINTS,
+                ...healRows.map((pl) => normalizePoints(pl.points)),
               )
-            : args.points;
+          : ownerRecovering
+            ? OWNER_RECOVERY_ONLINE_POINTS
+            : ownerCreating
+              ? Math.max(
+                  args.points,
+                  OWNER_RESTORE_POINTS,
+                  ...ownerExactPlayers.map((pl) =>
+                    normalizePoints(pl.points),
+                  ),
+                )
+              : args.points;
         const profile: ProfileRow = {
           profileId,
           name,
           passwordHash: newPasswordHash,
           points: startPoints,
-          pointsBot: ownerRecovering
-            ? OWNER_RECOVERY_BOT_POINTS
-            : startPoints,
+          pointsBot: deviceHeal
+            ? Math.max(
+                ...healRows.map((pl) => pointsOf(pl, "bot")),
+                ownerCreating ? OWNER_PROGRESS_FLOOR_POINTS_BOT : 0,
+              )
+            : ownerRecovering
+              ? OWNER_RECOVERY_BOT_POINTS
+              : startPoints,
           winsBot: 0,
           lossesBot: 0,
           // nível do perfil nasce do XP que o jogador já tinha
@@ -8263,18 +8350,24 @@ export const Actions = {
             ownerPasswordClaimProven
               ? OWNER_RECOVERY_XP
               : ownerCreating
-                ? OWNER_RESTORE_XP
+                ? OWNER_PROGRESS_FLOOR_XP
                 : 0,
-            ownerRecovering ? 0 : args.points - START_POINTS,
+            ownerRecovering || deviceHeal
+              ? 0
+              : args.points - START_POINTS,
+            ...healRows.map((pl) => pl.xp),
             ...(ownerCreating
               ? ownerExactPlayers.map((pl) => pl.xp)
               : ownsRelatedPlayers
                 ? relatedPlayers.map((pl) => pl.xp)
                 : []),
           ),
-          wins: ownerRecovering
-            ? 0
-            : Math.max(
+          wins:
+            ownerRecovering || (deviceHeal && ownerStatsReset)
+              ? 0
+              : deviceHeal
+                ? Math.max(0, ...healRows.map((pl) => pl.wins))
+                : Math.max(
                 ownerCreating && !ownerStatsReset
                   ? OWNER_RESTORE_WINS
                   : 0,
@@ -8289,9 +8382,13 @@ export const Actions = {
           // da conta (v223: 7 vitórias/0 derrotas; 2026-12-29
           // à noite: estatísticas do online zeradas)
           losses:
-            ownerSimpleClaim || ownerRecovering
+            ownerSimpleClaim ||
+            ownerRecovering ||
+            (deviceHeal && ownerStatsReset)
               ? 0
-              : ownerCreating
+              : deviceHeal
+                ? Math.max(0, ...healRows.map((pl) => pl.losses))
+                : ownerCreating
                 ? Math.max(
                     0,
                     ...ownerExactPlayers.map((pl) => pl.losses),
@@ -8303,11 +8400,13 @@ export const Actions = {
                     )
                   : 0,
           country:
-            (ownerCreating
-              ? ownerExactPlayers[0]?.country
-              : ownsRelatedPlayers
-                ? relatedPlayers[0]?.country
-                : undefined) ?? "BR",
+            (deviceHeal
+              ? healRows[0]?.country
+              : ownerCreating
+                ? ownerExactPlayers[0]?.country
+                : ownsRelatedPlayers
+                  ? relatedPlayers[0]?.country
+                  : undefined) ?? "BR",
           verified: ownerCreating ? 1 : 0,
           // ID do jogador já nasce com a conta nova: próximo
           // número livre depois dos IDs que já existem (as
@@ -8342,7 +8441,10 @@ export const Actions = {
           setDifficulty: null,
           // recuperação dele: menu mostrando a patente da
           // Contra Bot (Platina IV), a que ele tinha colocado
-          setRankedKind: ownerRecovering ? "bot" : null,
+          setRankedKind:
+            ownerRecovering || (deviceHeal && ownerCreating)
+              ? "bot"
+              : null,
           setControlsOpacity: null,
           createdAt: now,
           updatedAt: now,
@@ -8352,15 +8454,17 @@ export const Actions = {
         // do zero das estatísticas online: a Contra Bot
         // mantém o histórico dela dos registros dele, sem
         // copiar o online zerado por cima
-        profile.winsBot =
-          ownerCreating && ownerStatsReset
+        profile.winsBot = deviceHeal
+          ? Math.max(0, ...healRows.map((pl) => winsOf(pl, "bot")))
+          : ownerCreating && ownerStatsReset
             ? Math.max(
                 0,
                 ...ownerExactPlayers.map((pl) => winsOf(pl, "bot")),
               )
             : profile.wins;
-        profile.lossesBot =
-          ownerCreating && ownerStatsReset
+        profile.lossesBot = deviceHeal
+          ? Math.max(0, ...healRows.map((pl) => lossesOf(pl, "bot")))
+          : ownerCreating && ownerStatsReset
             ? Math.max(
                 0,
                 ...ownerExactPlayers.map((pl) => lossesOf(pl, "bot")),
@@ -8422,6 +8526,18 @@ export const Actions = {
                         startPoints,
                         normalizePoints(pl.points),
                       ),
+                      pointsBot: Math.max(
+                        profile.pointsBot,
+                        pointsOf(pl, "bot"),
+                      ),
+                      winsBot: Math.max(
+                        profile.winsBot,
+                        winsOf(pl, "bot"),
+                      ),
+                      lossesBot: Math.max(
+                        profile.lossesBot,
+                        lossesOf(pl, "bot"),
+                      ),
                       xp: Math.max(profile.xp, pl.xp),
                       wins: Math.max(profile.wins, pl.wins),
                       // derrotas preservadas (v216), menos o 0D
@@ -8460,9 +8576,9 @@ export const Actions = {
           // definida uma vez — a tela avisa isso, sem mandar
           // criar outra conta nem repetir a senha, e cai no
           // lobby já com o mínimo coerente restaurado
-          created: !ownerSavedRecovery,
+          created: !ownerSavedRecovery && !deviceHeal,
           hasPassword: true,
-          passwordDefined: ownerSavedRecovery,
+          passwordDefined: ownerSavedRecovery || deviceHeal,
         };
       }
       return fail("Não consegui criar tua conta agora. Tenta de novo!", null);
