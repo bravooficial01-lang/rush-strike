@@ -720,13 +720,28 @@ const FIELDS = actionFields<typeof Actions>();
 // coleira vermelha), correndo com perna e braço e arma
 // apontando pra mira; escudo e barra de vida acompanham
 // o novo tamanho. Só desenho/animação.
+// b20270101-3 (dono testou a b20270101-2 e disse "Não
+// ficou com a apareceria igual", mandando o vídeo da
+// partida e as fotos de novo): Bebê Stive e Cão Brian
+// redesenhados fiéis às fotos — Bebê de cabeça grandona
+// em formato de bola de futebol americano, olhos meio
+// caídos, corpinho pequeno de macacão vermelho e pistola
+// de raios laranja de anéis; Cão branquinho de perfil,
+// focinho comprido, nariz preto grandão, coleira
+// vermelha com medalha dourada e pistolinha preta —
+// cores chapadas e contorno fino, menor que a referência
+// grande, andando igual ao vídeo (tesoura, pulinho,
+// poeira). E o Cão Brian virou raridade RARA, liberando
+// na Platina (2.225) igual ao Robô Neon, a pedido do
+// dono — não é mais LENDÁRIA do Mestre. Só desenho e
+// cadeado do cartão: conta, rank, dano e músicas intactos.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-2";
+const BUILD_MARKER = "b20270101-3";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -828,7 +843,8 @@ type MenuView =
 // libera no Prata (1.400 ou 3 vitórias no online), a Raposa
 // Brava no Ouro (1.725 ou 10 vitórias), o Robô Neon na
 // Platina (2.225), o Bebê Stive e o Ninja Yoru no Diamante
-// (2.900) e o Cão Brian e o Rei Dourado no Mestre (3.500). Cada cartão leva o selo de
+// (2.900) e o Rei Dourado no Mestre (3.500); o Cão Brian é RARA e libera na
+// Platina (2.225), igual ao Robô Neon (pedido do dono em 2027-01-01). Cada cartão leva o selo de
 // raridade (COMUM cinza, RARA ciano, ÉPICA azul brilhante,
 // LENDÁRIA dourado; os soldados ficam sem selo). É só tocar
 // pra equipar: todos com a mesma vida, arma e escudo, só
@@ -972,9 +988,9 @@ const VISUALS: Visual[] = [
     name: "Cão Brian",
     short: "Brian",
     desc: "Branquinho de coleira vermelha e pistola futurista.",
-    rarity: "LENDÁRIA",
-    unlockPoints: 3500,
-    unlockRank: "Mestre",
+    rarity: "RARA",
+    unlockPoints: 2225,
+    unlockRank: "Platina",
     unlockWins: null,
     preview: "cao-brian",
   },
@@ -1418,8 +1434,8 @@ const RANK_REWARDS: Record<string, { icon: string; title: string; desc: string }
   },
   Platina: {
     icon: "🤖",
-    title: "Prêmio Platina: Robô Neon",
-    desc: "Tu libera o Robô Neon pra equipar em Personagens, no menu.",
+    title: "Prêmio Platina: Robô Neon + Cão Brian",
+    desc: "Tu libera o Robô Neon e o Cão Brian (raridade RARA) pra equipar em Personagens, no menu.",
   },
   Diamante: {
     icon: "💎",
@@ -1428,8 +1444,8 @@ const RANK_REWARDS: Record<string, { icon: string; title: string; desc: string }
   },
   Mestre: {
     icon: "👑",
-    title: "Prêmio Mestre: Cão Brian + Rei Dourado + banner vermelho",
-    desc: "Tu libera o Cão Brian e o Rei Dourado pra equipar em Personagens: teu personagem fica bem dourado e brilhando forte, com halo dourado ao redor, coroa e arma dourada na partida — e teu banner vira o banner vermelho de fogo do Mestre, no menu, no Top Regional e na tela final. É o prêmio máximo do jogo.",
+    title: "Prêmio Mestre: Rei Dourado + banner vermelho",
+    desc: "Tu libera o Rei Dourado pra equipar em Personagens: teu personagem fica bem dourado e brilhando forte, com halo dourado ao redor, coroa e arma dourada na partida — e teu banner vira o banner vermelho de fogo do Mestre, no menu, no Top Regional e na tela final. É o prêmio máximo do jogo.",
   },
 };
 
@@ -10290,10 +10306,11 @@ function BravoGame() {
                       vermelho de fogo, com coroa dourada.
                       Prêmios de patente: no Prata tu libera o
                       Panda, no Ouro a Raposa Brava e na Platina o
-                      Robô Neon, tudo em Personagens; no Diamante tu libera o
+                      Robô Neon e o Cão Brian (raridade RARA), tudo em
+                      Personagens; no Diamante tu libera o
                       Bebê Stive e o Ninja Yoru em Personagens e tua arma fica
                       azul brilhante na partida, e no Mestre tu libera o
-                      Cão Brian e o Rei Dourado em Personagens e teu
+                      Rei Dourado em Personagens e teu
                       personagem fica bem dourado e brilhando forte,
                       com halo dourado ao redor, coroa e arma
                       dourada, e tu também ganha o banner vermelho

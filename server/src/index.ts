@@ -346,7 +346,7 @@ const server = Bun.serve({
       // público (comparar com o rodapé da entrada do jogo e
       // com BUILD_MARKER em actions.ts/App.tsx). A versão
       // mostrada no jogo continua v1.0.
-      return Response.json({ ok: true, game: "Rush Strike", build: "b20270101-2" });
+      return Response.json({ ok: true, game: "Rush Strike", build: "b20270101-3" });
     }
 
     if (pathname === "/actions" && req.method === "POST") {

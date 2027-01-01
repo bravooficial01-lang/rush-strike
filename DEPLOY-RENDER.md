@@ -673,3 +673,38 @@ Manual Deploy e só dizer que atualizou quando `/health`,
 `buildInfo` E o rodapé no celular mostrarem
 `b20270101-2`. Aí ele entra numa partida com o Bebê
 Stive e confere o tamanho e a corrida.
+
+## b20270101-3 — aparência igual às fotos + Cão Brian RARA (publicar)
+
+Dono testou a b20270101-2 e disse "Não ficou com a
+apareceria igual", mandando o vídeo da partida e as fotos
+de novo. Correção: Bebê Stive e Cão Brian redesenhados
+fiéis às fotos — Bebê de cabeça grandona em formato de
+bola de futebol americano, olhos meio caídos, corpinho
+pequeno de camiseta amarela e macacão vermelho, tênis
+azul e pistola de raios laranja de anéis; Cão branquinho
+de perfil, focinho comprido, nariz preto grandão,
+coleira vermelha com medalha dourada e pistolinha preta
+— cores chapadas e contorno fino, menor que a referência
+grande, andando igual ao vídeo (passo aberto em tesoura,
+joelho dobrando, braço ao contrário da perna, pulinho,
+inclinação pra onde corre e poeira no pé que apoia). E o
+Cão Brian virou raridade RARA, liberando na Platina
+(2.225) igual ao Robô Neon, a pedido do dono pra ele
+conseguir testar — não é mais LENDÁRIA do Mestre; os
+textos de prêmio da Platina/Mestre acompanham. Sem
+migração nova (`drizzle/` segue até a `0051`), conta,
+rank, dano, músicas e gemido intactos.
+
+O dono autorizou publicar em 2027-01-01 ("Pública"):
+enviar o código inteiro num commit só (regra acima,
+nunca `package.json`/`bun.lock`/`sdk/` da Muse; no repo,
+trocar também o marcador do `server/src/index.ts`/
+`/health` pra `b20270101-3`, mantendo o resto igual),
+conferir tamanho/SHA no repo (inclusive `drizzle/` até a
+`0051` e `drizzle/meta/_journal.json`), mandar o link do
+Render pro dono permitir/acompanhar o Manual Deploy e só
+dizer que atualizou quando `/health`, `buildInfo` E o
+rodapé no celular mostrarem `b20270101-3`. Aí ele entra
+numa partida com o Bebê Stive e com o Cão Brian e confere
+a aparência e o jeito de andar.

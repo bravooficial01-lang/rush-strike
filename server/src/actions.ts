@@ -196,7 +196,7 @@ import {
 // valendo só a senha certa; nome parecido não ganha nada.
 // Ele entra logo depois do deploy, sem compartilhar o
 // link antes, porque a janela fecha no primeiro Entrar.
-const BUILD_MARKER = "b20270101-2";
+const BUILD_MARKER = "b20270101-3";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
@@ -1954,14 +1954,15 @@ const knownPointsCache = new Map<
 // cadeado dos visuais por patente (mesmos limites do cliente):
 // gatinhos liberados desde o começo, Panda no Prata (1.400),
 // Raposa no Ouro (1.725), Robô Neon na Platina (2.225),
-// Bebê Stive e Ninja Yoru no Diamante (2.900) e Cão Brian
-// e Rei Dourado no Mestre
-// (3.500, pela skin dourada)
+// Bebê Stive e Ninja Yoru no Diamante (2.900) e Rei
+// Dourado no Mestre (3.500, pela skin dourada); o Cão
+// Brian é RARA e libera na Platina (2.225), igual ao Robô
+// Neon (pedido do dono em 2027-01-01)
 const SKIN_UNLOCK_POINTS: Record<string, number> = {
   panda: 1400,
   raposa: 1725,
   "bebe-stive": 2900,
-  "cao-brian": 3500,
+  "cao-brian": 2225,
   robo: 2225,
   ninja: 2900,
 };
