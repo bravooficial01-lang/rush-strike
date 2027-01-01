@@ -914,13 +914,30 @@ const FIELDS = actionFields<typeof Actions>();
 // altura da barriga, pernas mais grossas e rabinho
 // curto. Só desenho: conta, rank, XP, dano, velocidade,
 // músicas e gemido intactos; sem migração nova.
+// b20270101-15 (correção do dono no chat principal: NÃO
+// deixar o personagem grande — os vídeos ampliados são
+// só referência do jeito de andar/correr, não do
+// tamanho): Bebê Stive e Cão Brian voltam ao tamanho
+// menor que ele já tinha aprovado na arena (~20% menores
+// que a -14), Bebê com os olhos NORMAIS (sem olhão
+// exagerado) e cabeça sem exagero. O que fica dos vídeos
+// é o movimento: corpo gingando de um lado pro outro a
+// cada passo (Bebê com o gingado curtinho segurando o
+// fuzil nos dois braços, Cão inclinado pra direção da
+// corrida), pé que levanta cruzando um pouquinho pra
+// dentro de frente/costas, cabeça firme compensando o
+// gingado, braços balançando ao contrário das pernas e
+// lado/frente/costas virando com a direção. Barra de
+// vida, sombra e anel da base descem junto do tamanho.
+// Só desenho/animação: conta, rank, XP, dano, velocidade,
+// músicas e gemido intactos; sem migração nova.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-14";
+const BUILD_MARKER = "b20270101-15";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)

@@ -1046,3 +1046,24 @@ marcador do `server/src/index.ts`/`/health` pra
 `b20270101-14`), conferir SHA no repo, Manual Deploy do
 dono e só dizer que atualizou com `/health`, `buildInfo`
 e rodapé em `b20270101-14`.
+
+## b20270101-15 — tamanho menor aprovado + andar dos vídeos (publicar)
+
+Correção do dono: NÃO deixar o personagem grande; os
+vídeos ampliados são só referência do jeito de
+andar/correr. Bebê Stive e Cão Brian voltam ao tamanho
+menor aprovado na arena (~20% menores que a -14), Bebê
+com olhos normais e cabeça sem exagero; movimento dos
+vídeos mantido (gingado a cada passo, pé cruzando um
+pouquinho de frente/costas, cabeça firme compensando,
+braços ao contrário das pernas, lado/frente/costas).
+Barra de vida, sombra e anel acompanham. Só
+desenho/animação; conta, rank, XP, dano, velocidade,
+músicas e gemido intactos; sem migração nova; v1.0
+visível igual. Publicar igual às anteriores: código
+inteiro num commit só (nunca
+`package.json`/`bun.lock`/`sdk/`; marcador do
+`server/src/index.ts`/`/health` pra `b20270101-15`),
+conferir SHA no repo, Manual Deploy do dono e só dizer
+que atualizou com `/health`, `buildInfo` e rodapé em
+`b20270101-15`.

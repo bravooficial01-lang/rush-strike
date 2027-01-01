@@ -9279,19 +9279,19 @@ export class Game {
     // elipse larga dos outros personagens
     const dogShadow = p.character === "cao-brian";
     if (dogShadow) {
-      const shX = p.x + (this.mirrored ? -15 : 15) * bodyK;
+      const shX = p.x + (this.mirrored ? -12 : 12) * bodyK;
       ctx.fillStyle = `rgba(15,23,42,${0.42 * (1 - air * 0.3)})`;
       ctx.beginPath();
-      ctx.ellipse(shX, p.y + 10 * bodyK, 12.5 * bodyK * shadowScale, 27 * bodyK * shadowScale, this.mirrored ? 0.22 : -0.22, 0, Math.PI * 2);
+      ctx.ellipse(shX, p.y + 10 * bodyK, 10 * bodyK * shadowScale, 21 * bodyK * shadowScale, this.mirrored ? 0.22 : -0.22, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = `rgba(15,23,42,${0.3 * (1 - air * 0.3)})`;
       ctx.beginPath();
-      ctx.ellipse(p.x + (this.mirrored ? -4 : 4) * bodyK, p.y + 22 * bodyK, 11 * bodyK * shadowScale, 7 * bodyK * shadowScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + (this.mirrored ? -4 : 4) * bodyK, p.y + 18 * bodyK, 9 * bodyK * shadowScale, 6 * bodyK * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
     } else if (!this.fxHigh()) {
       ctx.fillStyle = `rgba(0,0,0,${0.34 * (1 - air * 0.35)})`;
       ctx.beginPath();
-      ctx.ellipse(p.x + 3 * bodyK, p.y + 12 * bodyK, (p.character === "bebe-stive" ? 24 : 18) * bodyK * shadowScale, 8.5 * bodyK * shadowScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + 3 * bodyK, p.y + 12 * bodyK, (p.character === "bebe-stive" ? 19 : 18) * bodyK * shadowScale, 8.5 * bodyK * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     if (this.fxHigh() && !dogShadow) {
@@ -9398,7 +9398,7 @@ export class Game {
     ctx.globalAlpha = 0.55;
     ctx.lineWidth = 2 * bodyK;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 6 * bodyK, (dogShadow ? 18 : p.character === "bebe-stive" ? 30 : 23) * bodyK, (dogShadow ? 11.5 : p.character === "bebe-stive" ? 19 : 15) * bodyK, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 6 * bodyK, (dogShadow ? 15 : p.character === "bebe-stive" ? 24 : 23) * bodyK, (dogShadow ? 9.5 : p.character === "bebe-stive" ? 15 : 15) * bodyK, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.globalAlpha = 1;
     if (p.reward > 0) {
@@ -10453,21 +10453,27 @@ export class Game {
     );
     if (this.mirrored) ctx.rotate(Math.PI);
     // pulinho da corrida + inclinação pra onde tá correndo,
-    // igual ao jeito de andar do vídeo de referência
+    // igual ao jeito de andar dos vídeos que o dono mandou
+    // (b20270101-15): o corpo GINGA de um lado pro outro a
+    // cada passo — o Bebê com o gingado curtinho de bebê
+    // correndo com o fuzil nos dois braços, o Cão balançando
+    // o tronco estreito inclinado pra direção da corrida.
+    // O vídeo grande é só referência do MOVIMENTO, não do
+    // tamanho (correção do dono: "não deixar o personagem
+    // grande")
     ctx.translate(0, -bob * 0.95 + 8);
     ctx.rotate(
       clamp(vxLocal / 440, -1, 1) * (bebe ? 0.18 : 0.34) * blend +
         clamp(vyLocal / 440, -1, 1) * 0.03 * blend +
-        Math.sin(phase) * 0.04 * blend,
+        Math.sin(phase) * (bebe ? 0.085 : 0.055) * blend,
     );
-    // b20270101-8 (dono mandou os recortes e disse "olha a
-    // diferença", pedindo pra continuar tentando): no
-    // tamanho da -7 os detalhes sumiam e o Cão virava um
-    // branquinho sem focinho. Os dois voltam ~30% maiores,
-    // com cabeça/focinho/olhos exagerados igual às imagens
-    // de referência — é o traço grande que faz reconhecer
-    // no celular, mesmo longe na arena
-    const K = bebe ? 1 : 1.04;
+    // b20270101-15 (correção do dono: NÃO deixar o
+    // personagem grande — o vídeo ampliado era só pra ver
+    // o jeito de andar; manter o tamanho menor que ele já
+    // tinha aprovado, com os olhos normais): os dois
+    // voltam ~20% menores que a -14, no tamanho da arena
+    // dos vídeos dele, sem cabeça/olhos exagerados
+    const K = bebe ? 0.8 : 0.84;
     ctx.scale(K, K);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -10540,8 +10546,10 @@ export class Game {
       );
       gunAngle = horiz + clamp(d, -0.8, 0.8);
     }
-    // balanço da cabeça a cada passo (contra o corpo)
-    const headTilt = Math.sin(phase + 0.6) * 0.05 * blend;
+    // cabeça firme contra o gingado do corpo, igual aos
+    // vídeos: o corpo balança a cada passo e a cabeça
+    // compensa pro outro lado, sem ficar torta junto
+    const headTilt = -Math.sin(phase) * (bebe ? 0.07 : 0.045) * blend;
     const headBob = Math.abs(Math.cos(phase)) * 2.2 * blend;
 
     ctx.save();
@@ -10584,9 +10592,12 @@ export class Game {
       const footX = sideView
         ? Math.sin(sPhase) * (bebe ? 15 : 8.5) * blend +
           side * (bebe ? 6 : 3.5) * (1 - blend)
-        : bebe
-          ? side * 13 + Math.sin(sPhase) * 2.6 * blend
-          : side * 5.6 + Math.sin(sPhase) * 1.6 * blend;
+        : // de frente/costas o pé que levanta cruza um
+          // pouquinho pra dentro, igual ao passinho dos
+          // vídeos (gingado), e o que apoia fica aberto
+          bebe
+          ? side * 13 - side * lift * 3.2 + Math.sin(sPhase) * 2.6 * blend
+          : side * 5.6 - side * lift * 1.6 + Math.sin(sPhase) * 1.6 * blend;
       const footY = (bebe ? 41 : 43) - lift * (sideView ? 11 : bebe ? 13 : 15);
       const kneeX = sideView
         ? footX * 0.5 + Math.max(0, Math.sin(sPhase)) * 8 * blend
@@ -10709,9 +10720,10 @@ export class Game {
       ctx.save();
       ctx.translate(0, -headBob);
       ctx.rotate(headTilt);
-      // cabeça exagerada igual às imagens (b20270101-8):
-      // é ela que ocupa quase metade do personagem
-      ctx.scale(1.17, 1.03);
+      // cabeça grandona do Bebê, mas sem exagero
+      // (b20270101-15, correção do dono: tamanho menor e
+      // olhos normais, igual ao que ele já tinha aprovado)
+      ctx.scale(1.02, 0.98);
       // orelhinhas na altura do meio da cabeça: de frente
       // e de costas dos dois lados; de lado só a de trás,
       // porque a cara tá virada pra direção da corrida
@@ -10770,18 +10782,21 @@ export class Game {
       const lookX = clamp(Math.cos(aimLocal) * facing, -1, 1) * 3.4;
       const lookY = clamp(Math.sin(aimLocal), -1, 1) * 2;
       const eyeSpots: [number, number][] = sideView
-        ? [[7, -30], [23, -39]]
-        : [[-11, -35], [11, -35]];
+        ? [[6, -30], [20, -38]]
+        : [[-9.5, -35], [9.5, -35]];
       for (const [ex, ey] of eyeSpots) {
         ctx.fillStyle = "#ffffff";
         ctx.lineWidth = 2.1;
         ctx.beginPath();
-        ctx.ellipse(ex + lookX * 0.4, ey + lookY * 0.4, 10.6, 12.2, 0, 0, Math.PI * 2);
+        // olhos NORMAIS (b20270101-15): sem o olhão
+        // exagerado das rodadas de deixar igual à foto
+        // ampliada
+        ctx.ellipse(ex + lookX * 0.4, ey + lookY * 0.4, 8.2, 9.6, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = ink;
         ctx.beginPath();
-        ctx.arc(ex + lookX * 2.5, ey + 1.5 + lookY, 2.4, 0, Math.PI * 2);
+        ctx.arc(ex + lookX * 2.2, ey + 1.5 + lookY, 2, 0, Math.PI * 2);
         ctx.fill();
       }
       // sobrancelha brava inclinada (de lado, sobre os
@@ -10790,15 +10805,15 @@ export class Game {
       ctx.lineWidth = 3;
       ctx.beginPath();
       if (sideView) {
-        ctx.moveTo(-3, -46);
-        ctx.lineTo(13, -42);
-        ctx.moveTo(15, -54);
-        ctx.lineTo(31, -50);
+        ctx.moveTo(-2, -45);
+        ctx.lineTo(12, -41.5);
+        ctx.moveTo(13, -52);
+        ctx.lineTo(27, -48.5);
       } else {
-        ctx.moveTo(faceX - 17, -51);
-        ctx.lineTo(faceX - 2, -45.5);
-        ctx.moveTo(faceX + 17, -51);
-        ctx.lineTo(faceX + 2, -45.5);
+        ctx.moveTo(faceX - 15, -50);
+        ctx.lineTo(faceX - 2, -45);
+        ctx.moveTo(faceX + 15, -50);
+        ctx.lineTo(faceX + 2, -45);
       }
       ctx.stroke();
       // narizinho e boquinha emburrada; de lado o nariz
@@ -12610,12 +12625,12 @@ export class Game {
     const bw =
       p.character === "cao-brian"
         ? this.opts.mode === "local"
-          ? 50
-          : 46
+          ? 44
+          : 40
         : p.character === "bebe-stive"
           ? this.opts.mode === "local"
-            ? 68
-            : 62
+            ? 56
+            : 52
           : this.opts.mode === "local"
             ? 62
             : 56;
@@ -12625,10 +12640,11 @@ export class Game {
     // da cabeça, sem flutuar longe do personagem
     const upright =
       p.character === "bebe-stive" || p.character === "cao-brian";
-    // b20270101-9: barra coladinha ACIMA da cabeça dos dois,
-    // igual às imagens do dono, sem cobrir os olhos
+    // b20270101-15: os dois menores de novo (correção do
+    // dono), barra coladinha acima da cabeça sem cobrir
+    // os olhos, descendo junto do novo tamanho
     const uprightLift =
-      p.character === "bebe-stive" ? 54.5 : p.character === "cao-brian" ? 37.5 : 34;
+      p.character === "bebe-stive" ? 42 : p.character === "cao-brian" ? 30 : 34;
     const by =
       p.y + this.up() * (p.r + uprightLift) - (this.mirrored ? 0 : 8);
     ctx.fillStyle = "rgba(2,6,23,.78)";
