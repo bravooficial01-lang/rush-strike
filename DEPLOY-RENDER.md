@@ -1001,3 +1001,28 @@ anteriores: código inteiro num commit só (nunca
 conferir SHA no repo, Manual Deploy do dono e só dizer
 que atualizou com `/health`, `buildInfo` e rodapé em
 `b20270101-12`.
+
+
+## b20270101-13 — vídeo novo do Cão + fidelidade dos dois (publicar)
+
+Dono mandou vídeo novo do Cão Brian na arena e pediu pra
+não parar até deixar os dois idênticos às referências.
+Quadros do vídeo comparados com o desenho atual: Cão
+inclinando o corpo inteiro na direção da corrida,
+focinho curto, cabeça quadradinha, de costas corpo
+comprido/vertical com braços curtos ao lado do tronco,
+coleira vermelha grossa e curva bem visível, sola da
+patinha aparecendo, sombra marcada e pistolinha do
+lado sem cobrir o corpo; Bebê de cabeça mais larga que
+alta, olhos grandes em diagonal de lado com pupila na
+borda, macacão vermelho de botões brancos, calça azul
+e fuzil no peito com os dois braços e dedos no
+guarda-mão. Só desenho; conta, rank, XP, dano,
+velocidade, músicas e gemido intactos; sem migração
+nova; v1.0 visível igual. Publicar igual às anteriores:
+código inteiro num commit só (nunca
+`package.json`/`bun.lock`/`sdk/`; marcador do
+`server/src/index.ts`/`/health` pra `b20270101-13`),
+conferir SHA no repo, Manual Deploy do dono e só dizer
+que atualizou com `/health`, `buildInfo` e rodapé em
+`b20270101-13`.

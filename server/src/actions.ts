@@ -196,7 +196,7 @@ import {
 // valendo só a senha certa; nome parecido não ganha nada.
 // Ele entra logo depois do deploy, sem compartilhar o
 // link antes, porque a janela fecha no primeiro Entrar.
-const BUILD_MARKER = "b20270101-12";
+const BUILD_MARKER = "b20270101-13";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,

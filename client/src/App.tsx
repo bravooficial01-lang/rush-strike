@@ -883,13 +883,26 @@ const FIELDS = actionFields<typeof Actions>();
 // manga virar faixa atravessada, e sem a linha que
 // atravessava a nuca. Só desenho: conta, rank, XP, dano,
 // velocidade, músicas e gemido intactos; sem migração.
+// b20270101-13 (dono mandou vídeo novo do Cão Brian e
+// pediu pra não parar até deixar os dois idênticos):
+// quadros do vídeo comparados com o desenho — Cão
+// inclinando o corpo inteiro na direção da corrida,
+// focinho curto, de costas braços curtos ao lado do
+// tronco, coleira vermelha grossa e curva no meio do
+// corpo, sola da patinha aparecendo e pistolinha do
+// lado sem cobrir o corpo; Bebê de cabeça mais larga
+// que alta igual à imagem, olhos em diagonal de lado
+// com pupila na borda, dedos no guarda-mão do fuzil e
+// macacão de costas sem quadrado de bolso. Só desenho:
+// conta, rank, XP, dano, velocidade, músicas e gemido
+// intactos; sem migração nova.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-12";
+const BUILD_MARKER = "b20270101-13";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
