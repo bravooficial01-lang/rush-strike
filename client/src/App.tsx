@@ -802,13 +802,32 @@ const FIELDS = actionFields<typeof Actions>();
 // atira — sem atirar, o braço de trás volta a balançar
 // correndo igual ele pediu antes. Só desenho dos dois:
 // conta, rank, dano, velocidade e músicas intactos.
+// b20270101-8 (dono mandou os recortes da partida, disse
+// "olha a diferença" e mandou continuar tentando): no
+// tamanho da -7 os detalhes sumiam no celular. Cão Brian
+// e Bebê Stive ~30% maiores na partida, com os traços que
+// fazem reconhecer de longe igual às imagens — Cão de
+// focinho comprido projetado pra frente com o nariz preto
+// enorme na ponta (de frente, focinho no meio da cara com
+// o nariz grandão), olhos juntinhos no topo, orelhas
+// caídas, coleira vermelha grossa com medalha dourada,
+// corpo branquinho estreito, bracinhos finos e patinhas
+// compridas; Bebê de cabeça ainda maior em proporção,
+// olhos grandões de pálpebra caída, sobrancelha brava,
+// camiseta amarela, macacão vermelho de botão branco,
+// calça azul e o fuzil preto comprido das imagens
+// segurado com os DOIS braços o tempo todo, balançando
+// com a corrida e dando o tranco do recuo. Lado/frente/
+// costas continuam virando com a direção da corrida. Só
+// desenho dos dois: conta, rank, dano, velocidade, músicas
+// e gemido intactos.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-7";
+const BUILD_MARKER = "b20270101-8";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -1032,7 +1051,7 @@ const VISUALS: Visual[] = [
     id: "bebe-stive",
     name: "Bebê Stive",
     short: "Stive",
-    desc: "Bebê inventor de cabeça grandona e pistola de raios.",
+    desc: "Bebê de cabeça grandona segurando o fuzil com os dois braços.",
     rarity: "ÉPICA",
     unlockPoints: 2900,
     unlockRank: "Diamante",

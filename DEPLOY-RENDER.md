@@ -849,3 +849,45 @@ partida com o Cão Brian e com o Bebê Stive, corre pros
 lados, pra baixo e pra cima conferindo lado/frente/
 costas, o nariz/coleira do Cão, a calça azul e o botão
 branco do Bebê e os dois braços dele na arma atirando.
+
+## b20270101-8 — Cão/Bebê maiores e reconhecíveis (publicar)
+
+Dono testou a b20270101-7, mandou os recortes da partida,
+disse "olha a diferença", mandou continuar tentando e
+autorizou publicar ("Pública"). Correção: no tamanho da
+-7 os detalhes sumiam no celular e o Cão virava um
+branquinho sem focinho. Cão Brian e Bebê Stive ~30%
+maiores na partida, com os traços exagerados das imagens
+de referência — Cão de focinho comprido projetado pra
+frente com o nariz preto enorme na ponta (de frente,
+focinho no meio da cara com o nariz grandão), olhos
+juntinhos no topo, orelhas caídas, coleira vermelha
+grossa com medalha dourada, corpo branquinho estreito,
+bracinhos finos e patinhas compridas; Bebê de cabeça
+ainda maior em proporção, olhos grandões de pálpebra
+caída, sobrancelha brava, camiseta amarela, macacão
+vermelho de botão branco, calça azul e o fuzil preto
+comprido das imagens segurado com os DOIS braços o tempo
+todo, balançando com a corrida e dando o tranco do
+recuo. Lado/frente/costas continuam virando com a
+direção da corrida e os braços continuam balançando ao
+correr. Só desenho dos dois: conta, rank, dano,
+velocidade, músicas e gemido intactos; sem migração nova
+(`drizzle/` segue até a `0051`).
+
+O dono autorizou publicar em 2027-01-01 ("Pública"):
+enviar o código inteiro pro GitHub num commit só (regra
+acima, nunca `package.json`/`bun.lock`/`sdk/` da Muse;
+no repo, trocar também o marcador do
+`server/src/index.ts`/`/health` pra `b20270101-8`,
+mantendo o resto igual), conferir tamanho/SHA no repo
+(inclusive `drizzle/` até a `0051` e
+`drizzle/meta/_journal.json`), mandar o link do Render
+pro dono permitir/acompanhar o Manual Deploy e só dizer
+que atualizou quando `/health`, `buildInfo` E o rodapé
+no celular mostrarem `b20270101-8`. Aí ele entra numa
+partida com o Cão Brian e com o Bebê Stive, corre pros
+lados, pra baixo e pra cima conferindo lado/frente/
+costas, o focinho/nariz/coleira do Cão, a cabeça/olhos/
+fuzil com os dois braços do Bebê e o tamanho maior dos
+dois.
