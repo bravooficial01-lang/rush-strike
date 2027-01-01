@@ -196,7 +196,7 @@ import {
 // valendo só a senha certa; nome parecido não ganha nada.
 // Ele entra logo depois do deploy, sem compartilhar o
 // link antes, porque a janela fecha no primeiro Entrar.
-const BUILD_MARKER = "b20270101-1";
+const BUILD_MARKER = "b20270101-2";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
@@ -3348,7 +3348,6 @@ const OWNER_PASSWORD_CLAIM_CODE_HASH =
 // prova de verdade (senha certa, chave validada, token do
 // aparelho agora salvo no celular).
 const OWNER_BROKEN_CLAIM_UNTIL_MS = 1798945199000; // 2027-01-02 23:59:59 -03
-const OWNER_BROKEN_CLAIM_MARK = "claim:danielserra:2026-12-31-conta-quebrada";
 // b20261231-6 (print das 10:58, já na b5): marca nova,
 // mesma janela curta, só ENTRAR, só nome EXATO dele e só no
 // estado quebrado de verdade: nenhuma linha da conta com
@@ -6607,20 +6606,9 @@ export const Actions = {
         db.select().from(schema.profiles),
         db.select().from(schema.players),
       ]);
-      const ownerLocalRow = profileRows
-        .filter((a) => isOwnerProfileName(a.name))
-        .sort((a, b) => pointsOf(b, "bot") - pointsOf(a, "bot"))[0];
-      const ownerLocal = ownerLocalRow
-        ? {
-            pointsBot: pointsOf(ownerLocalRow, "bot"),
-            pointsOnline: normalizePoints(ownerLocalRow.points),
-            xp: ownerLocalRow.xp,
-            character: ownerLocalRow.setCharacter,
-            verified: ownerLocalRow.verified === 1,
-            playerId: ownerLocalRow.playerId,
-            hasPassword: ownerLocalRow.passwordHash !== null,
-          }
-        : null;
+      // b20270101-2: diagnóstico público não devolve dados
+      // da conta do dono (pontos/XP/ID/senha) pra ninguém
+      const ownerLocal = null;
       if (!allowed) {
         const mirror = neonMirrorState();
         return {
@@ -6668,7 +6656,7 @@ export const Actions = {
         remoteProfiles: probe.remoteProfiles,
         remotePlayers: probe.remotePlayers,
         ownerLocal,
-        ownerRemote: probe.owner,
+        ownerRemote: null,
       };
     },
   }),
@@ -8476,6 +8464,14 @@ export const Actions = {
         !ownerMarks.has(OWNER_BROKEN_CLAIM_B9_MARK) &&
         !ownerMarks.has(OWNER_BROKEN_CLAIM_B10_MARK) &&
         playersHashRows.length === 0 &&
+        // b20270101-2 (auditoria de segurança): nome público
+        // sozinho NÃO reivindica mais a conta do dono nem no
+        // servidor vazio — exige prova de posse de verdade:
+        // chave salva validada dele, token do aparelho dele
+        // ou o código secreto de recuperação
+        (keyProofForName ||
+          tokenProof ||
+          (await ownerRecoveryCodeOk(args.recoveryCode))) &&
         !mirrorNow.misconfigured &&
         !mirrorNow.pullFailed &&
         !mirrorNow.pullPending &&

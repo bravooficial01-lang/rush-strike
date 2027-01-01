@@ -1166,7 +1166,6 @@ export function mergeMirrorRow(
     ? PROGRESS_COLUMNS.filter((c) => c !== "wins" && c !== "losses")
     : PROGRESS_COLUMNS;
   const localDominates = progressDominates(local, remote, dominanceCols);
-  const remoteDominates = progressDominates(remote, local, dominanceCols);
   const base =
     remoteAt > localAt && (!localDominates || ownerRecovery)
       ? { ...remote }

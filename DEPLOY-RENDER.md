@@ -643,3 +643,33 @@ dizer que atualizou quando `/health`, `buildInfo` E o
 rodapé no celular mostrarem `b20270101-1`. Aí ele entra
 numa partida, anda com o joystick e confere a corrida
 com poeira nos pés em qualquer personagem.
+
+## b20270101-2 — personagem maior e reconhecível (publicar)
+
+Dono testou a b20270101-1 e disse "Não ficou parecido":
+o personagem continuava pequeno. Depois pediu menor que
+a referência grande, mas maior e reconhecível que o
+antigo pequeno. Correção: personagem na partida ~1,5x
+maior; Bebê Stive e Cão Brian em pé de frente igual às
+fotos (cabeça grande, macacão vermelho/camiseta amarela,
+coleira vermelha com medalha), correndo com perna e
+braço, pulinho, inclinação e poeira, arma apontando pra
+mira; escudo e barra de vida acompanham o novo tamanho.
+Auditoria de segurança fechou também o resgate sem prova
+da b10: nome público sozinho não reivindica mais a conta
+do dono — exige chave salva validada, token do aparelho
+dele ou código secreto de recuperação; e o
+persistenceInfo público não devolve mais dados da conta
+do dono. Sem migração nova (`drizzle/` segue até a
+`0051`), músicas e gemido intactos.
+
+Publicar igual às anteriores: código inteiro num commit
+só (regra acima, nunca `package.json`/`bun.lock`/`sdk/`
+da Muse; no repo, trocar também o marcador do
+`server/src/index.ts`/`/health` pra `b20270101-2`,
+mantendo o resto igual), conferir tamanho/SHA no repo,
+mandar o link do Render pro dono permitir/acompanhar o
+Manual Deploy e só dizer que atualizou quando `/health`,
+`buildInfo` E o rodapé no celular mostrarem
+`b20270101-2`. Aí ele entra numa partida com o Bebê
+Stive e confere o tamanho e a corrida.
