@@ -1026,3 +1026,23 @@ código inteiro num commit só (nunca
 conferir SHA no repo, Manual Deploy do dono e só dizer
 que atualizou com `/health`, `buildInfo` e rodapé em
 `b20270101-13`.
+
+## b20270101-14 — fidelidade dos dois conferida em prévia (publicar)
+
+Rodada com calma a partir da b13, comparando imagem e
+vídeo do Cão Brian e do Bebê Stive em lado/frente/costas,
+correndo e atirando, em prévia do desenho real no
+tamanho do celular: Bebê de orelhinha pequena, olhos bem
+abertos com sobrancelha brava por cima, macacão curto
+de um botão branco grande, calça azul na cintura,
+pernas abertas e fuzil em diagonal no peito de frente/
+costas; Cão de focinho curto, olhos menores com
+pálpebra caída, braços curtos/grossos e rabinho curto.
+Só desenho; conta, rank, XP, dano, velocidade, músicas
+e gemido intactos; sem migração nova; v1.0 visível
+igual. Publicar igual às anteriores: código inteiro num
+commit só (nunca `package.json`/`bun.lock`/`sdk/`;
+marcador do `server/src/index.ts`/`/health` pra
+`b20270101-14`), conferir SHA no repo, Manual Deploy do
+dono e só dizer que atualizou com `/health`, `buildInfo`
+e rodapé em `b20270101-14`.

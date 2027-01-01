@@ -896,13 +896,31 @@ const FIELDS = actionFields<typeof Actions>();
 // macacão de costas sem quadrado de bolso. Só desenho:
 // conta, rank, XP, dano, velocidade, músicas e gemido
 // intactos; sem migração nova.
+// b20270101-14 (dono pediu 1 hora tentando sem parar,
+// comparando imagem/vídeo dos dois em lado/frente/costas
+// no tamanho do celular): Bebê de orelhinha pequena
+// encostada, poucos fiozinhos, olhos bem abertos com a
+// sobrancelha brava por cima (sem pálpebra caída),
+// queixo mais achatado, macacão vermelho mais curto com
+// UM botão branco grande no meio, calça azul aparecendo
+// na cintura, pernas mais abertas de frente/costas e o
+// fuzil atravessado em diagonal no peito de frente/
+// costas (não vira mais barra vertical tampando o corpo
+// mirando pra baixo/cima; mira e bala na direção de
+// verdade). Cão de focinho curto e rombudo de lado com
+// nariz preto enorme, olhos menores com pálpebra caída,
+// orelha caída encostada, quadril mais largo que o
+// ombro, braços mais curtos e grossos com a patinha na
+// altura da barriga, pernas mais grossas e rabinho
+// curto. Só desenho: conta, rank, XP, dano, velocidade,
+// músicas e gemido intactos; sem migração nova.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-13";
+const BUILD_MARKER = "b20270101-14";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
