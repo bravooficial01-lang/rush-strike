@@ -762,6 +762,26 @@ const FIELDS = actionFields<typeof Actions>();
 // dobra o cotovelo e dá o tranco do recuo ao atirar —
 // sempre do lado do corpo, sem ir pro rosto. Só desenho:
 // conta, rank, dano, velocidade e músicas intactos.
+// b20270101-6 (dono pediu "coloca pra movimentar o braço
+// quando corre", só Bebê Stive e Cão Brian, e depois
+// mandou o vídeo pedindo "lado frente e costa" igual a
+// ele virando de direção): os dois braços dos dois
+// balançam bem visível no ritmo da corrida — o de trás
+// com balanço maior, mão subindo ao ir pra frente e
+// desenhado por cima do corpo (antes sumia atrás do
+// tronco no meio do balanço), e o da arma indo pra
+// frente e pra trás a cada passada ao contrário do de
+// trás (antes só subia e descia um pouquinho),
+// diminuindo o balanço ao mirar pra cima pra nunca ir pro
+// rosto. Parado não balança. E os dois viram com a
+// direção da corrida igual ao vídeo: correndo de lado
+// mostram o perfil, correndo pra baixo mostram a frente
+// e correndo pra cima mostram as costas (Bebê de nuca e
+// bolso do macacão, Cão de nuca, coleira atrás e rabinho
+// no meio), com pernas e braços acompanhando cada vista;
+// parado mantém a última vista e na diagonal não pisca.
+// Só desenho: conta, rank, dano, velocidade e músicas
+// intactos.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada

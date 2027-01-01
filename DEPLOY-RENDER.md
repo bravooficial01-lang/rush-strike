@@ -773,3 +773,39 @@ no celular mostrarem `b20270101-5`. Aí ele entra numa
 partida com o Bebê Stive e com o Cão Brian e confere o
 tamanho, a cabeça, o nariz e os dois braços do Bebê se
 mexendo andando e atirando.
+
+## b20270101-6 — braços correndo + lado/frente/costas (publicar)
+
+Dono pediu "coloca pra movimentar o braço quando corre",
+só no Bebê Stive e no Cão Brian, mandou o vídeo de
+referência pedindo "pega os lados dele" / "lado frente e
+costa" e autorizou publicar ("Pública"). Correção: os
+dois braços dos dois balançam bem visível no ritmo da
+corrida (o de trás com balanço maior por cima do corpo e
+o da arma indo pra frente e pra trás a cada passada, ao
+contrário do de trás, sem ir pro rosto mirando pra cima;
+parado não balança) e os dois viram com a direção da
+corrida igual ao vídeo: de lado mostram o perfil,
+correndo pra baixo mostram a frente e correndo pra cima
+mostram as costas (Bebê de nuca e bolso do macacão, Cão
+de nuca, coleira atrás sem medalha e rabinho no meio),
+com pernas e braços acompanhando cada vista. Parado
+mantém a última vista e na diagonal não pisca. Só
+desenho: conta, rank, dano, velocidade, músicas e gemido
+intactos; sem migração nova (`drizzle/` segue até a
+`0051`).
+
+O dono autorizou publicar em 2027-01-01 ("Pública"):
+enviar o código inteiro pro GitHub num commit só (regra
+acima, nunca `package.json`/`bun.lock`/`sdk/` da Muse;
+no repo, trocar também o marcador do
+`server/src/index.ts`/`/health` pra `b20270101-6`,
+mantendo o resto igual), conferir tamanho/SHA no repo
+(inclusive `drizzle/` até a `0051` e
+`drizzle/meta/_journal.json`), mandar o link do Render
+pro dono permitir/acompanhar o Manual Deploy e só dizer
+que atualizou quando `/health`, `buildInfo` E o rodapé
+no celular mostrarem `b20270101-6`. Aí ele entra numa
+partida com o Bebê Stive e com o Cão Brian, corre pros
+lados, pra baixo e pra cima conferindo lado/frente/
+costas e os braços se mexendo quando corre.
