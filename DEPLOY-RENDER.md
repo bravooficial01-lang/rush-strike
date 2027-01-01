@@ -976,3 +976,28 @@ código inteiro num commit só (nunca
 conferir SHA no repo, Manual Deploy do dono e só dizer
 que atualizou com `/health`, `buildInfo` e rodapé em
 `b20270101-11`.
+
+
+## b20270101-12 — refinamento com calma dos dois (publicar)
+
+Dono pediu pra ficar 1 hora tentando deixar igual e não
+mandar versão apressada. Refinamento a partir da b11,
+conferido em prévia rasterizada do desenho real do
+`game.ts` (lado/frente/costas e tamanho de celular):
+barra de vida acima da cabeça sem cobrir os olhos, os
+dois maiores e legíveis, Cão estreito/comprido de costas
+com coleira vermelha no pescoço e medalha dourada,
+focinho mais curto com nariz preto grande, olhos
+redondos e braços pendurados/balançando; Bebê de cabeça
+oval enorme arredondada, olhos grandes, fiozinhos
+curtos, macacão vermelho de botões brancos, calça azul,
+tênis claros e fuzil preto no peito com os dois braços,
+sem linha atravessando a nuca. Só desenho; conta, rank,
+XP, dano, velocidade, músicas e gemido intactos; sem
+migração nova; v1.0 visível igual. Publicar igual às
+anteriores: código inteiro num commit só (nunca
+`package.json`/`bun.lock`/`sdk/`; marcador do
+`server/src/index.ts`/`/health` pra `b20270101-12`),
+conferir SHA no repo, Manual Deploy do dono e só dizer
+que atualizou com `/health`, `buildInfo` e rodapé em
+`b20270101-12`.
