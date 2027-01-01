@@ -1089,3 +1089,28 @@ inteiro num commit só (nunca
 conferir SHA no repo, Manual Deploy do dono e só dizer
 que atualizou com `/health`, `buildInfo` e rodapé em
 `b20270101-16`.
+
+## b20270101-17 — tamanho menor + só o andar dos vídeos (publicar)
+
+Correção do dono ("Não deixa grande eu só quero que tu
+pega a referência do jeito que ele anda") e ordem de
+publicar ("Pública"): desfaz o tamanho grande da b16 —
+Bebê Stive e Cão Brian voltam ao tamanho menor já
+aprovado na arena (~20% menores), Bebê com cabeça e
+olhos em proporção normal, sem olhão exagerado e sem o
+esticão vertical do Cão. Dos vídeos fica só o jeito de
+andar/correr: gingado do corpo a cada passo, braços
+balançando ao contrário das pernas, pulinho, cabeça
+firme compensando o gingado, pé cruzando um pouquinho
+pra dentro de frente/costas e lado/frente/costas
+virando com a direção da corrida. Barra de vida, sombra
+e anel da base descem junto do tamanho. Só
+desenho/animação; conta, rank, XP, dano, velocidade,
+músicas e gemido intactos; sem migração nova; v1.0
+visível igual. Publicar igual às anteriores: código
+inteiro num commit só (nunca
+`package.json`/`bun.lock`/`sdk/`; marcador do
+`server/src/index.ts`/`/health` pra `b20270101-17`),
+conferir SHA no repo, Manual Deploy do dono e só dizer
+que atualizou com `/health`, `buildInfo` e rodapé em
+`b20270101-17`.
