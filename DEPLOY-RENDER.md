@@ -1138,3 +1138,27 @@ que atualizou com `/health`, `buildInfo` e rodapé em
 Perspectiva de cima também: corpo encurtado na vertical,
 topo da cabeça e costas predominando de costas/frente,
 patinhas embaixo/lados, sombra deslocada.
+
+## b20270101-19 a b20270101-40 — personagens por sprite + X1 Local (publicar)
+
+Rodadas aprovadas pelo dono em previa: Bebê Stive e Cão Brian
+usando o desenho aprovado como sprite (frente/costas/lado),
+braços segurando a arma pra frente, braços menores, costas com
+braços virados pra lá, pé andando nos dois na velocidade do
+jogo, Soldado Humano removido (só Bebê Stive e Cão Brian) e
+botões do X1 Local corrigidos (estavam gigantes/esticados).
+Marcador b20270101-40 nos três lugares. Sem migração nova
+(drizzle até 0051); conta/rank/XP/dano/músicas/gemido intactos;
+v1.0 visível igual.
+
+ATENÇÃO assets: os 6 sprites webp novos não sobem como binário
+pelo envio de snapshot (só texto). No repo eles vão como
+módulos de texto `client/src/assets/*-data.ts` (data URI do
+webp aprovado) e o `client/src/game.ts` do repo importa
+desses módulos. No espaço da Muse os webp continuam em
+`client/src/assets/*.webp` e o game.ts importa deles. Todo
+envio futuro precisa repetir essa troca no staging, senão o
+build do Render quebra por asset faltando. Nunca enviar
+`package.json`/`bun.lock`/`sdk/` daqui. Conferir SHA no repo,
+Manual Deploy do dono e só dizer que atualizou com /health,
+buildInfo e rodapé em b20270101-40.

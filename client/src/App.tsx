@@ -49,6 +49,10 @@ import {
   savedGame,
   type SavedProfile,
 } from "./saved-profile";
+import menuWallpaper from "./assets/menu-wallpaper.webp";
+import menuHero from "./assets/menu-hero.webp";
+import { bebeStiveImg } from "./bebe-stive-art";
+import { caoBrianImg } from "./cao-brian-art";
 
 const FIELDS = actionFields<typeof Actions>();
 // marcador visível da versão no menu: num print dá pra saber
@@ -975,31 +979,352 @@ const FIELDS = actionFields<typeof Actions>();
 // deslocada — nada de desenho de frente em pé colado.
 // Só desenho: conta, rank, XP, dano, velocidade, músicas
 // e gemido intactos; sem migração nova.
+// b20270101-19 (especificação do dono: coleção no mesmo
+// estilo visual da referência): identidade chibi cartoon
+// aplicada a TODOS os personagens da partida — cabeça
+// grande, corpo pequeno e largo visto de cima, olhos
+// grandes expressivos com brilho/sobrancelha, mãos e pés
+// pequenos, luz/sombra suaves de acabamento profissional.
+// Soldados, Ninja, gatos, Panda, Raposa e Robô ganharam
+// cabeça maior e proporção larga/curta igual à do Cão/
+// Bebê; cada um mantém roupa, cores e acessórios próprios.
+// É desenho no código aproximando o estilo, não modelo 3D.
+// Só desenho: conta, rank, XP, dano, velocidade, músicas
+// e gemido intactos; sem migração nova.
+// b20270101-20 (dono viu a prévia da -19: "o cão brain
+// ta estranho" e "o braço do bebê STIVE ta estranho"):
+// Cão Brian redesenhado de costas/visto de cima igual à
+// referência dele — sem o achatamento que virava
+// panqueca/balde, cabeça quadradinha inteira, orelhinhas
+// coladas, coleira vermelha grossa no meio, corpo largo
+// e gordinho, patinhas curtas e rabinho embaixo, sem
+// rosto olhando pra câmera de costas. Bebê Stive com os
+// dois braços naturais segurando o fuzil colado no
+// peito: cabo no peito, mão de apoio perto no
+// guarda-mão, cotovelos dobrados pra baixo e fuzil um
+// pouco menor de frente/costas — sem braço comprido
+// atravessando o corpo nem cobrindo o rosto. Prévia
+// nova pra aprovação do dono antes de publicar. Só
+// desenho: conta, rank, XP, dano, velocidade, músicas e
+// gemido intactos; sem migração nova.
+// b20270101-21 (dono viu a prévia da -20: Cão Brian "ta
+// quase", mas "o bebê STIVE ta ruim ainda", de costas o
+// Cão "ta sem o rabinho" e "essas mãos redonda ta feio"):
+// Bebê Stive redesenhado visto de cima/cartoon 2D —
+// cabeça oval enorme deitada, olhos grandes bravos de
+// pálpebra caída juntinhos, fiozinhos só no topo, camisa
+// amarela, macacão vermelho com botão branco visível,
+// calça azul, perninhas curtas e grossas, tênis claros e
+// os dois braços naturais segurando o fuzil menor colado
+// no peito, sem cobrir o rosto. Mãos com dedos segurando
+// o fuzil (gatilho e apoio), sem bolinha redonda; patinha
+// do Cão ovalzinha com dedinhos. Cão Brian mantido como
+// estava, só ganhou o rabinho curto visível de costas.
+// Prévia nova pra aprovação do dono antes de publicar.
+// Só desenho: conta, rank, XP, dano, velocidade, músicas
+// e gemido intactos; sem migração nova.
+// b20270101-22 (dono viu a prévia da -21: "de lado ta
+// estranho o cão brian", Bebê de costas "segurando a
+// arma com o braço para trás" e Bebê de lado com a
+// "sobrancelha estranha"): Cão Brian de perfil
+// redesenhado visto de cima/cartoon 2D — focinho curto,
+// nariz preto grande na ponta, um olho com pálpebra,
+// orelha encostada na cabeça, coleira vermelha grossa
+// com a medalha no peito, corpo largo e gordinho,
+// bracinhos/patinhas curtos separados, rabinho visível
+// atrás e pistolinha menor perto do peito sem cobrir o
+// corpo; de costas os braços/patinhas virados pra
+// trás/lado do corpo vistos de cima, sem palma nem
+// dedinhos frontais (dono: "o braço de costa ta de
+// frente"); frente mantida como estava. Bebê
+// Stive de costas com os braços pra frente/lado do
+// corpo segurando o fuzil na direção da mira (cabo ao
+// lado da cabeça, braço de apoio sumindo atrás do
+// tronco e reaparecendo no guarda-mão, nunca braço pra
+// trás), nuca/cabeça oval vista de cima com fiozinhos e
+// orelhinhas laterais, camisa amarela, macacão vermelho
+// com alças cruzadas e bolso atrás, calça azul e tênis
+// claros. Sobrancelha do Bebê de lado curta e natural,
+// um traço em cima de cada olho. Os dois vistos de cima
+// em todas as vistas (dono: "faz os dois vistos de
+// cima"): perspectiva adaptada à câmera, topo da
+// cabeça/costas predominando conforme a direção, corpo
+// e perninhas encurtados pela perspectiva e braços na
+// direção certa, sem desenho de frente em pé colado.
+// Cão de costas na pose da referência dele ("assim que
+// é visto de cima"): corpo vertical visto de cima,
+// cabeça no topo, coleira vermelha no meio, patinha
+// alternando embaixo com a solinha aparecendo e sombra
+// marcada ao lado; Bebê na mesma perspectiva, com a
+// mesma sombra marcada. Prévia nova pra
+// aprovação do dono antes de publicar. Só desenho:
+// conta, rank, XP, dano, velocidade, músicas e gemido
+// intactos; sem migração nova.
+// b20270101-23 (dono viu a prévia da -22 e disse que só
+// o braço do Cão Brian de lado ainda estava estranho):
+// correção só nesse braço — curto e natural ao lado do
+// corpo visto de cima, cotovelo logo abaixo do peito,
+// patinha segurando a pistolinha pra frente na altura
+// do peito e balanço de corrida curtinho acompanhando
+// a patinha, sem braço torto/comprido atravessando o
+// corpo. Frente/costas do Cão e todas as vistas do
+// Bebê Stive mantidas como aprovadas. Prévia nova pra
+// aprovação do dono antes de publicar. Só desenho:
+// conta, rank, XP, dano, velocidade, músicas e gemido
+// intactos; sem migração nova.
+// b20270101-24 (dono circulou em verde o braço de trás
+// do Cão Brian de lado na prévia da -23: "ta bugado",
+// "esse braço era para estar do outro lado do corpo"):
+// de perfil o braço de trás agora é desenhado atrás do
+// tronco, escondido do outro lado do corpo — só a
+// pontinha da patinha espia atrás da silhueta quando
+// balança pra trás correndo, sem mãozinha frontal nem
+// dedinhos no lado visível. O braço que aparece de
+// lado é só o da frente, segurando a pistolinha.
+// Frente/costas do Cão e todas as vistas do Bebê Stive
+// mantidas como estavam. Prévia nova pra aprovação do
+// dono antes de publicar. Só desenho: conta, rank, XP,
+// dano, velocidade, músicas e gemido intactos; sem
+// migração nova.
+// b20270101-25 (dono viu a prévia da -24: "assim não é
+// olhando de cima"): Bebê Stive e Cão Brian redesenhados
+// de verdade pra câmera de cima em frente/lado/costas —
+// topo da cabeça predominando, ombros/costas largos,
+// corpo bem encurtado pela perspectiva, pernas/pés
+// pequenos aparecendo embaixo, braços saindo dos lados
+// na direção da mira e sombra comprida deslocada pro
+// lado. Prévia nova (também dentro da arena no tamanho
+// real) pra aprovação do dono antes de publicar. Só
+// desenho: conta, rank, XP, dano, velocidade, músicas e
+// gemido intactos; sem migração nova.
+// b20270101-26 (dono viu a prévia da -25 e pediu "deixa
+// o bebê STIVE menor"): Bebê Stive ~20% menor na
+// partida em frente/lado/costas, mantendo as proporções
+// aprovadas — cabeça grande, macacão vermelho de botão
+// branco, calça azul e os dois braços segurando o fuzil
+// — com sombra, anel da base e barra de vida
+// acompanhando o novo tamanho. Cão Brian sem mexer.
+// Prévia nova pra aprovação do dono antes de publicar.
+// Só desenho: conta, rank, XP, dano, velocidade,
+// músicas e gemido intactos; sem migração nova.
+// b20270101-27 (dono mandou o print da partida e pediu
+// "coloca pra ele ficar de costas antes quando começa a
+// partida"): no nascimento de cada rodada, em todos os
+// modos, quem tá embaixo já começa DE COSTAS mirando pra
+// cima pro adversário e quem tá em cima de frente mirando
+// pra baixo (no online espelhado o convidado, embaixo na
+// tela dele, também nasce de costas). Parado, a vista do
+// Bebê Stive/Cão Brian segue a mira em vez de nascer
+// sempre de frente; correndo continua seguindo a corrida.
+// Só direção inicial/desenho: controles, conta, rank, XP,
+// dano, velocidade, músicas e gemido intactos; sem
+// migração nova.
+// b20270101-29 (dono: "faz um personagem humano desse
+// estilo" e, com a referência correndo pra cima, "ainda
+// não tá olhando por cima"): personagem humano novo
+// (Soldado Humano, liberado desde o começo) no mesmo
+// cartoon visto de cima do Cão Brian e do Bebê Stive, e
+// os três redesenhados na silhueta da referência — corpo
+// estreito e vertical, cabeça no topo, coleira/roupa no
+// meio, um pé/pata alternando embaixo perto do centro e
+// sombra marcada ao lado — em frente/lado/costas, com
+// braços naturais e mão com dedos segurando a arma, sem
+// bolinha. Só os três personagens: nenhum removido volta.
+// Prévia na arena pra aprovação do dono antes de publicar
+// fora. Conta, rank, XP, dano, velocidade, músicas e
+// gemido intactos; sem migração nova.
+// b20270101-30 (dono mandou o turnaround e pediu "pega a
+// referência pra não ficar com bug", reforçando braço e
+// perna naturais): Soldado Humano redesenhado pela
+// referência — cabelo preto cacheado bem volumoso
+// cobrindo o topo da cabeça, moletom preto com capuz
+// (sem logo de marca), calça preta e tênis branco/preto
+// — visto de cima em frente/lado/costas conforme a
+// direção, andando/correndo com braços e pernas
+// naturais, sem membro torto, solto, do lado errado ou
+// atravessando o corpo. Cão Brian e Bebê Stive sem
+// mexer. Prévia pra aprovação do dono antes de publicar
+// fora. Conta, rank, XP, dano, velocidade, músicas e
+// gemido intactos; sem migração nova.
+// b20270101-31 (dono mandou print do X1 Local no Porto
+// Pirata: "o modo x1 local tá errado, a posição", depois
+// "nenhum dos dois está na visão de cima" e "Bebê Stive
+// tá estranho, não tá parecendo", com a referência do
+// corpinho): posições do X1 Local corrigidas — botões um
+// pouco menores, conjunto do polegar todo no canto de
+// cada um (tiro/escudo/granada/cura sem encostar um no
+// outro nem cair em cima do personagem), botões do
+// vermelho abaixo do placar, nascimento dos dois mais pra
+// dentro da arena, fora dos botões. Os dois vistos de
+// cima de verdade: corpo encurtado pela câmera e o
+// vermelho girado 180° igual aos botões dele, de costas
+// pro lado dele igual ao azul. Bebê Stive e Cão Brian
+// são o próprio desenho dos turnarounds que o dono
+// aprovou ("é só coloca lá", "como base nada", "sem
+// desenhar, só pegar o PNG e colocar lá"; do Cão:
+// "coloca no jogo esse"): PNG recortado frente/costas/
+// lado com fundo transparente como sprite direto na
+// partida, só escala, pulinho/inclinação do passo e a
+// arma do jogo na mão, sem redesenhar nada por cima.
+// Prévia da tela do
+// X1 Local e dos personagens pra aprovação do dono antes
+// de publicar fora. Conta, rank, XP, dano, velocidade,
+// músicas e gemido intactos; sem migração nova.
+// b20270101-32 (dono viu o vídeo da partida: "parece que
+// não tá segurando a arma", mão reta igual um pau; depois
+// pediu a pose do escudo): Bebê Stive e Cão Brian agora
+// seguram a arma de verdade em frente/lado/costas —
+// cotovelos dobrados pra fora/baixo, uma mão agarrando o
+// cabo e a outra a parte da frente, dedinhos por cima da
+// arma, cano visível na direção da mira (de costas a
+// pontinha aparece do lado da cabeça). Com o escudo
+// ligado, a mão de apoio sai da arma e vai pra frente
+// fazendo a parede (palma aberta, dedinhos espalhados e
+// brilho azul saindo da palma pra parede) e a arma fica
+// na outra mão; vale pros três personagens. A barrinha
+// azul em cima do escudo saiu (dono: "tira isso do
+// escudo, deixa sem"), sem mudar a vida/função dele.
+// Botões mais transparentes de padrão (45% visível, era
+// 70%; quem tava no padrão antigo cai no novo e quem
+// escolheu no editor mantém a escolha), ainda legíveis.
+// Prévia pra
+// aprovação do dono antes de publicar fora. Conta, rank,
+// XP, dano, velocidade, músicas e gemido intactos; sem
+// migração nova.
+// b20270101-33 (dono viu a prévia da -32: "braço ta
+// estranho bugado"): braço refeito sem membro torto/
+// solto/atravessando — o braço de cima é o do próprio
+// desenho aprovado e só o antebraço curto e fino dobra
+// da mãozinha do sprite até a mão agarrando a arma na
+// arma, mão do tamanho da do desenho com dedinhos por
+// cima do cabo. Arma sempre na frente do corpo, na
+// direção exata da mira, com as duas mãos agarrando
+// (cabo e parte da frente) em frente/lado/costas — de
+// costas o antebraço de apoio passa atrás do corpo e
+// só aparece saindo do lado até a arma. Escudo: mão de
+// apoio na frente fazendo a parede, arma na outra mão. Corrigido
+// também o ângulo da mira que passava de 180° girando e
+// virava arma/braço pro lado errado. Prévia ampliada
+// pra aprovação do dono antes de publicar fora. Conta,
+// rank, XP, dano, velocidade, músicas e gemido intactos;
+// sem migração nova. Nome "ESCUDO!" flutuante ao
+// ativar o escudo removido a pedido do dono, efeito
+// da parede mantido.
+// b20270101-34 (dono mandou a referência do Bebê de
+// lado segurando o fuzil e disse "assim"): arma colada
+// no peito/rosto nos personagens — coronha encostada no
+// ombro/bochecha, cano pra frente na mira, maior e rente
+// ao corpo, com as duas mãos agarrando de verdade (cabo
+// e guarda-mão, dedos enrolados por cima da arma). De
+// costas ela fica apoiada no ombro com o cano aparecendo
+// do lado da cabeça e as duas mãos visíveis na frente
+// segurando; as mãos saem dos pontos de pegada da própria
+// arma, então nunca flutuam nem descolam no coice. Vale
+// Bebê, Cão e Soldado Humano, frente/lado/costas; escudo
+// continua com a mão de apoio fazendo a parede. Prévia
+// pra aprovação do dono antes de publicar fora. Conta,
+// rank, XP, dano, velocidade, músicas e gemido intactos;
+// sem migração nova.
+// b20270101-35 (dono viu o vídeo da partida: "olha o
+// braço pra baixo, nem tá segurando a arma"): o braço
+// solto pra baixo era o bracinho pendurado do próprio
+// sprite do Bebê/Cão, que continuava aparecendo do lado
+// do corpo mesmo com o antebraço ligado na arma. Agora
+// os braços pendurados do sprite são apagados na
+// partida (sem mexer no arquivo do desenho aprovado) e
+// os dois braços são desenhados dobrados pra frente
+// agarrando a arma colada no peito — ombro no tronco,
+// cotovelo dobrado pra fora, uma mão no cabo e a outra
+// embaixo do guarda-mão, dedinhos por cima da arma —
+// em frente/lado/costas, parado ou correndo, nos três
+// personagens (Bebê, Cão e Soldado Humano). Saiu também
+// a cápsula branca atrás da arma, que fazia ela parecer
+// um pau solto. Escudo continua com a mão de apoio
+// fazendo a parede e a arma na outra mão. Prévia
+// ampliada frente/lado/costas pra aprovação do dono
+// antes de publicar fora. Conta, rank, XP, dano,
+// velocidade, músicas e gemido intactos; sem migração
+// nova.
+// b20270101-36 (dono viu a prévia da -35: "só os braços
+// que está muito grande, tá estranho"): braços e mãos
+// bem menores, proporcionais ao corpinho — braço de cima
+// e antebraço afinados, cotovelo mais colado no corpo,
+// palma/dedinhos/polegar encolhidos e mão do escudo
+// menor, só no Bebê Stive e no Cão Brian (o Soldado
+// Humano tá certinho, dono: não mexe), frente/lado/
+// costas. As mãos continuam nos
+// mesmos pontos de pegada da arma, agarrando igual.
+// Prévia ampliada pra aprovação do dono antes de
+// publicar fora. Conta, rank, XP, dano, velocidade,
+// músicas e gemido intactos; sem migração nova.
+// b20270101-37 (dono viu a prévia da -36 e marcou só a
+// vista de costas: "só aqui que tá bugado", e o Cão
+// igual): corrigida SÓ a vista de costas do Bebê Stive
+// e do Cão Brian — a arma sai do meio da nuca/costas e
+// fica apoiada no ombro, com o cano subindo ao lado da
+// cabeça sem cobrir ela; braços, arma e mãos são
+// desenhados atrás do corpo (estão na frente dele),
+// os braços vão pra frente, longe da câmera (dono:
+// "braços virados pra lá, não aparecendo dobrados pra
+// câmera; só pontinhas/mãos do lado"), então só
+// aparecem as pontinhas dos antebraços saindo de trás
+// do tronco e as mãozinhas pequenas agarrando o cabo
+// e o guarda-mão dos lados.
+// Palma do escudo de costas sobe ao lado da cabeça, sem
+// ficar pintada na nuca. Frente, lado e o Soldado
+// Humano (certinho, dono) sem mexer. Prévia ampliada
+// das costas dos dois pra aprovação do dono antes de
+// publicar fora. Conta, rank, XP, dano, velocidade,
+// músicas e gemido intactos; sem migração nova.
+// b20270101-38 (dono aprovou as costas da -37: "tá bom,
+// só faltou o pé andando"): pé andando nos três — as
+// perninhas do Bebê Stive e do Cão Brian são recortadas
+// do próprio desenho aprovado e alternam ao correr (um
+// pé apoia embaixo empurrando o chão, o outro levanta
+// mostrando a sola; de lado as duas abrem pra frente/
+// trás, a de trás um tom mais escura), parado ficam
+// exatamente no lugar do desenho. Soldado Humano com o
+// passo de lado mais aberto e o pé levantando mais alto.
+// O passo acompanha o deslocamento (fase pela distância
+// andada, ciclo um pouco mais longo): sem deslizar igual
+// estátua e sem ficar rápido demais. Prévia correndo
+// frente/lado/costas dos três pra aprovação do dono
+// antes de publicar fora. Conta, rank, XP, dano,
+// velocidade, músicas e gemido intactos; sem migração
+// nova.
+// b20270101-39 (dono: "Tira esse personagem ai, soldado
+// Humano"): Soldado Humano removido do jogo — sai da tela
+// Personagens, dos bots e do Duo, e quem tava com ele
+// equipado (ou vem de celular antigo no online) cai pro
+// Cão Brian, sem mexer em conta, patente, pontos nem XP.
+// Ficam só Cão Brian (de entrada, RARA na Platina) e Bebê
+// Stive (ÉPICA no Diamante). No X1 Local os dois lados
+// nunca ficam com o mesmo personagem. Sem migração nova.
+// b20270101-40 (dono mandou print do X1 Local: "bugou foi
+// tudo", botões gigantes/ovais cobrindo a tela): X1 Local
+// com conjunto compacto fixo nos cantos de cada ponta,
+// círculos normais menores e iguais pros dois, sem o
+// layout/tamanho salvo do editor de botões (feito pra um
+// jogador só) espelhado pro outro lado, nenhum botão atrás
+// do placar, em cima de outro botão ou do personagem, e
+// rótulos dentro/ao lado sem cair na borda. A marcação da
+// base no X1 Local encolheu — era a elipse gigante por trás
+// dos botões. Outros modos, conta, rank, músicas e gemido
+// intactos; sem migração nova. Prévia do X1 Local pra
+// aprovação do dono antes de publicar fora.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-18";
+const BUILD_MARKER = "b20270101-40";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
 type FriendsData = ApiResponse<typeof api, "getFriends">;
 type FriendCard = FriendsData["friends"][number];
 type FriendSearch = ApiResponse<typeof api, "searchPlayerById">;
-import menuWallpaper from "./assets/menu-wallpaper.webp";
-import menuHero from "./assets/menu-hero.webp";
-import { reiDouradoImg } from "./rei-dourado-art";
-import { bebeStiveImg } from "./bebe-stive-art";
-import { caoBrianImg } from "./cao-brian-art";
-import {
-  ninjaYoruImg,
-  raposaBravaImg,
-  roboNeonImg,
-  soldadoBravoImg,
-  soldadoVerdeImg,
-} from "./personagens-pro-art";
 // miniaturas dos cartões de arena embutidas como texto
 // (data URI em arena-art.ts): a ferramenta de push pro
 // GitHub só aceita arquivo de texto UTF-8, .webp binário
@@ -1013,9 +1338,7 @@ import {
 } from "./arena-art";
 import {
   Game,
-  MATCH_EMOJIS,
-  isCharacterId,
-  normalizeArenaId,
+  MATCH_EMOJIS, normalizeArenaId,
   playPointsCountSound,
   preloadMatchMusic,
   preloadMenuMusic,
@@ -1032,7 +1355,7 @@ import {
   type GraphicsMode,
   type RewardTier,
   type SkinId,
-  type WeaponId,
+  type WeaponId
 } from "./game";
 import {
   CONTROL_BASE_R,
@@ -1090,18 +1413,7 @@ type MenuView =
 // pra equipar: todos com a mesma vida, arma e escudo, só
 // muda o desenho, e o adversário online vê o visual que tu
 // equipou.
-type VisualId =
-  | "soldado"
-  | "soldado-verde"
-  | "gato-preto"
-  | "gata-branca"
-  | "panda"
-  | "raposa"
-  | "robo"
-  | "bebe-stive"
-  | "cao-brian"
-  | "ninja"
-  | "dourada";
+type VisualId = "cao-brian" | "bebe-stive";
 type VisualRarity = "COMUM" | "RARA" | "ÉPICA" | "LENDÁRIA";
 interface Visual {
   id: VisualId;
@@ -1125,81 +1437,15 @@ interface Visual {
 }
 const VISUALS: Visual[] = [
   {
-    id: "soldado",
-    name: "Soldado Bravo",
-    short: "Bravo",
-    desc: "Capacete camuflado e máscara preta.",
-    rarity: null,
-    unlockPoints: 0,
-    unlockRank: null,
-    unlockWins: null,
-    preview: "soldado",
-  },
-  {
-    id: "soldado-verde",
-    name: "Soldado Verde",
-    short: "Verde",
-    desc: "Roupa verde inteira, pronto pra mata.",
-    rarity: null,
-    unlockPoints: 0,
-    unlockRank: null,
-    unlockWins: null,
-    preview: "soldado-verde",
-  },
-  {
-    id: "gato-preto",
-    name: "Gatinho Preto",
-    short: "Gatinho",
-    desc: "Pretinho de olhos amarelos bem bravos.",
-    rarity: "COMUM",
-    unlockPoints: 0,
-    unlockRank: null,
-    unlockWins: null,
-    preview: "gato-preto",
-  },
-  {
-    id: "gata-branca",
-    name: "Gatinha Branca",
-    short: "Gatinha",
-    desc: "Branquinha de olhos azuis e lacinho rosa.",
-    rarity: "COMUM",
-    unlockPoints: 0,
-    unlockRank: null,
-    unlockWins: null,
-    preview: "gata-branca",
-  },
-  {
-    id: "panda",
-    name: "Panda",
-    short: "Panda",
-    desc: "Libera no Prata ou com 3 vitórias online.",
-    rarity: "COMUM",
-    unlockPoints: 1400,
-    unlockRank: "Prata",
-    unlockWins: 3,
-    preview: "panda",
-  },
-  {
-    id: "raposa",
-    name: "Raposa Brava",
-    short: "Raposa",
-    desc: "Libera no Ouro ou com 10 vitórias online.",
-    rarity: "COMUM",
-    unlockPoints: 1725,
-    unlockRank: "Ouro",
-    unlockWins: 10,
-    preview: "raposa",
-  },
-  {
-    id: "robo",
-    name: "Robô Neon",
-    short: "Robô",
-    desc: "Metal com luzes ciano brilhando.",
+    id: "cao-brian",
+    name: "Cão Brian",
+    short: "Brian",
+    desc: "Branquinho de nariz grandão, coleira vermelha e pistolinha preta.",
     rarity: "RARA",
     unlockPoints: 2225,
     unlockRank: "Platina",
     unlockWins: null,
-    preview: "robo",
+    preview: "cao-brian",
   },
   {
     id: "bebe-stive",
@@ -1212,54 +1458,14 @@ const VISUALS: Visual[] = [
     unlockWins: null,
     preview: "bebe-stive",
   },
-  {
-    id: "ninja",
-    name: "Ninja Yoru",
-    short: "Ninja",
-    desc: "Faixa azul, katana e olhos bem bravos.",
-    rarity: "ÉPICA",
-    unlockPoints: 2900,
-    unlockRank: "Diamante",
-    unlockWins: null,
-    preview: "ninja",
-  },
-  {
-    id: "cao-brian",
-    name: "Cão Brian",
-    short: "Brian",
-    desc: "Branquinho de nariz grandão, coleira vermelha e pistolinha preta.",
-    rarity: "RARA",
-    unlockPoints: 2225,
-    unlockRank: "Platina",
-    unlockWins: null,
-    preview: "cao-brian",
-  },
-  {
-    id: "dourada",
-    name: "Rei Dourado",
-    short: "Rei Dourado",
-    desc: "Armadura de leões, coroa de joias, capa vermelha e fuzil dourado.",
-    rarity: "LENDÁRIA",
-    unlockPoints: 3500,
-    unlockRank: "Mestre",
-    unlockWins: null,
-    preview: "dourado",
-  },
 ];
 // visuais sorteados pros bots (sem o Ninja e o Rei
 // Dourado, que são prêmio de patente alto; o bot mostra os
 // outros pra dar vontade de liberar)
-const BOT_LOOKS: CharacterId[] = [
-  "soldado-verde",
-  "gato-preto",
-  "gata-branca",
-  "panda",
-  "raposa",
-  "robo",
-];
+const BOT_LOOKS: CharacterId[] = ["cao-brian", "bebe-stive"];
 
 function visualName(id: VisualId): string {
-  return VISUALS.find((v) => v.id === id)?.name ?? "Soldado Bravo";
+  return VISUALS.find((v) => v.id === id)?.name ?? "Cão Brian";
 }
 
 // desenho guardado nos ajustes do perfil: soldado, animal ou
@@ -1269,13 +1475,12 @@ function visualName(id: VisualId): string {
 // Ninja/Rei Dourado — são prêmio de patente do jogador.
 function loadCharacter(which: "character" | "redCharacter"): CharacterId {
   const saved = settings[which];
-  if (!isCharacterId(saved) || saved === "dourado") return "soldado";
-  if (
-    which === "redCharacter" &&
-    (saved === "ninja" || saved === "bebe-stive" || saved === "cao-brian")
-  )
-    return "soldado";
-  return saved;
+  if (saved === "cao-brian" || saved === "bebe-stive") return saved;
+  // personagem removido (ou nenhum salvo): cai pra um dos
+  // dois que ficaram — azul no Cão Brian, vermelho do X1
+  // Local no Bebê Stive, pra os dois lados se distinguirem.
+  // Conta, patente, pontos e XP não mudam: é só o desenho
+  return which === "redCharacter" ? "bebe-stive" : "cao-brian";
 }
 
 // desenho que vale na partida a partir do guardado:
@@ -1283,7 +1488,7 @@ function loadCharacter(which: "character" | "redCharacter"): CharacterId {
 // como personagem, vira o Soldado Bravo. O Ninja vale como
 // ele mesmo (com o Diamante ativo, pelo resolveLoadout).
 function drawnCharacter(c: CharacterId): CharacterId {
-  return c === "dourado" ? "soldado" : c;
+  return c === "bebe-stive" ? c : "cao-brian";
 }
 
 // a skin guardada nos ajustes do perfil: só a Dourada do
@@ -1291,7 +1496,7 @@ function drawnCharacter(c: CharacterId): CharacterId {
 // personagem. Aura antiga (neon/fogo/gelo/sombria, da lista
 // que saiu) cai pra Padrão.
 function loadSkin(): SkinId {
-  return settings.skin === "dourada" ? "dourada" : "padrao";
+  return "padrao";
 }
 
 // o visual já liberou? Vale a patente (pontos) ou, no
@@ -1327,16 +1532,43 @@ function resolveLoadout(
   points: number,
   wins = 0,
 ): { character: CharacterId; skin: SkinId } {
-  const wantsGolden = skin === "dourada" || character === "dourado";
-  if (wantsGolden) {
-    return points >= 3500
-      ? { character: "soldado", skin: "dourada" }
-      : { character: "soldado", skin: "padrao" };
+  void skin;
+  void wins;
+  // só Cão Brian e Bebê Stive (b20270101-39: dono mandou
+  // tirar o Soldado Humano): quem tinha ele — ou qualquer
+  // outro removido — equipado cai pra um dos dois, sem
+  // perder conta, patente nem XP. Desbloqueios como
+  // estavam: Bebê Stive só com 2.900+ (Diamante) e Cão
+  // Brian libera na Platina (2.225) na tela Personagens;
+  // abaixo da Platina o Cão Brian é o personagem de
+  // entrada, senão quem tá começando ficava sem
+  // personagem nenhum pra jogar
+  if (character === "bebe-stive" && points >= 2900) {
+    return { character: "bebe-stive", skin: "padrao" };
   }
-  if (!characterUnlocked(character, points, wins)) {
-    return { character: "soldado", skin: "padrao" };
+  if (character === "cao-brian") {
+    return { character, skin: "padrao" };
   }
-  return { character: drawnCharacter(character), skin: "padrao" };
+  return {
+    character: points >= 2900 ? "bebe-stive" : "cao-brian",
+    skin: "padrao",
+  };
+}
+
+// vermelho do X1 Local: nunca o mesmo personagem do azul
+// (com só dois personagens, quem tá começando caía nos
+// dois de Cão Brian e os lados se confundiam) — se o
+// resolvido do vermelho for igual ao do azul, entra o
+// outro dos dois, só nesse modo amistoso
+function resolveRedCharacter(
+  redCharacter: CharacterId,
+  points: number,
+  wins: number,
+  blueCharacter: CharacterId,
+): CharacterId {
+  const red = resolveLoadout(redCharacter, "padrao", points, wins).character;
+  if (red !== blueCharacter) return red;
+  return blueCharacter === "bebe-stive" ? "cao-brian" : "bebe-stive";
 }
 
 interface RoomInfo {
@@ -1662,30 +1894,20 @@ function rewardForPoints(points: number): RewardTier {
 }
 
 const RANK_REWARDS: Record<string, { icon: string; title: string; desc: string }> = {
-  Prata: {
-    icon: "🐼",
-    title: "Prêmio Prata: Panda",
-    desc: "Tu libera o Panda pra equipar em Personagens, no menu — ou antes, vencendo 3 partidas na Ranqueada online.",
-  },
-  Ouro: {
-    icon: "🦊",
-    title: "Prêmio Ouro: Raposa Brava",
-    desc: "Tu libera a Raposa Brava pra equipar em Personagens, no menu — ou antes, vencendo 10 partidas na Ranqueada online.",
-  },
   Platina: {
-    icon: "🤖",
-    title: "Prêmio Platina: Robô Neon + Cão Brian",
-    desc: "Tu libera o Robô Neon e o Cão Brian (raridade RARA) pra equipar em Personagens, no menu.",
+    icon: "🐶",
+    title: "Prêmio Platina: Cão Brian",
+    desc: "Tu libera o Cão Brian (raridade RARA) pra equipar em Personagens, no menu.",
   },
   Diamante: {
     icon: "💎",
-    title: "Prêmio Diamante: Bebê Stive + Ninja Yoru + arma azul brilhante",
-    desc: "Tu libera o Bebê Stive e o Ninja Yoru pra equipar em Personagens, e tua arma e teus tiros ficam azuis brilhando na partida.",
+    title: "Prêmio Diamante: Bebê Stive + arma azul brilhante",
+    desc: "Tu libera o Bebê Stive pra equipar em Personagens, e tua arma e teus tiros ficam azuis brilhando na partida.",
   },
   Mestre: {
     icon: "👑",
-    title: "Prêmio Mestre: Rei Dourado + banner vermelho",
-    desc: "Tu libera o Rei Dourado pra equipar em Personagens: teu personagem fica bem dourado e brilhando forte, com halo dourado ao redor, coroa e arma dourada na partida — e teu banner vira o banner vermelho de fogo do Mestre, no menu, no Top Regional e na tela final. É o prêmio máximo do jogo.",
+    title: "Prêmio Mestre: banner vermelho + arma dourada",
+    desc: "Teu banner vira o banner vermelho de fogo do Mestre, no menu, no Top Regional e na tela final, e tua arma fica dourada na partida. É o prêmio máximo do jogo.",
   },
 };
 
@@ -2424,8 +2646,8 @@ function PointsResult({
       {finished && rewardForPoints(total) > rewardForPoints(start) && (
         <p className="points-reward-unlock" role="status">
           {rewardForPoints(total) === 2
-            ? "👑 PRÊMIO MESTRE DESBLOQUEADO! Tu liberou o Rei Dourado — equipa ele em Personagens, no menu! Teu personagem fica bem dourado, brilhando forte com halo dourado ao redor, coroa e arma dourada na partida — e tu ganhou o banner vermelho de fogo do Mestre, que tá aí em cima!"
-            : "💎 PRÊMIO DIAMANTE DESBLOQUEADO! Tu liberou o Ninja Yoru — equipa ele em Personagens, no menu! Tua arma agora é azul brilhante na partida e teu banner de Diamante, com a gema brilhando, tá aí em cima!"}
+            ? "👑 PRÊMIO MESTRE DESBLOQUEADO! Tu ganhou o banner vermelho de fogo do Mestre, que tá aí em cima, e tua arma fica dourada na partida!"
+            : "💎 PRÊMIO DIAMANTE DESBLOQUEADO! Tu liberou o Bebê Stive — equipa ele em Personagens, no menu! Tua arma agora é azul brilhante na partida e teu banner de Diamante, com a gema brilhando, tá aí em cima!"}
         </p>
       )}
       {finished &&
@@ -3644,15 +3866,10 @@ function CharacterPreview({
   // bebe-stive-art.ts, personagens-pro-art.ts). Gatinhos e
   // Panda seguem no desenho vetorial abaixo, com o mesmo
   // palco PRO nos cartões.
+  // só Cão Brian e Bebê Stive (b20270101-39)
   const proArt: Partial<Record<CharacterId, string>> = {
-    dourado: reiDouradoImg,
     "bebe-stive": bebeStiveImg,
     "cao-brian": caoBrianImg,
-    soldado: soldadoBravoImg,
-    "soldado-verde": soldadoVerdeImg,
-    raposa: raposaBravaImg,
-    robo: roboNeonImg,
-    ninja: ninjaYoruImg,
   };
   const art = proArt[id];
   if (art) {
@@ -4260,7 +4477,7 @@ function BravoGame() {
     loadControlsLayout(),
   );
   // transparência dos botões na partida (barrinha no editor),
-  // salva no perfil; padrão 70% visível, dá pra aumentar até 100%
+  // salva no perfil; padrão 45% visível, dá pra aumentar até 100%
   const [controlsOpacity, setControlsOpacity] = useState<number>(() =>
     loadControlsOpacity(),
   );
@@ -5691,12 +5908,6 @@ function BravoGame() {
   // é quem aparece se cair abaixo do Mestre).
   const pickVisual = (visual: Visual) => {
     try {
-      if (visual.id === "dourada") {
-        setCharacter("soldado");
-        setSkin("dourada");
-        updateSettings({ character: "soldado", skin: "dourada" });
-        return;
-      }
       setCharacter(visual.preview);
       setSkin("padrao");
       updateSettings({ character: visual.preview, skin: "padrao" });
@@ -7461,7 +7672,7 @@ function BravoGame() {
     const botName = randomBotName();
     // o Bot entra com uma skin de animal sorteada (sem a
     // Dourada, que é prêmio do Mestre)
-    const botSkin = BOT_LOOKS[Math.floor(Math.random() * BOT_LOOKS.length)] ?? "gato-preto";
+    const botSkin = BOT_LOOKS[Math.floor(Math.random() * BOT_LOOKS.length)] ?? "cao-brian";
     const game = new Game(canvas, {
       mode: "bot",
       localSlot: 0,
@@ -7545,16 +7756,9 @@ function BravoGame() {
     const names = new Set<string>();
     while (names.size < 3) names.add(randomBotName());
     const [allyName, foe1Name, foe2Name] = [...names] as [string, string, string];
-    const duoChars: CharacterId[] = [
-      "soldado-verde",
-      "gato-preto",
-      "gata-branca",
-      "panda",
-      "raposa",
-      "robo",
-    ];
+    const duoChars: CharacterId[] = ["cao-brian", "bebe-stive"];
     const pickChar = () =>
-      duoChars[Math.floor(Math.random() * duoChars.length)] ?? "gato-preto";
+      duoChars[Math.floor(Math.random() * duoChars.length)] ?? "cao-brian";
     const allWeapons: WeaponId[] = ["fuzil", "escopeta", "p40", "mp5", "p90", "thompson"];
     const foe2Weapon =
       allWeapons[(allWeapons.indexOf(robotWeapon) + 2) % allWeapons.length] ?? "mp5";
@@ -7915,12 +8119,17 @@ function BravoGame() {
       controlsOpacity,
       arena,
       robotWeapon: redWeapon,
-      oppCharacter: resolveLoadout(
+      oppCharacter: resolveRedCharacter(
         redCharacter,
-        "padrao",
         Math.max(pointsForKind("online"), pointsForKind("bot")),
         Math.max(onlineWins, botWins),
-      ).character,
+        resolveLoadout(
+          character,
+          skin,
+          Math.max(pointsForKind("online"), pointsForKind("bot")),
+          Math.max(onlineWins, botWins),
+        ).character,
+      ),
       onLocalMatchEnd: (winner, me, opp) => {
         // mesmo celular é amistoso: não conta pontos nem patente
         window.setTimeout(() => setLocalEnd({ winner, me, opp }), 1500);
@@ -8349,12 +8558,9 @@ function BravoGame() {
   // (a escolha continua guardada no perfil)
   const { character: effectiveCharacter, skin: effectiveSkin } =
     resolveLoadout(character, skin, bestPoints, rankedWins);
-  const equippedVisualId: VisualId =
-    effectiveSkin === "dourada"
-      ? "dourada"
-      : (effectiveCharacter as VisualId);
-  const equippedId: CharacterId =
-    effectiveSkin === "dourada" ? "dourado" : effectiveCharacter;
+  void effectiveSkin;
+  const equippedVisualId: VisualId = effectiveCharacter as VisualId;
+  const equippedId: CharacterId = effectiveCharacter;
   // voltar no meio da partida sai pelo mesmo caminho do botão
   // Sair: na ranqueada perde a derrota e mostra o aviso no menu
   exitMatchRef.current = () => {
@@ -9403,7 +9609,7 @@ function BravoGame() {
                           <button
                             key={v.id}
                             type="button"
-                            className={`character-card rarity-${rarityClass}${selected ? " on" : ""}${locked ? " locked" : ""}${v.id === "soldado-verde" ? " green" : ""}${v.id === "dourada" ? " gold" : ""}${v.id === "ninja" ? " ninja" : ""}${v.id === "bebe-stive" || v.id === "cao-brian" ? " bebe" : ""}`}
+                            className={`character-card rarity-${rarityClass}${selected ? " on" : ""}${locked ? " locked" : ""} bebe`}
                             aria-pressed={selected}
                             aria-label={
                               locked
@@ -9447,12 +9653,21 @@ function BravoGame() {
                               </>
                               <CharacterPreview
                                 id={v.preview}
-                                className={`character-card-img${v.id === "dourada" ? " skin-fx-dourada" : v.id === "ninja" ? " skin-fx-ninja" : v.id === "bebe-stive" || v.id === "cao-brian" ? " skin-fx-bebe" : ""}`}
+                                className="character-card-img skin-fx-bebe"
                               />
                             </span>
                             <b>{v.name}</b>
                             <span className="character-card-status">
-                              {locked ? (
+                              {locked && selected ? (
+                                // personagem de entrada equipado
+                                // antes da patente do cadeado
+                                // (Cão Brian abaixo da Platina):
+                                // o cartão diz os dois estados
+                                <>
+                                  <LobbyIcon name="cadeado" />
+                                  {`✓ EQUIPADO · ${v.unlockRank}`}
+                                </>
+                              ) : locked ? (
                                 <>
                                   <LobbyIcon name="cadeado" />
                                   {`${v.unlockRank} · faltam ${fmtPoints(Math.max(0, v.unlockPoints - bestPoints))} pts`}
@@ -9757,25 +9972,19 @@ function BravoGame() {
                       {/* mesma lista unificada de Personagens,
                           sem Ninja/Rei Dourado (prêmio de
                           patente do jogador) */}
-                      {VISUALS.filter(
-                        (v) =>
-                          v.id !== "dourada" &&
-                          v.id !== "ninja" &&
-                          v.id !== "bebe-stive" &&
-                          v.id !== "cao-brian",
-                      ).map((v) => {
+                      {VISUALS.map((v) => {
                         const redLocked = !visualUnlocked(
                           v,
                           bestPoints,
                           rankedWins,
                         );
                         const redEquipped =
-                          resolveLoadout(
+                          resolveRedCharacter(
                             redCharacter,
-                            "padrao",
                             bestPoints,
                             rankedWins,
-                          ).character === v.preview;
+                            effectiveCharacter,
+                          ) === v.preview;
                         return (
                           <button
                             key={v.id}
@@ -10544,16 +10753,12 @@ function BravoGame() {
                       gema lapidada grande brilhando, com gelo e
                       cristal azul, e o de Mestre é o banner
                       vermelho de fogo, com coroa dourada.
-                      Prêmios de patente: no Prata tu libera o
-                      Panda, no Ouro a Raposa Brava e na Platina o
-                      Robô Neon e o Cão Brian (raridade RARA), tudo em
-                      Personagens; no Diamante tu libera o
-                      Bebê Stive e o Ninja Yoru em Personagens e tua arma fica
-                      azul brilhante na partida, e no Mestre tu libera o
-                      Rei Dourado em Personagens e teu
-                      personagem fica bem dourado e brilhando forte,
-                      com halo dourado ao redor, coroa e arma
-                      dourada, e tu também ganha o banner vermelho
+                      Personagens: só o Cão Brian e o Bebê
+                      Stive. Na Platina tu libera o Cão Brian
+                      (raridade RARA) e no Diamante o Bebê
+                      Stive, tudo em Personagens, e tua arma fica
+                      azul brilhante na partida; no Mestre tua
+                      arma fica dourada e tu também ganha o banner vermelho
                       de fogo do Mestre — o prêmio vale enquanto tu estiver na
                       patente ou acima, e o adversário vê ele na
                       partida. O top global mostra jogador de verdade de

@@ -196,7 +196,7 @@ import {
 // valendo só a senha certa; nome parecido não ganha nada.
 // Ele entra logo depois do deploy, sem compartilhar o
 // link antes, porque a janela fecha no primeiro Entrar.
-const BUILD_MARKER = "b20270101-18";
+const BUILD_MARKER = "b20270101-40";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
@@ -1615,6 +1615,7 @@ const snapshotSchema = z.object({
       "robo",
       "bebe-stive",
       "cao-brian",
+      "soldado-humano",
       "ninja",
       "dourado",
     ])
@@ -1874,7 +1875,7 @@ function snapshotOf(row: RoomPlayerRow): Snapshot | null {
     kits: row.snapKits ?? 5,
     weapon: row.snapWeapon ?? row.weapon,
     reward: row.snapReward ?? 0,
-    character: row.snapCharacter ?? "soldado",
+    character: keptCharacter(row.snapCharacter, "cao-brian"),
     skin: row.snapSkin ?? "padrao",
   });
   return parsed.success ? parsed.data : null;
@@ -1974,6 +1975,23 @@ const SKIN_UNLOCK_WINS: Record<string, number> = {
   raposa: 10,
 };
 
+// só Cão Brian e Bebê Stive no jogo (b20270101-39: dono
+// mandou tirar o Soldado Humano — "Tira esse personagem
+// ai, soldado Humano"): personagem removido salvo na
+// conta ou vindo de celular antigo cai pra um dos dois,
+// sem mexer em conta, patente, pontos nem XP.
+// Desbloqueios como estavam (Brian Platina, Stive
+// Diamante); abaixo da Platina o Brian é o de entrada,
+// senão quem tá começando ficava sem personagem. O id
+// antigo continua nos enums só pra conta/celular antigo
+// não quebrarem — a normalização aqui nunca devolve ele
+function keptCharacter(
+  value: string | null | undefined,
+  fallback: "cao-brian" | "bebe-stive",
+): "cao-brian" | "bebe-stive" {
+  return value === "cao-brian" || value === "bebe-stive" ? value : fallback;
+}
+
 function pruneMemoryMaps(now: number) {
   if (moveTracks.size > 4000) {
     for (const [k, v] of moveTracks) if (now - v.at > 60_000) moveTracks.delete(k);
@@ -2055,7 +2073,9 @@ function sanitizeSnapshot(
   // skin de aura (neon, fogo, gelo, sombria) é só visual e
   // passa; a Dourada do Mestre só com os pontos de Mestre
   // conhecidos do servidor — sem eles, entra sem aura
-  if (s.skin === "dourada" && opts.rewardCap < 2) {
+  if (s.skin === "dourada") {
+    // Rei Dourado saiu (b20270101-28): skin dourada antiga
+    // não troca mais o desenho de ninguém
     s.skin = "padrao";
   }
   // os personagens são o Soldado Bravo e o Soldado Verde e
@@ -2066,15 +2086,13 @@ function sanitizeSnapshot(
   // patente (Panda/Raposa/Robô/Ninja) só passa com os
   // pontos da patente conhecidos do servidor — sem eles,
   // entra o Soldado Bravo
-  if (s.skin === "dourada") {
-    s.character = "soldado";
-  } else if (s.character === "dourado") {
-    s.character = "soldado";
-  } else if (
-    opts.knownPoints < (SKIN_UNLOCK_POINTS[s.character] ?? 0) &&
-    opts.knownWins < (SKIN_UNLOCK_WINS[s.character] ?? Infinity)
+  s.character = keptCharacter(s.character, "cao-brian");
+  if (
+    s.character === "bebe-stive" &&
+    opts.knownPoints < (SKIN_UNLOCK_POINTS["bebe-stive"] ?? 2900)
   ) {
-    s.character = "soldado";
+    // Bebê Stive continua liberando só no Diamante
+    s.character = "cao-brian";
   }
   if (s.hp <= 0) {
     s.hp = 0;
@@ -5358,6 +5376,7 @@ const characterSettingSchema = z.enum([
   "robo",
   "bebe-stive",
   "cao-brian",
+  "soldado-humano",
   "ninja",
   "dourado",
 ]);
@@ -5485,22 +5504,33 @@ async function profileSettingsOf(
     showFps: profile.setShowFps !== 0,
     musicOn: profile.setMusicOn !== 0,
     arena: profile.setArena ?? "classica",
-    character: profile.setCharacter,
-    redCharacter: profile.setRedCharacter ?? "soldado",
-    skin: profile.setSkin,
+    character:
+      profile.setCharacter === null
+        ? null
+        : keptCharacter(profile.setCharacter, "cao-brian"),
+    redCharacter: keptCharacter(profile.setRedCharacter, "bebe-stive"),
+    skin: profile.setSkin === "dourada" ? "padrao" : profile.setSkin,
     difficulty: profile.setDifficulty ?? "normal",
     // null = nunca escolheu o modo nesta versão (não é o
     // mesmo que escolher Online): o cliente decide entre a
     // cópia do aparelho e o padrão
     rankedKind: profile.setRankedKind,
     controlsLayout,
-    // coluna vazia = nunca escolheu opacidade: vale o padrão
-    // um pouco transparente (70%); valor salvo volta como tá
+    // coluna vazia = nunca escolheu opacidade: vale o
+    // padrão bem transparente (45%, b20270101-32). Valor
+    // salvo exatamente no padrão antigo (70%) também cai
+    // no novo — ele era gravado junto com qualquer ajuste,
+    // mesmo sem a pessoa mexer na transparência. Um 70%
+    // escolhido à mão no editor novo é guardado como
+    // 0.7001 (ver saveProfileSettings) e volta como tá;
+    // qualquer outro valor salvo também volta como tá.
     controlsOpacity:
       profile.setControlsOpacity !== null &&
       Number.isFinite(profile.setControlsOpacity)
-        ? Math.min(1, Math.max(0.25, profile.setControlsOpacity))
-        : 0.7,
+        ? profile.setControlsOpacity === 0.7
+          ? 0.45
+          : Math.min(1, Math.max(0.25, profile.setControlsOpacity))
+        : 0.45,
   };
 }
 
@@ -10128,14 +10158,25 @@ export const Actions = {
           setArena: st.arena,
           // null (leitura devolvida/cliente antigo) não apaga
           // personagem/skin já salvos na conta
-          setCharacter: st.character ?? profile.setCharacter,
-          setRedCharacter: st.redCharacter,
-          setSkin: st.skin ?? profile.setSkin,
+          setCharacter:
+            st.character === null
+              ? profile.setCharacter === null
+                ? null
+                : keptCharacter(profile.setCharacter, "cao-brian")
+              : keptCharacter(st.character, "cao-brian"),
+          setRedCharacter: keptCharacter(st.redCharacter, "bebe-stive"),
+          setSkin:
+            (st.skin ?? profile.setSkin) === "dourada"
+              ? "padrao"
+              : (st.skin ?? profile.setSkin),
           setDifficulty: st.difficulty,
           // cliente antigo (sem o campo) ou leitura devolvida
           // não apaga a escolha já salva na conta
           setRankedKind: st.rankedKind ?? profile.setRankedKind,
-          setControlsOpacity: st.controlsOpacity,
+          // 70% escolhido à mão no editor novo vira 0.7001
+          // pra leitura não confundir com o padrão antigo
+          setControlsOpacity:
+            st.controlsOpacity === 0.7 ? 0.7001 : st.controlsOpacity,
           updatedAt: now,
         })
         .where(eq(schema.profiles.profileId, profile.profileId));

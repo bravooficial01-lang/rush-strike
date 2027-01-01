@@ -79,15 +79,16 @@ const DEFAULT_SETTINGS: PlayerSettings = {
   showFps: true,
   musicOn: true,
   arena: "classica",
-  character: "soldado",
-  redCharacter: "soldado",
+  character: "cao-brian",
+  redCharacter: "bebe-stive",
   skin: "padrao",
   difficulty: "normal",
   rankedKind: "online",
   controlsLayout: null,
-  // HUD novo/sem opacidade escolhida: 70% visível (ver layout.ts);
-  // opacidade já escolhida e salva no perfil nunca é sobrescrita
-  controlsOpacity: 0.7,
+  // HUD novo/sem opacidade escolhida: 45% visível (ver
+  // layout.ts); quem tava no padrão antigo (70%) cai no
+  // novo, opacidade escolhida no editor fica como tá
+  controlsOpacity: 0.45,
 };
 
 // ajustes valendo agora nesta abertura (padrão do jogo até a
@@ -113,6 +114,10 @@ let attaching = false;
 interface HudCache {
   layout: ControlsLayout | null;
   opacity: number;
+  // versão do padrão de opacidade da cópia: cópia antiga
+  // (sem versão) com 70% era o padrão velho e cai no novo
+  // (45%); cópia nova preserva até um 70% escolhido à mão
+  opacityV?: number;
 }
 
 function hudCacheKey(name: string): string {
@@ -129,10 +134,12 @@ function readHudCache(name: string | null): HudCache | null {
       parsed.layout && typeof parsed.layout === "object"
         ? (parsed.layout as ControlsLayout)
         : null;
-    const opacity =
+    const rawOpacity =
       typeof parsed.opacity === "number" && Number.isFinite(parsed.opacity)
         ? Math.min(1, Math.max(0.25, parsed.opacity))
-        : 0.7;
+        : 0.45;
+    const opacity =
+      parsed.opacityV !== 2 && rawOpacity === 0.7 ? 0.45 : rawOpacity;
     return { layout, opacity };
   } catch {
     return null;
@@ -145,6 +152,7 @@ function writeHudCache() {
     const cache: HudCache = {
       layout: settings.controlsLayout,
       opacity: settings.controlsOpacity,
+      opacityV: 2,
     };
     window.localStorage.setItem(
       hudCacheKey(profileName),
@@ -370,7 +378,7 @@ export async function attachProfileSettings(
     // cena já, até o servidor mandar o desta (ou ficar o
     // padrão, se ela nunca editou)
     settings.controlsLayout = null;
-    settings.controlsOpacity = 0.7;
+    settings.controlsOpacity = 0.45;
   }
   // patente do menu: a cópia desto perfil neste aparelho
   // vale na hora (reabrir já mostra o modo escolhido, sem

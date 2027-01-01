@@ -42,14 +42,17 @@ export const CONTROL_BASE_R: Record<ControlId, number> = {
 export const CONTROL_SCALE_MIN = 0.6;
 export const CONTROL_SCALE_MAX = 1.8;
 
-// transparência dos botões na partida: o padrão é um pouco
-// transparente (70% visível, pedido do dono) pra não atrapalhar
-// a arena; quem quiser mais forte aumenta no editor de botões
+// transparência dos botões na partida: o padrão é bem
+// transparente (45% visível, pedido do dono em
+// b20270101-32: "deixa os botões mais transparente de
+// padrão") pra não atrapalhar a arena, mas borda, ícone e
+// rótulo continuam legíveis; quem quiser mais forte
+// aumenta no editor de botões
 // das Configurações, até 100%, e fica salvo no perfil. O mínimo
 // não deixa o botão sumir de vez, senão ninguém acha onde apertar.
 export const CONTROLS_OPACITY_MIN = 0.25;
 export const CONTROLS_OPACITY_MAX = 1;
-export const CONTROLS_OPACITY_DEFAULT = 0.7;
+export const CONTROLS_OPACITY_DEFAULT = 0.45;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -67,27 +70,32 @@ export function clampSpot(spot: ControlSpot): ControlSpot {
   };
 }
 
-// posições padrão (jogador de baixo) pra uma tela W×H:
-// joystick embaixo à esquerda, tiro embaixo à direita, escudo
-// acima do tiro, granada na diagonal baixa entre os dois —
-// deslocada pra perto do tiro pra não cobrir o personagem no
-// spawn inicial — e cura no meio da borda inferior. Isto só
-// vale pro HUD padrão/editor zerado: layout salvo no perfil
-// nunca é movido por esto perfil.
+// posições padrão (jogador de baixo) pra uma tela W×H, as
+// mesmas do HUD padrão do jogo (buttonsFor em game.ts,
+// b20270101-31): joystick embaixo à esquerda e o conjunto
+// do polegar direito todo na direita — tiro embaixo,
+// escudo acima dele, granada na diagonal e cura embaixo
+// da granada — com o centro da ponta livre pro personagem
+// nascer sem botão em cima dele. Antes a granada ficava
+// quase no centro e a cura no meio da borda, em cima do
+// personagem; no X1 Local a cura do vermelho caía em cima
+// da granada dele. Isto só vale pro HUD padrão/editor
+// zerado: layout salvo no perfil nunca é movido por isto.
 export function defaultControlsLayout(w: number, h: number): ControlsLayout {
-  const ix = Math.max(72, Math.min(w, h) * 0.2);
-  const iy = Math.max(84, Math.min(w, h) * 0.23);
+  const joyX = CONTROL_BASE_R.joy + 6;
+  const fireX = w - (CONTROL_BASE_R.fire + 14);
+  const baseY = h - (CONTROL_BASE_R.joy + 12);
   const spot = (x: number, y: number): ControlSpot => ({
     x: clamp(x / Math.max(1, w), 0.02, 0.98),
     y: clamp(y / Math.max(1, h), 0.02, 0.98),
     scale: 1,
   });
   return {
-    joy: spot(ix, h - iy),
-    fire: spot(w - ix, h - iy),
-    shield: spot(w - ix, h - iy - 92),
-    kit: spot(w / 2, h - 36),
-    grenade: spot(w - ix - 76, h - iy - 34),
+    joy: spot(joyX, baseY),
+    fire: spot(fireX, baseY),
+    shield: spot(fireX, baseY - (CONTROL_BASE_R.fire + CONTROL_BASE_R.shield + 22)),
+    kit: spot(fireX - (CONTROL_BASE_R.fire + 26), baseY + 14),
+    grenade: spot(fireX - (CONTROL_BASE_R.fire + 22), baseY - (CONTROL_BASE_R.fire + 18)),
   };
 }
 

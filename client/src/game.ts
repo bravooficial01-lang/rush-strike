@@ -27,7 +27,289 @@
 import shotUrl from "./assets/shot.mp3";
 import gruntUrl from "./assets/grunt-male.mp3";
 import auraUrl from "./assets/farmei-aura.mp3";
+// Bebê Stive: o próprio desenho do turnaround que o dono
+// aprovou (b20270101-31, "é só coloca lá", "como base
+// nada", "sem desenhar, só pegar o PNG e colocar lá"),
+// recortado frente/costas/lado com fundo transparente —
+// sprite direto na partida, sem redesenhar por cima
+import bebeFrenteUrl from "./assets/bebe-stive-frente-data";
+import bebeCostasUrl from "./assets/bebe-stive-costas-data";
+import bebeLadoUrl from "./assets/bebe-stive-lado-data";
+// Cão Brian em pé: mesmo caminho do Bebê (b20270101-31),
+// o próprio desenho do turnaround que o dono aprovou
+// ("coloca no jogo esse"), recortado frente/costas/lado
+// com fundo transparente — sprite direto, sem redesenhar
+import caoFrenteUrl from "./assets/cao-brian-frente-data";
+import caoCostasUrl from "./assets/cao-brian-costas-data";
+import caoLadoUrl from "./assets/cao-brian-lado-data";
 import type { ControlsLayout } from "./layout";
+
+// sprites do Bebê Stive carregados uma vez; enquanto não
+// chegam (primeiro quadro), o desenho em código segura o
+// lugar e o sprite assume assim que carrega
+const bebeSprites: Record<"front" | "back" | "side", HTMLImageElement> = {
+  front: new Image(),
+  back: new Image(),
+  side: new Image(),
+};
+bebeSprites.front.src = bebeFrenteUrl;
+bebeSprites.back.src = bebeCostasUrl;
+bebeSprites.side.src = bebeLadoUrl;
+const caoSprites: Record<"front" | "back" | "side", HTMLImageElement> = {
+  front: new Image(),
+  back: new Image(),
+  side: new Image(),
+};
+caoSprites.front.src = caoFrenteUrl;
+caoSprites.back.src = caoCostasUrl;
+caoSprites.side.src = caoLadoUrl;
+
+// Braços do sprite APAGADOS (b20270101-35, dono vendo o
+// vídeo: "olha o braço pra baixo, nem tá segurando a
+// arma"): o desenho aprovado tem os bracinhos pendurados
+// pra baixo dos lados do corpo, e ligar um antebraço por
+// cima deixava o braço solto do sprite MAIS o braço da
+// arma — parecia que não tava segurando nada. Agora o
+// sprite entra na partida SEM os braços pendurados
+// (apagados aqui, em tempo de execução, sem mexer no
+// arquivo do desenho aprovado) e os dois braços são
+// desenhados dobrados pra frente, agarrando a arma
+// colada no peito (ver drawTopDown). Polígonos em % do
+// sprite, um por braço pendurado; de lado o braço fica
+// por cima do tronco, então a área apagada é repintada
+// com a cor do tronco (fill) pra não abrir buraco no
+// corpo, com o contorno das costas refeito.
+type ArmMask = { poly: [number, number][]; fill?: string };
+const SPRITE_ARM_MASKS: Record<string, ArmMask[]> = {
+  "cao-brian:front": [
+    { poly: [[0, 40], [20, 41], [18, 60], [17.5, 77], [0, 78]] },
+    { poly: [[100, 40], [80, 41], [82, 60], [82.5, 77], [100, 78]] },
+  ],
+  "cao-brian:back": [
+    { poly: [[0, 40], [18, 41], [16.5, 60], [16, 77], [0, 78]] },
+    { poly: [[100, 40], [82, 41], [83.5, 60], [84, 77], [100, 78]] },
+  ],
+  "cao-brian:side": [
+    {
+      poly: [[56, 43], [86, 44], [88, 62], [84, 77], [57, 77], [55, 58]],
+      fill: "#ffffff",
+    },
+  ],
+  "bebe-stive:front": [
+    { poly: [[0, 56], [25, 56], [24, 72], [23, 85], [0, 85]] },
+    { poly: [[100, 56], [75, 56], [76, 72], [77, 85], [100, 85]] },
+  ],
+  // de costas a máscara abraça a mãozinha pendurada
+  // inteira (b20270101-37): a pontinha dela ficava
+  // aparecendo na cintura, parecendo um par de braços a
+  // mais junto dos cotovelos da pose nova. O macacão
+  // começa depois dela, então nada do corpo é comido
+  "bebe-stive:back": [
+    { poly: [[0, 56], [26, 56], [27, 66], [30, 74], [29, 87], [0, 87]] },
+    { poly: [[100, 56], [74, 56], [73, 66], [70, 74], [71, 87], [100, 87]] },
+  ],
+  "bebe-stive:side": [
+    {
+      poly: [[44, 56], [76, 56], [79, 70], [76, 85], [45, 85], [43, 70]],
+      fill: "#e02626",
+    },
+  ],
+};
+const armlessSpriteCache = new Map<string, HTMLCanvasElement>();
+function armlessSprite(
+  character: string,
+  view: "front" | "back" | "side",
+  img: HTMLImageElement,
+): HTMLCanvasElement | null {
+  const key = `${character}:${view}`;
+  const cached = armlessSpriteCache.get(key);
+  if (cached) return cached;
+  if (!img.complete || img.naturalWidth === 0) return null;
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const c = canvas.getContext("2d");
+  if (!c) return null;
+  c.drawImage(img, 0, 0);
+  const masks = SPRITE_ARM_MASKS[key] ?? [];
+  const trace = (poly: [number, number][]) => {
+    c.beginPath();
+    poly.forEach(([px, py], i) => {
+      const x = (px / 100) * w;
+      const y = (py / 100) * h;
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    });
+    c.closePath();
+  };
+  for (const mask of masks) {
+    if (mask.fill) {
+      // braço por cima do tronco (vista de lado): repinta
+      // a área com a cor do tronco só onde o sprite é
+      // opaco, pra não abrir buraco no corpo
+      const solid = document.createElement("canvas");
+      solid.width = w;
+      solid.height = h;
+      const s = solid.getContext("2d");
+      if (!s) continue;
+      s.drawImage(img, 0, 0);
+      s.globalCompositeOperation = "source-in";
+      s.fillStyle = mask.fill;
+      s.fillRect(0, 0, w, h);
+      c.save();
+      trace(mask.poly);
+      c.clip();
+      c.drawImage(solid, 0, 0);
+      c.restore();
+      // contorno das costas refeito por cima da repintura
+      c.strokeStyle = "#20242b";
+      c.lineWidth = Math.max(3, w * 0.014);
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      c.beginPath();
+      mask.poly.slice(1, 4).forEach(([px, py], i) => {
+        const x = (px / 100) * w;
+        const y = (py / 100) * h;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      });
+      c.stroke();
+    } else {
+      c.save();
+      c.globalCompositeOperation = "destination-out";
+      trace(mask.poly);
+      c.fill();
+      c.restore();
+    }
+  }
+  armlessSpriteCache.set(key, canvas);
+  return canvas;
+}
+
+// Perninhas do sprite ANDANDO (b20270101-38, dono aprovou
+// as costas da -37 e disse "só faltou o pé andando"): o
+// sprite inteiro parado deslizava pela arena com os pés
+// colados no chão. Agora cada perninha é recortada do
+// próprio desenho aprovado (sem mexer no arquivo) e
+// animada alternando ao correr — um pé apoia embaixo do
+// corpo enquanto o outro levanta mostrando a sola, de
+// lado os dois abrem pra frente/trás igual corrida de
+// verdade (a perna de trás é a mesma perninha um tom
+// mais escura, só aparece correndo). Parado, as pernas
+// voltam exatamente pro lugar do desenho: o personagem
+// parado fica idêntico ao aprovado. O corte fica em 84%
+// da altura (embaixo do macacão vermelho do Bebê e da
+// barriga/rabinho do Cão); a peça da perna é recortada
+// um pouco acima do corte pra coxa preencher o vão
+// quando o pé apoia e empurra, sem abrir buraco entre o
+// corpo e a perna. Regiões em % do sprite: x0..x1 da
+// perna e px = centro dela (o eixo do balanço).
+const SPRITE_LEG_CUT_Y = 84;
+const SPRITE_LEG_TOP_Y = 77;
+type SpriteLegRegion = { x0: number; x1: number; px: number };
+const SPRITE_LEG_REGIONS: Record<string, SpriteLegRegion[]> = {
+  "bebe-stive:front": [
+    { x0: 27, x1: 50, px: 40 },
+    { x0: 50, x1: 73, px: 60 },
+  ],
+  "bebe-stive:back": [
+    { x0: 28, x1: 50, px: 40 },
+    { x0: 50, x1: 72, px: 60 },
+  ],
+  "bebe-stive:side": [{ x0: 22, x1: 63, px: 45 }],
+  "cao-brian:front": [
+    { x0: 9, x1: 48, px: 29 },
+    { x0: 52, x1: 91, px: 71 },
+  ],
+  // de costas as regiões param antes do rabinho, que fica
+  // no corpo entre as pernas, sem ser cortado
+  "cao-brian:back": [
+    { x0: 11, x1: 46, px: 28 },
+    { x0: 54, x1: 89, px: 72 },
+  ],
+  "cao-brian:side": [{ x0: 33, x1: 88, px: 63 }],
+};
+type SpriteParts = {
+  body: HTMLCanvasElement;
+  legs: HTMLCanvasElement[];
+  farLeg: HTMLCanvasElement | null;
+  regions: SpriteLegRegion[];
+};
+const spritePartsCache = new Map<string, SpriteParts>();
+function spriteParts(
+  character: string,
+  view: "front" | "back" | "side",
+  img: HTMLImageElement,
+): SpriteParts | null {
+  const key = `${character}:${view}`;
+  const cached = spritePartsCache.get(key);
+  if (cached) return cached;
+  const base = armlessSprite(character, view, img);
+  if (!base) return null;
+  const w = base.width;
+  const h = base.height;
+  const regions = SPRITE_LEG_REGIONS[key] ?? [];
+  const copyOf = (src: HTMLCanvasElement) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d")?.drawImage(src, 0, 0);
+    return canvas;
+  };
+  // corpo sem as perninhas abaixo do corte (elas são
+  // desenhadas atrás dele, andando)
+  const body = copyOf(base);
+  const bc = body.getContext("2d");
+  if (bc) {
+    bc.globalCompositeOperation = "destination-out";
+    for (const region of regions) {
+      bc.fillRect(
+        (region.x0 / 100) * w,
+        (SPRITE_LEG_CUT_Y / 100) * h,
+        ((region.x1 - region.x0) / 100) * w,
+        ((100 - SPRITE_LEG_CUT_Y) / 100) * h,
+      );
+    }
+  }
+  // cada perninha recortada do desenho, um pouco acima do
+  // corte pra coxa tapar o vão no apoio
+  const legs = regions.map((region) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const c = canvas.getContext("2d");
+    if (c) {
+      c.beginPath();
+      c.rect(
+        (region.x0 / 100) * w,
+        (SPRITE_LEG_TOP_Y / 100) * h,
+        ((region.x1 - region.x0) / 100) * w,
+        ((100 - SPRITE_LEG_TOP_Y) / 100) * h,
+      );
+      c.clip();
+      c.drawImage(base, 0, 0);
+    }
+    return canvas;
+  });
+  // de lado o desenho só tem uma perna: a de trás é a
+  // mesma, um tom mais escura pra separar da da frente
+  let farLeg: HTMLCanvasElement | null = null;
+  const nearLeg = legs[0];
+  if (regions.length === 1 && nearLeg) {
+    farLeg = copyOf(nearLeg);
+    const fc = farLeg.getContext("2d");
+    if (fc) {
+      fc.globalCompositeOperation = "source-atop";
+      fc.fillStyle = "rgba(30,41,59,.38)";
+      fc.fillRect(0, 0, w, h);
+    }
+  }
+  const parts: SpriteParts = { body, legs, farLeg, regions };
+  spritePartsCache.set(key, parts);
+  return parts;
+}
 
 // Armas do jogo: o Fuzil AK e a Escopeta de sempre, mais as
 // submetralhadoras que o dono pediu — P40, MP5, P90 e Thompson —
@@ -83,6 +365,7 @@ export type CharacterId =
   | "robo"
   | "bebe-stive"
   | "cao-brian"
+  | "soldado-humano"
   | "ninja"
   | "dourado";
 export const CHARACTER_IDS: CharacterId[] = [
@@ -95,6 +378,7 @@ export const CHARACTER_IDS: CharacterId[] = [
   "robo",
   "bebe-stive",
   "cao-brian",
+  "soldado-humano",
   "ninja",
   "dourado",
 ];
@@ -121,9 +405,21 @@ export function isCharacterId(v: unknown): v is CharacterId {
     v === "robo" ||
     v === "bebe-stive" ||
     v === "cao-brian" ||
+    v === "soldado-humano" ||
     v === "ninja" ||
     v === "dourado"
   );
+}
+// só Cão Brian e Bebê Stive no jogo (b20270101-39: dono
+// mandou tirar o Soldado Humano): personagem removido
+// salvo, sorteado ou vindo de celular antigo cai pra um
+// dos dois. O id antigo continua no tipo/enum só pra
+// conta e celular antigo não quebrarem — nunca desenha
+function keptCharacter(
+  value: CharacterId | undefined,
+  fallback: "cao-brian" | "bebe-stive",
+): CharacterId {
+  return value === "cao-brian" || value === "bebe-stive" ? value : fallback;
 }
 // "skin" guardada no perfil/snapshot: na tela Personagens os
 // visuais são os animais (vão no desenho, CharacterId) e a Dourada
@@ -2182,14 +2478,27 @@ function collideCircleRect(p: Player, r: Obstacle) {
     p.y = back.y;
     return;
   }
-  // Carro e pilha de pneus têm canto REDONDO no desenho
+  // Carro, pilha de pneus, barril, canhão e navio têm canto
+  // REDONDO no desenho
   // (raio 15 na lataria): a colisão acompanha esse canto
   // em vez de tratar a carcaça como caixa quadrada — era o
   // canto invisível que travava a passagem entre dois
   // carros no Ferro-Velho. Parede/caixa continua quadrada.
   // Tiro e visão seguem no retângulo inteiro (cover igual).
   const rad =
-    r.type === "car" ? (r.van ? 9 : 15) : r.type === "tires" ? 16 : 0;
+    r.type === "car"
+      ? r.van
+        ? 9
+        : 15
+      : r.type === "tires"
+        ? 16
+        : r.type === "barrel"
+          ? 14
+          : r.type === "cannon"
+            ? 12
+            : r.type === "ship"
+              ? 18
+              : 0;
   const ix0 = r.x + rad;
   const iy0 = r.y + rad;
   const ix1 = r.x + r.w - rad;
@@ -2382,7 +2691,7 @@ export interface GameOpts {
   // celular o vermelho usa o mesmo layout espelhado pra ponta dele.
   controls?: ControlsLayout | null;
   // transparência dos botões na partida (editor nas Configurações):
-  // padrão 70% visível, menor = botões mais transparentes
+  // padrão 45% visível, menor = botões mais transparentes
   controlsOpacity?: number;
   onEvent?: (ev: NetEvent) => void;
   // ação local sem evento próprio (kit médico): já valeu na
@@ -2484,7 +2793,7 @@ function makePlayer(slot: number, isLocal: boolean): Player {
     dark: isLocal ? "#0369a1" : "#9f1239",
     joy: { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 },
     firing: false, fireId: null, weapon: "fuzil", muzzle: 0, reward: 0,
-    character: "gato-preto", skin: "padrao", emoji: "", emojiT: 0,
+    character: "cao-brian", skin: "padrao", emoji: "", emojiT: 0,
     runPhase: slot * 2.4, runBlend: 0, uprightView: "front",
     ai: makeAi(0, 0, slot),
   };
@@ -2666,10 +2975,15 @@ export class Game {
     this.opp = opts.localSlot === 0 ? p1 : p0;
     this.me.weapon = opts.weapon;
     this.me.reward = opts.myReward ?? 0;
-    this.me.character = opts.myCharacter ?? "gato-preto";
+    this.me.character = keptCharacter(opts.myCharacter, "cao-brian");
     this.me.skin = opts.mySkin ?? "padrao";
-    if (opts.mode === "local") {
-      this.opp.character = opts.oppCharacter ?? "gato-preto";
+    // visual do adversário local: vermelho do X1 Local e
+    // Bot do treino (sorteado entre os três personagens).
+    // Antes só o X1 Local aplicava e o Bot ficava sempre
+    // de Cão Brian, o padrão do makePlayer. No online o
+    // visual do rival chega pelo snapshot.
+    if (opts.mode !== "online") {
+      this.opp.character = keptCharacter(opts.oppCharacter, "bebe-stive");
       this.opp.skin = opts.oppSkin ?? "padrao";
     }
     if (opts.mode !== "online") this.opp.weapon = opts.robotWeapon ?? "fuzil";
@@ -2685,16 +2999,16 @@ export class Game {
         opts.robotWeapon ?? "fuzil",
         opts.robotWeapon ?? "fuzil",
       ];
-      const chars = opts.duoCharacters ?? ["gato-preto", "gata-branca", "panda"];
+      const chars = opts.duoCharacters ?? ["cao-brian", "bebe-stive", "cao-brian"];
       ally.name = names[0];
       this.opp.name = names[1];
       foe2.name = names[2];
       ally.weapon = weapons[0];
       this.opp.weapon = weapons[1];
       foe2.weapon = weapons[2];
-      ally.character = chars[0];
-      this.opp.character = chars[1];
-      foe2.character = chars[2];
+      ally.character = keptCharacter(chars[0], "cao-brian");
+      this.opp.character = keptCharacter(chars[1], "bebe-stive");
+      foe2.character = keptCharacter(chars[2], "cao-brian");
       const duoSkins = opts.duoSkins ?? ["padrao", "padrao", "padrao"];
       ally.skin = duoSkins[0];
       this.opp.skin = duoSkins[1];
@@ -2999,6 +3313,12 @@ export class Game {
 
   // ---------- mapa ----------
   private spawnInset() {
+    // X1 Local (b20270101-31): os dois nascem um pouco mais
+    // pra dentro da arena, fora do conjunto de botões da
+    // ponta deles — no print do dono o personagem nascia
+    // embaixo da granada/cura. Continua atrás da cobertura
+    // da base em todas as arenas, simétrico pros dois.
+    if (this.opts.mode === "local") return Math.min(320, AH * 0.178);
     return Math.min(320, AH * 0.15);
   }
 
@@ -3088,7 +3408,7 @@ export class Game {
     // meio, encostando no caminhão dos dois lados
     pair(176, AH / 2, 72, 88, "checkpoint");
     // ruínas de parede quebrada nos quatro cantos
-    quad(78, 78, 96, 96, "corner");
+    quad(90, 90, 96, 96, "corner");
     this.obstacles = obs;
     this.bgDirty = true;
   }
@@ -3204,9 +3524,9 @@ export class Game {
     // escombros menores perto das bases
     quad(255, 235, 76, 64, "rubble");
     // monte de escombros na boca da avenida central
-    pair(AW / 2, 475, 88, 66, "rubble");
+    pair(AW / 2, 475, 118, 66, "rubble");
     // carros queimados em pé nas pistas laterais, ainda pegando fogo
-    quad(105, 535, 68, 128, "car", 8, true);
+    quad(105, 535, 68, 148, "car", 8, true);
     this.obstacles = obs;
     this.bgDirty = true;
   }
@@ -3266,13 +3586,18 @@ export class Game {
     quad(150, 415, 150, 92, "platform");
     // caixotes na frente de cada base: cobertura do spawn
     pair(AW / 2, 345, 140, 58, "crate");
-    // caixotes perto das bases, guardando a entrada do cais
-    quad(255, 252, 66, 66, "crate");
+    // caixotes perto das bases, guardando a entrada do cais.
+    // Afastados do caixote do centro (b20270101-28, dono:
+    // "ele não tá passando aqui"): o vão diagonal entre os
+    // cantos tinha 31px e o corpo do X1 Local tem 37 de
+    // diâmetro — parecia passagem e travava. Agora o vão
+    // diagonal tem ~47px e o vão pro barril do canto ~57px
+    quad(222, 252, 66, 66, "crate");
     // pilha de barris no meio da pista central, entre o
     // caixote da base e o navio
     pair(AW / 2, 500, 64, 64, "barrel");
     // barris nos cantos do cais, perto das bases
-    quad(150, 252, 64, 64, "barrel");
+    quad(100, 252, 64, 64, "barrel");
     // canhões do porto nas pistas laterais, na altura do navio
     pair(96, AH / 2, 76, 76, "cannon");
     this.obstacles = obs;
@@ -3284,18 +3609,35 @@ export class Game {
     const inset = this.spawnInset();
     const p0 = this.players[0];
     const p1 = this.players[1];
+    // nascimento olhando pro adversário (b20270101-27, dono:
+    // "coloca pra ele ficar de costas antes quando começa a
+    // partida"): quem nasce embaixo mira pra cima e aparece
+    // DE COSTAS; quem nasce em cima mira pra baixo e aparece
+    // DE FRENTE. A vista é na tela de quem vê, então no
+    // online espelhado (convidado embaixo na tela dele) ela
+    // inverte junto: o convidado também nasce de costas.
+    const spawnView = (angle: number): Player["uprightView"] =>
+      Math.sin(angle + (this.mirrored ? Math.PI : 0)) > 0 ? "front" : "back";
+    const place = (p: Player | undefined, x: number, y: number, angle: number) => {
+      if (!p) return;
+      p.x = x;
+      p.y = y;
+      p.angle = angle;
+      p.aim = angle;
+      p.uprightView = spawnView(angle);
+    };
     if (this.opts.mode === "duo") {
       // duos lado a lado nas pontas: azuis embaixo, vermelhos em cima
       const ally = this.players[2];
       const foe2 = this.players[3];
-      if (p0) { p0.x = cx - 130; p0.y = AH - inset; p0.angle = -Math.PI / 2; }
-      if (ally) { ally.x = cx + 130; ally.y = AH - inset; ally.angle = -Math.PI / 2; }
-      if (p1) { p1.x = cx + 130; p1.y = inset; p1.angle = Math.PI / 2; }
-      if (foe2) { foe2.x = cx - 130; foe2.y = inset; foe2.angle = Math.PI / 2; }
+      place(p0, cx - 130, AH - inset, -Math.PI / 2);
+      place(ally, cx + 130, AH - inset, -Math.PI / 2);
+      place(p1, cx + 130, inset, Math.PI / 2);
+      place(foe2, cx - 130, inset, Math.PI / 2);
       return;
     }
-    if (p0) { p0.x = cx; p0.y = AH - inset; p0.angle = -Math.PI / 2; }
-    if (p1) { p1.x = cx; p1.y = inset; p1.angle = Math.PI / 2; }
+    place(p0, cx, AH - inset, -Math.PI / 2);
+    place(p1, cx, inset, Math.PI / 2);
   }
 
   private resetRound() {
@@ -3539,11 +3881,16 @@ export class Game {
     // skins; a Dourada do Mestre usa a base soldado e aura
     // de celular antigo ainda desenha por cima.
     this.opp.skin = isSkinId(snap.skin) ? snap.skin : "padrao";
-    const oppChar = isCharacterId(snap.character) ? snap.character : "soldado";
-    this.opp.character =
-      this.opp.skin === "dourada" || oppChar === "dourado"
-        ? "soldado"
-        : oppChar;
+    // só Cão Brian e Bebê Stive no jogo (b20270101-39:
+    // Soldado Humano removido): rival de celular antigo
+    // com outro personagem entra como Cão Brian; skin
+    // dourada antiga não troca mais o desenho (Rei Dourado
+    // saiu junto com os outros)
+    this.opp.character = keptCharacter(
+      isCharacterId(snap.character) ? snap.character : undefined,
+      "cao-brian",
+    );
+    if (this.opp.skin === "dourada") this.opp.skin = "padrao";
     if (snap.dead && !wasDead && this.phase === "play") {
       this.burst(this.opp.x, this.opp.y, this.opp.color, 42, 320);
       this.burst(this.opp.x, this.opp.y, "#ffffff", 18, 220);
@@ -3762,17 +4109,23 @@ export class Game {
   }
 
   // ---------- controles ----------
-  // tamanho dos botões: no mesmo celular eles são ~25% maiores pros
-  // dois jogadores (dois polegares dividindo a mesma tela); nos
-  // outros modos ficam como sempre foram. Por cima disso entra o
-  // tamanho que o jogador escolheu no editor de botões (scale de
-  // cada botão; 1 = padrão). k* acompanha ícone/rótulo de cada um.
+  // tamanho dos botões (b20270101-40, dono mandou o print do
+  // X1 Local: "bugou foi tudo", botões gigantes cobrindo a
+  // tela): no mesmo celular são DOIS conjuntos na mesma tela,
+  // então eles ficam menores que nos outros modos, círculos
+  // normais nos cantos de cada ponta — e o tamanho/posição
+  // do editor de botões (feito pra um jogador só, até 1,8x)
+  // NÃO entra no X1 Local, senão o layout salvo de um lado
+  // espelhado pro outro cobre a arena e cai em cima do
+  // personagem/placar. Nos outros modos vale o editor
+  // (scale de cada botão; 1 = padrão). k* acompanha
+  // ícone/rótulo de cada um.
   private controlSizes() {
     const local = this.opts.mode === "local";
     const base = local
-      ? { fire: 50, joy: 70, shield: 42, kit: 30, grenade: 34, k: 1.25 }
+      ? { fire: 36, joy: 46, shield: 29, kit: 20, grenade: 24, k: 0.85 }
       : { fire: FIRE_R, joy: JOY_R, shield: SHIELD_BTN_R, kit: KIT_R, grenade: GRENADE_BTN_R, k: 1 };
-    const c = this.opts.controls;
+    const c = local ? null : this.opts.controls;
     const s = (id: keyof ControlsLayout) => (c ? clamp(c[id].scale, 0.6, 1.8) : 1);
     return {
       fire: base.fire * s("fire"),
@@ -3798,13 +4151,59 @@ export class Game {
     return this.opts.mode === "local" ? 42 : SHIELD_INNER_R;
   }
 
-  // Azul (e o jogador online/robô) joga da ponta de baixo: joystick
-  // embaixo à esquerda, tiro embaixo à direita, escudo acima do tiro,
-  // kit pequeno no meio da borda. No X1 no mesmo celular o vermelho
-  // joga da ponta de cima, espelhado (kit logo abaixo do placar, que
-  // ocupa o meio da borda de cima).
+  // Azul (e o jogador online/robô) joga da ponta de baixo:
+  // joystick embaixo à esquerda e o conjunto do polegar
+  // direito todo na direita — tiro embaixo, escudo acima
+  // dele, granada na diagonal e cura embaixo da granada
+  // (b20270101-31: antes a granada ficava quase no centro
+  // da ponta, em cima do personagem no nascimento, e a cura
+  // no meio da borda, colada nos pés dele; no X1 Local a
+  // cura do vermelho ainda caía em cima da granada dele e
+  // os botões de cima ficavam atrás do placar). No X1 no
+  // mesmo celular o vermelho joga da ponta de cima com o
+  // mesmo conjunto girado 180° (joystick na esquerda dele =
+  // direita da tela), descido pra baixo da barrinha do
+  // placar, sem botão em cima de botão nem do personagem.
   private buttonsFor(p: Player) {
     const local = this.opts.mode === "local";
+    if (local) {
+      // X1 Local (b20270101-40): conjunto compacto fixo nos
+      // cantos da ponta de cada um, igual pros dois e sem o
+      // layout salvo do editor (ver controlSizes). Azul embaixo:
+      // joystick no canto esquerdo e o polegar direito todo no
+      // canto direito (tiro embaixo, escudo acima dele, granada
+      // na diagonal e cura ao lado do tiro), centro da ponta
+      // livre pro personagem. Vermelho é o mesmo conjunto
+      // girado 180° pra ponta de cima, inteiro abaixo da
+      // barrinha do placar (HUD_SPACE) — nenhum botão atrás
+      // dela, em cima de outro botão ou do personagem.
+      const sz = this.controlSizes();
+      const joyX = sz.joy + 8;
+      const fireX = this.W - (sz.fire + 12);
+      const baseY = this.H - (sz.fire + 16);
+      const shieldY = baseY - (sz.fire + sz.shield + 14);
+      const grenadeX = fireX - (sz.fire + sz.grenade + 12);
+      const grenadeY = baseY - (sz.fire + 24);
+      const kitX = grenadeX;
+      const kitY = baseY;
+      if (p === this.opp) {
+        const topY = HUD_SPACE + sz.fire + 16;
+        return {
+          jx: this.W - joyX, jy: HUD_SPACE + sz.joy + 10,
+          fx: this.W - fireX, fy: topY,
+          gx: this.W - fireX, gy: topY + (baseY - shieldY),
+          kx: this.W - kitX, ky: topY,
+          nx: this.W - grenadeX, ny: topY + (baseY - grenadeY),
+        };
+      }
+      return {
+        jx: joyX, jy: this.H - (sz.joy + 10),
+        fx: fireX, fy: baseY,
+        gx: fireX, gy: shieldY,
+        kx: kitX, ky: kitY,
+        nx: grenadeX, ny: grenadeY,
+      };
+    }
     // layout personalizado do editor de botões: posição em fração
     // da tela, valendo em todos os modos. No mesmo celular o
     // vermelho joga com o mesmo layout girado 180° pra ponta dele
@@ -3817,9 +4216,16 @@ export class Game {
       const at = (id: keyof ControlsLayout, r: number) => {
         const fx = flip ? 1 - c[id].x : c[id].x;
         const fy = flip ? 1 - c[id].y : c[id].y;
+        // vermelho do X1 Local: nenhum botão dele atrás da
+        // barrinha do placar, mesmo com layout salvo antigo
+        const minY = flip ? HUD_SPACE + r * 0.45 : r;
         return {
           x: clamp(fx * this.W, Math.min(r, this.W / 2), Math.max(this.W - r, this.W / 2)),
-          y: clamp(fy * this.H, Math.min(r, this.H / 2), Math.max(this.H - r, this.H / 2)),
+          y: clamp(
+            fy * this.H,
+            Math.min(minY, this.H / 2),
+            Math.max(this.H - r, this.H / 2),
+          ),
         };
       };
       const joy = at("joy", sz.joy);
@@ -3835,33 +4241,39 @@ export class Game {
         nx: grenade.x, ny: grenade.y,
       };
     }
-    const ix = Math.max(local ? 76 : 72, Math.min(this.W, this.H) * 0.2);
-    const iy = Math.max(local ? 90 : 84, Math.min(this.W, this.H) * 0.23);
-    // distância do botão de tiro pro de escudo (botões maiores no
-    // mesmo celular pedem mais respiro entre eles e os rótulos)
-    const shieldGap = local ? 124 : 92;
-    // granada na diagonal baixa entre o tiro e o escudo, ao
-    // alcance do mesmo polegar e deslocada pra perto do tiro:
-    // longe do centro da ponta, pra não cobrir o personagem
-    // no spawn inicial (só HUD padrão — layout salvo no perfil
-    // entra pelo ramo de cima e nunca é movido)
-    const grenadeGap = local ? 92 : 76;
-    const grenadeLift = local ? 42 : 34;
+    // conjunto padrão calculado pelo tamanho real dos
+    // botões: nenhum encosta no outro (sobra respiro pros
+    // rótulos ESCUDO/GRANADA/CURA/ATIRAR) e a coluna do
+    // centro da ponta fica livre pro personagem nascer e
+    // andar sem botão em cima dele. Só HUD padrão — layout
+    // salvo no perfil entra pelo ramo de cima.
+    const sz = this.controlSizes();
+    const joyX = sz.joy + 6;
+    const fireX = this.W - (sz.fire + 14);
+    const baseY = this.H - (sz.joy + 12);
+    const shieldY = baseY - (sz.fire + sz.shield + 22);
+    const grenadeX = fireX - (sz.fire + 22);
+    const grenadeY = baseY - (sz.fire + 18);
+    const kitX = fireX - (sz.fire + 26);
+    const kitY = baseY + 14;
     if (local && p === this.opp) {
+      // mesmo conjunto girado 180° pra ponta de cima, com a
+      // fileira de cima logo abaixo do placar (HUD_SPACE)
+      const topY = HUD_SPACE + sz.joy;
       return {
-        jx: this.W - ix, jy: iy,
-        fx: ix, fy: iy,
-        gx: ix, gy: iy + shieldGap,
-        kx: this.W / 2, ky: 96,
-        nx: ix + grenadeGap, ny: iy + grenadeLift,
+        jx: this.W - joyX, jy: topY,
+        fx: this.W - fireX, fy: topY,
+        gx: this.W - fireX, gy: topY + (baseY - shieldY),
+        kx: this.W - kitX, ky: topY - (kitY - baseY),
+        nx: this.W - grenadeX, ny: topY + (baseY - grenadeY),
       };
     }
     return {
-      jx: ix, jy: this.H - iy,
-      fx: this.W - ix, fy: this.H - iy,
-      gx: this.W - ix, gy: this.H - iy - shieldGap,
-      kx: this.W / 2, ky: this.H - (local ? 38 : 36),
-      nx: this.W - ix - grenadeGap, ny: this.H - iy - grenadeLift,
+      jx: joyX, jy: baseY,
+      fx: fireX, fy: baseY,
+      gx: fireX, gy: shieldY,
+      kx: kitX, ky: kitY,
+      nx: grenadeX, ny: grenadeY,
     };
   }
 
@@ -4293,10 +4705,8 @@ export class Game {
     p.shieldHit = 0.35;
     this.shieldBurst(p, "#7dd3fc", 22, 210);
     this.shieldBurst(p, "#ffffff", 10, 130);
-    this.floaters.push({
-      x: p.x, y: p.y + this.up() * 52, t: 0, dur: 1.2,
-      text: "🛡️ ESCUDO!", color: "#7dd3fc",
-    });
+    // sem o nome "ESCUDO!" flutuante ao ativar (dono
+    // pediu pra tirar): fica só o efeito da parede
     sShieldUp();
     if (p === this.me) this.emit({ type: "shield", data: { hp: p.shieldHp / SHIELD_MAX_HP } });
   }
@@ -6087,9 +6497,12 @@ export class Game {
       p.runBlend += clamp(target - p.runBlend, -dt * 7, dt * 7);
       if (sp <= 24) continue;
       const prevSin = Math.sin(p.runPhase);
-      // ~92px por ciclo completo (2 passos): em velocidade
-      // cheia dá ~4,8 passos/s, o ritmo rápido do vídeo
-      p.runPhase += (sp * dt * Math.PI * 2) / 92;
+      // ~104px por ciclo completo (2 passos): o passo
+      // acompanha o deslocamento (anda devagar, pé devagar;
+      // corre, pé rápido) sem deslizar igual estátua e sem
+      // virar borrão de tão rápido em velocidade cheia
+      // (b20270101-38, pé andando nos três personagens)
+      p.runPhase += (sp * dt * Math.PI * 2) / 104;
       const sinNow = Math.sin(p.runPhase);
       const dustColor = this.arena === "porto-pirata" ? "#8fb8d8"
         : this.arena === "pos-apocalipse" ? "#a08b74"
@@ -8605,24 +9018,10 @@ export class Game {
       ctx.fill();
     }
     ctx.restore();
-    // barrinha de vida do escudo acima do soldado, na tela de quem vê
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.globalAlpha = 1;
-    const bw = 46;
-    const by = this.up() > 0 ? this.shieldR() + 10 : -this.shieldR() - 20;
-    ctx.fillStyle = "rgba(2,6,23,.78)";
-    this.roundRect(-bw / 2 - 1.5, by, bw + 3, 10, 4);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,.55)";
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.fillStyle = frac > 0.5 ? "#38bdf8" : frac > 0.25 ? "#fbbf24" : "#f87171";
-    if (frac > 0) {
-      this.roundRect(-bw / 2, by + 1.5, bw * frac, 7, 3);
-      ctx.fill();
-    }
-    ctx.restore();
+    // Sem barrinha azul em cima do escudo (b20270101-32,
+    // dono mandou o recorte: "tira isso do escudo, deixa
+    // sem"): a vida dele continua valendo igual e aparece
+    // na cor/rachadura da própria parede.
     ctx.globalAlpha = 1;
   }
 
@@ -8739,12 +9138,12 @@ export class Game {
     grad.addColorStop(0, "rgba(0,0,0,.30)");
     grad.addColorStop(0.42, "rgba(0,0,0,0)");
     grad.addColorStop(0.72, `rgba(${L.tint},.10)`);
-    grad.addColorStop(1, "rgba(255,255,255,.20)");
+    grad.addColorStop(1, "rgba(255,255,255,.26)");
     ctx.fillStyle = grad;
     ctx.fillRect(-28, -25, 58, 50);
     // clarão principal onde a luz pega (ombro/capacete/cabeça)
     const hi = ctx.createRadialGradient(lx * 12, ly * 12, 1, lx * 12, ly * 12, 19);
-    hi.addColorStop(0, "rgba(255,255,255,.22)");
+    hi.addColorStop(0, "rgba(255,255,255,.30)");
     hi.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = hi;
     ctx.fillRect(-28, -25, 58, 50);
@@ -9249,7 +9648,16 @@ export class Game {
     // grande/amador): o desenho encolhe junto com a área de
     // acerto (p.r), então bala não pega em ar invisível. No
     // mesmo celular fica só um pouco maior que no online.
-    const bodyK = this.opts.mode === "local" ? 1.42 : 1.24;
+    // Bebê Stive 20% menor na partida (b20270101-26, dono
+    // viu a prévia da -25 e pediu "deixa o bebê STIVE
+    // menor"): sombra, anel da base e efeitos do prêmio
+    // encolhem junto pelo bodyK; o desenho dele encolhe
+    // na mesma proporção no drawTopDown. Cão Brian e os
+    // outros personagens ficam como estavam, e a área de
+    // acerto (p.r) não muda — é só o tamanho do desenho
+    const bodyK =
+      (this.opts.mode === "local" ? 1.42 : 1.24) *
+      (p.character === "bebe-stive" ? 0.86 : 1);
     // prêmio de patente: Mestre = personagem bem dourado e
     // brilhando forte, com halo dourado, coroa e arma dourada;
     // Diamante = soldado normal, arma azul brilhante
@@ -9273,20 +9681,41 @@ export class Game {
     // nos pés, que é o que "cola" o personagem no chão. No
     // Baixo fica só a sombra de contato (uma elipse, custo
     // zero): sem ela o personagem flutuava e parecia adesivo.
-    // Cão Brian igual à imagem do dono (b20270101-9):
-    // sombra marcada e comprida do lado do corpo estreito
-    // (na tela de quem vê, sempre pra direita), em vez da
-    // elipse larga dos outros personagens
-    const dogShadow = p.character === "cao-brian";
+    // Cão Brian/Bebê Stive vistos de cima de verdade
+    // (b20270101-25): sombra marcada e comprida
+    // deslocada pro lado do corpo encurtado (na tela de
+    // quem vê, sempre pra direita, igual à referência
+    // do dono correndo pra cima) + sombra de contato
+    // embaixo dos pezinhos, em vez da elipse larga dos
+    // outros personagens
+    const dogShadow =
+      p.character === "cao-brian" ||
+      p.character === "bebe-stive" ||
+      p.character === "soldado-humano";
+    // vermelho do X1 Local desenhado girado 180° (ver
+    // drawTopDown): sombra, anel da base e barra de vida
+    // acompanham o lado dele — sombra na direita dele
+    // (esquerda da tela), pezinhos/anel pra cima da tela
+    const localOpp = this.opts.mode === "local" && p === this.opp;
+    const upSign = localOpp ? -1 : 1;
     if (dogShadow) {
-      const shX = p.x + (this.mirrored ? -10 : 10) * bodyK;
-      ctx.fillStyle = `rgba(15,23,42,${0.42 * (1 - air * 0.3)})`;
+      const shX =
+        p.x + (this.mirrored || localOpp ? -16 : 16) * bodyK;
+      ctx.fillStyle = `rgba(15,23,42,${0.52 * (1 - air * 0.3)})`;
       ctx.beginPath();
-      ctx.ellipse(shX, p.y + 10 * bodyK, 15 * bodyK * shadowScale, 16 * bodyK * shadowScale, this.mirrored ? 0.22 : -0.22, 0, Math.PI * 2);
+      ctx.ellipse(
+        shX,
+        p.y + upSign * 9 * bodyK,
+        (p.character === "bebe-stive" ? 15 : 14) * bodyK * shadowScale,
+        (p.character === "bebe-stive" ? 27 : 30) * bodyK * shadowScale,
+        this.mirrored || localOpp ? 0.16 : -0.16,
+        0,
+        Math.PI * 2,
+      );
       ctx.fill();
       ctx.fillStyle = `rgba(15,23,42,${0.3 * (1 - air * 0.3)})`;
       ctx.beginPath();
-      ctx.ellipse(p.x + (this.mirrored ? -3.5 : 3.5) * bodyK, p.y + 15 * bodyK, 7.5 * bodyK * shadowScale, 5 * bodyK * shadowScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + (this.mirrored || localOpp ? -3 : 3) * bodyK, p.y + upSign * 29 * bodyK, (p.character === "bebe-stive" ? 11 : 10) * bodyK * shadowScale, 4.5 * bodyK * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
     } else if (!this.fxHigh()) {
       ctx.fillStyle = `rgba(0,0,0,${0.34 * (1 - air * 0.35)})`;
@@ -9340,7 +9769,7 @@ export class Game {
       ctx.globalAlpha = 0.55 + skinPulse * 0.4;
       ctx.lineWidth = 3 * bodyK;
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 4 * bodyK, 30 * bodyK, 19.5 * bodyK, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x, p.y + upSign * 4 * bodyK, 30 * bodyK, 19.5 * bodyK, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.globalAlpha = 1;
       for (let i = 0; i < 6; i++) {
@@ -9393,12 +9822,14 @@ export class Game {
       }
       ctx.restore();
     }
-    // anel azul/vermelho na base: é o que diferencia os dois soldados
+    // anel azul/vermelho na base: é o que diferencia os dois soldados.
+    // Nos dois vistos de cima ele desce pros pezinhos, embaixo do
+    // corpo encurtado (b20270101-25)
     ctx.strokeStyle = p.color;
     ctx.globalAlpha = 0.55;
     ctx.lineWidth = 2 * bodyK;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 7 * bodyK, (dogShadow ? 21 : p.character === "bebe-stive" ? 24 : 23) * bodyK, (dogShadow ? 12 : p.character === "bebe-stive" ? 14.5 : 15) * bodyK, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + upSign * (dogShadow ? 24 : 7) * bodyK, (dogShadow ? 18 : 23) * bodyK, (dogShadow ? 9 : 15) * bodyK, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.globalAlpha = 1;
     if (p.reward > 0) {
@@ -9416,12 +9847,12 @@ export class Game {
       ctx.globalAlpha = master ? Math.min(1, pulse + 0.25) : pulse;
       ctx.lineWidth = (master ? 4.6 : 3) * bodyK;
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 4 * bodyK, 28 * bodyK, 18.5 * bodyK, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x, p.y + upSign * 4 * bodyK, 28 * bodyK, 18.5 * bodyK, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.globalAlpha = pulse * (master ? 0.5 : 0.35);
       ctx.lineWidth = (master ? 10 : 7) * bodyK;
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 4 * bodyK, 28 * bodyK, 18.5 * bodyK, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x, p.y + upSign * 4 * bodyK, 28 * bodyK, 18.5 * bodyK, 0, 0, Math.PI * 2);
       ctx.stroke();
       if (master) {
         // segundo aro dourado por fora, respirando junto com o halo
@@ -9430,7 +9861,7 @@ export class Game {
         ctx.globalAlpha = 0.55 + pulse * 0.35;
         ctx.lineWidth = 2.6 * bodyK;
         ctx.beginPath();
-        ctx.ellipse(p.x, p.y + 4 * bodyK, outer * bodyK, outer * 0.66 * bodyK, 0, 0, Math.PI * 2);
+        ctx.ellipse(p.x, p.y + upSign * 4 * bodyK, outer * bodyK, outer * 0.66 * bodyK, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
@@ -9454,17 +9885,20 @@ export class Game {
       }
       ctx.restore();
     }
-    // Bebê Stive e Cão Brian em pé, igual às fotos/vídeos
-    // que o dono mandou (b20270101-3), virando lado/
-    // frente/costas com a direção da corrida igual ao
-    // vídeo dele (b20270101-6): corpo inteiro reconhecível
-    // correndo com perna e braço, e só a arma gira pra
-    // mira. Tamanho no meio-termo que ele pediu: bem maior
-    // que o antigo pequeno, menor que a referência grande.
-    // No online espelhado o desenho desespelha pra ficar
-    // em pé na tela de quem vê.
-    if (p.character === "bebe-stive" || p.character === "cao-brian") {
-      this.drawUpright(p, bob, blend, master, diamond);
+    // Bebê Stive e Cão Brian VISTOS DE CIMA de verdade
+    // (b20270101-25, dono: "assim não é olhando de
+    // cima"): topo da cabeça predominando, ombros largos,
+    // corpo encurtado, pezinhos embaixo e braços dos
+    // lados na direção da mira, virando frente/lado/
+    // costas com a direção da corrida. No online
+    // espelhado o desenho desespelha pra ficar certo na
+    // tela de quem vê.
+    if (
+      p.character === "bebe-stive" ||
+      p.character === "cao-brian" ||
+      p.character === "soldado-humano"
+    ) {
+      this.drawTopDown(p, bob, blend, master, diamond);
       this.drawHealthBar(p);
       return;
     }
@@ -9475,11 +9909,13 @@ export class Game {
     ctx.rotate(p.aim + sway);
     // corpo inclinado pra onde tá correndo (lean do vídeo)
     ctx.translate(leanX, leanY);
-    // corpo magrinho/esguio igual ao da foto: o eixo de lado (y local)
-    // é mais fino que o da frente, então o soldado fica estreito sem
-    // encolher a arma nem a altura dele na arena; o stretch é o
-    // squash-and-stretch do passo da corrida
-    ctx.scale(1.22 * bodyK * stretch, (0.97 * bodyK) / stretch);
+    // proporção chibi da coleção (b20270101-19, especificação
+    // do dono): cabeça grande, corpo pequeno e largo visto de
+    // cima, mãos/pés pequenos — o eixo de lado abre e o da
+    // frente encurta, igual ao Cão/Bebê de referência, sem
+    // mudar área de acerto, dano nem velocidade. O stretch é
+    // o squash-and-stretch do passo da corrida
+    ctx.scale(1.07 * bodyK * stretch, (1.12 * bodyK) / stretch);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     if (master) {
@@ -10097,13 +10533,13 @@ export class Game {
     // coroa do prêmio por cima, sem capacete
     ctx.save();
     ctx.beginPath();
-    ctx.arc(3.5, 0, 10, 0, Math.PI * 2);
+    ctx.arc(3.5, 0, 12.4, 0, Math.PI * 2);
     ctx.clip();
     ctx.fillStyle = master ? "#facc15" : "#e8b48c";
-    ctx.fillRect(-7, -11, 21, 22);
+    ctx.fillRect(-9.5, -13.5, 26, 27);
     if (master) {
       ctx.fillStyle = "#b45309";
-      ctx.fillRect(-7, -11, 10.5, 22);
+      ctx.fillRect(-9.5, -13.5, 13, 27);
       ctx.fillStyle = "rgba(120,53,15,.45)";
       for (const [hx, hy] of [
         [-4, -5],
@@ -10127,7 +10563,7 @@ export class Game {
         ctx.fillStyle = helmGrad;
       }
       ctx.beginPath();
-      ctx.ellipse(-4, 0, 10.5, 12.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(-5, 0, 13, 15.2, 0, 0, Math.PI * 2);
       ctx.fill();
       // manchas camufladas no casco
       for (const [hx, hy, hrx, hry, hrot, light] of [
@@ -10161,29 +10597,29 @@ export class Game {
       ctx.strokeStyle = helmetDark;
       ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.ellipse(-4, 0, 10.5, 12.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(-5, 0, 13, 15.2, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
     // máscara preta cobrindo a frente do rosto, com dobras
     // e alça (verde no Soldado Verde)
     ctx.fillStyle = master ? "#f59e0b" : green ? "#14532d" : "#101114";
-    ctx.fillRect(8.2, -11, 6, 22);
+    ctx.fillRect(10.4, -13.5, 6, 27);
     ctx.fillStyle = master
       ? "rgba(255,255,255,.45)"
       : green
         ? "rgba(163,230,53,.35)"
         : "rgba(255,255,255,.18)";
-    ctx.fillRect(8.2, -11, 1.4, 22);
+    ctx.fillRect(10.4, -13.5, 1.4, 27);
     ctx.strokeStyle = master
       ? "rgba(255,255,255,.35)"
       : green
         ? "rgba(163,230,53,.30)"
         : "rgba(255,255,255,.14)";
     ctx.lineWidth = 1.1;
-    for (const my of [-6.5, -2.5, 2.5, 6.5]) {
+    for (const my of [-8, -3, 3, 8]) {
       ctx.beginPath();
-      ctx.moveTo(9.8, my);
-      ctx.lineTo(13.6, my + (my < 0 ? 1.2 : -1.2));
+      ctx.moveTo(12, my);
+      ctx.lineTo(15.8, my + (my < 0 ? 1.4 : -1.4));
       ctx.stroke();
     }
     ctx.strokeStyle = master
@@ -10193,26 +10629,40 @@ export class Game {
         : "rgba(16,17,20,.9)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(8.4, -9.8);
-    ctx.quadraticCurveTo(2, -11.5, -3, -9);
+    ctx.moveTo(10.6, -12);
+    ctx.quadraticCurveTo(2, -14, -4, -11);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(8.4, 9.8);
-    ctx.quadraticCurveTo(2, 11.5, -3, 9);
+    ctx.moveTo(10.6, 12);
+    ctx.quadraticCurveTo(2, 14, -4, 11);
     ctx.stroke();
-    // olhos na faixa de pele entre o cabelo e a máscara
-    ctx.fillStyle = master ? "#451a03" : "#1c1410";
-    ctx.beginPath();
-    ctx.arc(6.6, -3.4, 1.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(6.6, 3.4, 1.15, 0, Math.PI * 2);
-    ctx.fill();
+    // olhos grandes e expressivos (chibi) na faixa de pele
+    // entre o capacete e a máscara, com brilho e sobrancelha
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(8.2, side * 4.4, 2.5, 2.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = master ? "#451a03" : "#1c1410";
+      ctx.beginPath();
+      ctx.ellipse(8.7, side * 4.4, 1.55, 1.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(9.2, side * 4.4 - 0.6, 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = master ? "#78350f" : "#3a2415";
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(6.2, side * 7.4);
+      ctx.lineTo(10.2, side * 6.2);
+      ctx.stroke();
+    }
     ctx.restore();
     ctx.strokeStyle = master ? "#92400e" : "rgba(0,0,0,.55)";
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(3.5, 0, 10, 0, Math.PI * 2);
+    ctx.arc(3.5, 0, 12.4, 0, Math.PI * 2);
     ctx.stroke();
     if (!master) {
       // aba do capacete em volta da parte de trás e das
@@ -10221,24 +10671,24 @@ export class Game {
       ctx.strokeStyle = helmetDark;
       ctx.lineWidth = 3.4;
       ctx.beginPath();
-      ctx.arc(3.5, 0, 11.2, 1.95, Math.PI * 2 - 1.95);
+      ctx.arc(3.5, 0, 13.6, 1.95, Math.PI * 2 - 1.95);
       ctx.stroke();
       ctx.strokeStyle = helmetLight;
       ctx.globalAlpha = 0.8;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(3.5, 0, 12.7, 2.15, Math.PI * 2 - 2.15);
+      ctx.arc(3.5, 0, 15.1, 2.15, Math.PI * 2 - 2.15);
       ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.strokeStyle = helmetDark;
       ctx.lineWidth = 1.9;
       ctx.beginPath();
-      ctx.moveTo(0, -10.4);
-      ctx.lineTo(9.6, -6.6);
+      ctx.moveTo(-1, -12.6);
+      ctx.lineTo(11.6, -8);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(0, 10.4);
-      ctx.lineTo(9.6, 6.6);
+      ctx.moveTo(-1, 12.6);
+      ctx.lineTo(11.6, 8);
       ctx.stroke();
     }
     if (master) {
@@ -10252,10 +10702,10 @@ export class Game {
       ctx.lineWidth = 1.4;
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2 + 0.45;
-        const bx = 3.5 + Math.cos(a) * 8.6;
-        const by = Math.sin(a) * 8.6;
-        const tx = 3.5 + Math.cos(a) * 15.5;
-        const ty = Math.sin(a) * 15.5;
+        const bx = 3.5 + Math.cos(a) * 10.6;
+        const by = Math.sin(a) * 10.6;
+        const tx = 3.5 + Math.cos(a) * 17.8;
+        const ty = Math.sin(a) * 17.8;
         const px = Math.cos(a + Math.PI / 2) * 3.4;
         const py = Math.sin(a + Math.PI / 2) * 3.4;
         ctx.beginPath();
@@ -10272,14 +10722,14 @@ export class Game {
         ctx.fillStyle = "#facc15";
       }
       ctx.beginPath();
-      ctx.arc(3.5, 0, 9.6, 0, Math.PI * 2);
+      ctx.arc(3.5, 0, 11.8, 0, Math.PI * 2);
       ctx.strokeStyle = "#facc15";
       ctx.lineWidth = 4.6;
       ctx.stroke();
       ctx.strokeStyle = "#92400e";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(3.5, 0, 11.2, 0, Math.PI * 2);
+      ctx.arc(3.5, 0, 13.6, 0, Math.PI * 2);
       ctx.stroke();
       // gemas no aro da coroa
       const gemColors = ["#38bdf8", "#f472b6", "#a78bfa", "#34d399"];
@@ -10287,7 +10737,7 @@ export class Game {
         const a = (i / 4) * Math.PI * 2 + 0.8;
         ctx.fillStyle = gemColors[i] ?? "#38bdf8";
         ctx.beginPath();
-        ctx.arc(3.5 + Math.cos(a) * 9.6, Math.sin(a) * 9.6, 2.1, 0, Math.PI * 2);
+        ctx.arc(3.5 + Math.cos(a) * 11.8, Math.sin(a) * 11.8, 2.1, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -10364,47 +10814,31 @@ export class Game {
     this.drawHealthBar(p);
   }
 
-  // Bebê Stive, o bebê inventor (libera no Diamante, 2.900+),
-  // desenhado de cima no
-  // mesmo eixo do soldado (+x é pra frente, pra onde mira)
-  // a partir do código que o dono mandou: cabeça oval
-  // grandona com fiozinhos de cabelo e olhos bravos,
-  // camiseta amarela, macacão vermelho de botões dourados,
-  // mochila azul de engenhocas (osciloscópio verde,
-  // antena parabólica e o ursinho espiando), tênis azul
-  // andando atrás e a pistola de raios retrô vinho com 3
-  // anéis dourados e ponta de plasma. A sombra, o anel do
-  // time e o escudo já vêm do drawPlayer/desenho do
-  // escudo, então aqui entra só o personagem. Mesma vida,
-  // dano e escudo de todo mundo — a pistola de raios é só
-  // o desenho da arma equipada; no Mestre o plasma e os
-  // detalhes viram dourados, igual ao prêmio dos outros.
-  // Bebê Stive / Cão Brian em pé (b20270101-9: dono mandou
-  // as imagens dos dois na partida e pediu "deixa assim" —
-  // Cão de costas estreito e comprido, cabeça quadradinha,
-  // orelhinhas curtas, coleira vermelha grossa no meio do
-  // corpo e patinha alternando; Bebê de cabeça enorme
-  // oval, olhos bravos juntinhos, macacão vermelho de botão
-  // branco e fuzil preto no peito com os dois braços),
-  // desenhados
-  // fiéis às fotos do dono depois que ele testou e disse
-  // que a aparência não ficou igual: Bebê de cabeça
-  // grandona em formato de bola de futebol americano,
-  // olhos meio caídos, corpinho pequeno de camiseta
-  // amarela e macacão vermelho e pistola de raios laranja
-  // de anéis; Cão branquinho igual à imagem que o dono
-  // mandou depois (b20270101-7): cabeça quadradinha,
-  // focinho curto com nariz preto enorme em oval em pé,
-  // olhos pequenos no topo, coleira vermelha grossa com
-  // medalha dourada no meio, corpo trapezoidal em pé,
-  // patinhas curtas e pistolinha preta pequena. Cores
-  // chapadas e contorno
-  // fino igual ao desenho das fotos, tamanho menor que a
-  // referência grande. Andar igual ao vídeo: passo aberto
-  // em tesoura, joelho dobrando, braço ao contrário da
-  // perna, pulinho, inclinação pra onde corre e poeira no
-  // pé que apoia. Mesma vida, dano e escudo de todo mundo.
-  private drawUpright(
+  // Cão Brian, Bebê Stive e Soldado Humano VISTOS DE CIMA
+  // (b20270101-29): o dono mandou a referência correndo pra
+  // cima e reforçou que ainda não estava olhando por cima.
+  // A silhueta agora é a da referência: corpo ESTREITO e
+  // vertical (largura perto de metade da altura), cabeça no
+  // topo, coleira/roupa logo embaixo dela no meio do corpo,
+  // tronco encurtado, um pé/pata alternando embaixo perto
+  // do centro e sombra marcada ao lado (no drawPlayer).
+  // Nada de boneco largo de frente colado na arena.
+  // A vista segue a corrida/mira: pra cima = costas (nuca,
+  // sem rosto, coleira/roupa no meio, pé alternando), pra
+  // baixo = frente (rosto na parte baixa da cabeça), pros
+  // lados = perfil. Braços naturais colados no corpo, com
+  // cotovelo e mão com dedos segurando a arma — sem mão de
+  // bolinha. O Soldado Humano é o personagem humano novo
+  // nesse mesmo estilo, pela referência (turnaround) que o
+  // dono mandou (b20270101-30): cabelo preto cacheado bem
+  // volumoso cobrindo o topo da cabeça, moletom preto com
+  // capuz (sem logo de marca), calça preta e tênis
+  // branco/preto, fuzil preto nos dois braços. Braços e
+  // pernas naturais em frente/lado/costas andando e
+  // correndo: nenhum membro torto, solto, do lado errado
+  // ou atravessando o corpo. Mesma vida, dano, velocidade
+  // e escudo de todo mundo.
+  private drawTopDown(
     p: Player,
     bob: number,
     blend: number,
@@ -10413,30 +10847,47 @@ export class Game {
   ) {
     const ctx = this.ctx;
     const bebe = p.character === "bebe-stive";
+    const human = p.character === "soldado-humano";
+    const dog = !bebe && !human;
     const ink = "#20242b";
-    // na tela de quem vê: +y pra baixo, mesmo no espelhado
-    const aimLocal = p.aim + (this.mirrored ? Math.PI : 0);
-    const vxLocal = this.mirrored ? -p.vx : p.vx;
-    const vyLocal = this.mirrored ? -p.vy : p.vy;
+    // X1 Local (b20270101-31, dono: "nenhum dos dois está
+    // na visão de cima"): o vermelho joga da ponta de cima,
+    // então o desenho dele gira 180° igual aos botões e
+    // rótulos dele — quem tá em cima vê o personagem DE
+    // COSTAS, visto de cima, correndo pra longe dele igual
+    // ao azul embaixo; antes ele ficava de frente e em pé
+    // pra quem olha de baixo, estranho pros dois. O azul
+    // continua de costas mirando pra cima. Frente/lado/
+    // costas seguem a corrida/mira no referencial de cada
+    // um (flipFrame), igual ao convidado online espelhado.
+    const flipFrame =
+      this.mirrored || (this.opts.mode === "local" && p === this.opp);
+    // mira normalizada pra [-PI, PI]: sem isso o aim
+    // passava de PI girando e o clamp da arma virava ela
+    // pro lado errado do corpo (braço/arma bugados)
+    const aimRaw = p.aim + (flipFrame ? Math.PI : 0);
+    const aimLocal = Math.atan2(Math.sin(aimRaw), Math.cos(aimRaw));
+    const vxLocal = flipFrame ? -p.vx : p.vx;
+    const vyLocal = flipFrame ? -p.vy : p.vy;
     const speed = Math.hypot(p.vx, p.vy);
     const facing =
       (speed > 60 && Math.abs(vxLocal) > 40 ? vxLocal : Math.cos(aimLocal)) >= 0
         ? 1
         : -1;
-    // lado/frente/costas igual ao vídeo do dono virando de
-    // direção correndo (b20270101-6): a vista segue a
-    // DIREÇÃO DA CORRIDA na tela de quem vê — de lado é o
-    // perfil, pra baixo é a frente (vindo pra quem vê) e
-    // pra cima são as costas (indo embora). Só muda
-    // correndo e com a direção bem clara; na diagonal e
-    // parado mantém a vista anterior, sem piscar nem virar
-    // sozinho só porque mirou pra outro lado
     if (speed > 70) {
       const dirX = vxLocal / speed;
       const dirY = vyLocal / speed;
       if (Math.abs(dirY) > 0.66) {
         p.uprightView = dirY > 0 ? "front" : "back";
       } else if (Math.abs(dirX) > 0.66) {
+        p.uprightView = "side";
+      }
+    } else {
+      const aimSin = Math.sin(aimLocal);
+      const aimCos = Math.cos(aimLocal);
+      if (Math.abs(aimSin) > 0.66) {
+        p.uprightView = aimSin > 0 ? "front" : "back";
+      } else if (Math.abs(aimCos) > 0.66) {
         p.uprightView = "side";
       }
     }
@@ -10446,998 +10897,1705 @@ export class Game {
     const phase = p.runPhase;
     const swing = Math.sin(phase) * blend;
     const knock = p.flash > 0 ? p.flash * 16 : 0;
+    const flash = p.muzzle > 0 ? Math.min(1, p.muzzle * 7) : 0;
+    const recoil = p.muzzle > 0 ? Math.min(9, p.muzzle * 60) : 0;
+    // A arma fica sempre segurada e visível na direção da
+    // mira (b20270101-32, dono vendo o vídeo: "parece que
+    // não tá segurando a arma"). De costas ela aponta pra
+    // cima ao lado da cabeça, com o cano aparecendo do
+    // lado; de frente segue a mira pra baixo sem atravessar
+    // o rosto; de lado segue a mira inteira. Nada de arma
+    // guardada reta pra baixo igual um pau solto no corpo.
+    // arma sempre na frente do corpo, na direção exata
+    // da mira (b20270101-33, reforço do dono com vídeo)
+    const gunAngle = aimLocal;
+    // arma colada no peito/rosto igual à referência do
+    // dono (b20270101-34): de lado o cabo fica rente ao
+    // peito com a coronha na bochecha, de costas apoiada
+    // no ombro com o cano do lado da cabeça — nada de arma
+    // na cintura longe do corpo
+    // mira no espaço espelhado pelo `facing` (o desenho em
+    // código do Soldado Humano — e o reserva do Bebê/Cão
+    // enquanto o sprite carrega — é feito nesse espaço)
+    const gunAngleF = facing > 0 ? gunAngle : Math.PI - gunAngle;
+    const headBob = Math.abs(Math.cos(phase)) * 1.4 * blend;
+
+    // Bebê Stive e Cão Brian = sprite do desenho aprovado
+    // de cada um (b20270101-31), SEM os bracinhos
+    // pendurados pra baixo do desenho (b20270101-35, dono
+    // vendo o vídeo: "olha o braço pra baixo, nem tá
+    // segurando a arma"): os braços do sprite são apagados
+    // (armlessSprite) e os dois braços são desenhados
+    // dobrados pra frente agarrando a arma colada no
+    // peito — ombro no tronco, cotovelo dobrado pra fora,
+    // antebraço indo até a mão: uma mão no cabo, a outra
+    // embaixo do guarda-mão, dedinhos enrolados por cima
+    // da arma. Nenhum braço solto pra baixo, em
+    // frente/lado/costas, parado ou correndo (o cotovelo
+    // balança de leve com o passo, a mão nunca sai da
+    // arma). A arma aponta na direção exata da mira, com
+    // a coronha rente ao peito/ombro; as mãos saem dos
+    // pontos de pegada do próprio desenho da arma
+    // (drawWeapon), então nunca flutuam nem descolam no
+    // coice. Com o escudo ligado, a mão de apoio sai do
+    // guarda-mão e vai pra frente fazendo a parede, e a
+    // arma continua agarrada na outra mão.
+    if (bebe || dog) {
+      const spriteImg = (bebe ? bebeSprites : caoSprites)[view];
+      const parts = spriteParts(p.character, view, spriteImg);
+      if (parts) {
+        const sprite = parts.body;
+        const spriteH = bebe ? 60 : 62;
+        const spriteW = (spriteH * sprite.width) / sprite.height;
+        type Pt = { x: number; y: number };
+        const sGun = aimLocal;
+        const gunDir = { x: Math.cos(sGun), y: Math.sin(sGun) };
+        const gunFlip = gunDir.x < 0 ? -1 : 1;
+        // lado direito de quem mira (ombro da arma)
+        const side = { x: -gunDir.y, y: gunDir.x };
+        const gunPerp = { x: side.x * gunFlip, y: side.y * gunFlip };
+        // peito onde a arma fica colada e desvio do eixo
+        // dela pro ombro de quem mira quando aponta pra
+        // cima/baixo (cano passando do lado da cabeça, sem
+        // atravessar o rosto nem ficar longe do corpo)
+        const chest: Pt = dog ? { x: 0, y: -2 } : { x: 0, y: 4 };
+        const weaponScale = bebe ? 0.88 : 0.9;
+        // DE COSTAS (b20270101-37, dono vendo a prévia da
+        // -36: "só aqui que tá bugado", e o Cão igual): a
+        // arma sai do meio das costas/cabeça e vai pro
+        // ombro de verdade — eixo bem mais pro lado, na
+        // altura da borda da cabeça, coronha apoiada no
+        // ombro (recuo menor, cano subindo ao lado da
+        // cabeça sem cobrir ela). Braços e arma são
+        // desenhados ATRÁS do sprite (ver ordem lá embaixo):
+        // de costas a arma e os braços estão na frente do
+        // corpo, então o corpo tampa o meio deles e só
+        // aparecem as pontinhas dos antebraços e as
+        // mãozinhas agarrando dos lados — nada de arma
+        // pintada por
+        // cima da nuca nem braço cruzando as costas.
+        // mirando pra esquerda de costas, a arma cruza na
+        // frente do rosto e some atrás da cabeça: o eixo
+        // afasta mais do ombro nesse ângulo pra pontinha do
+        // cano aparecer por cima da cabeça, sem voltar a
+        // pintar a arma por cima da nuca
+        const leftAim = backView
+          ? Math.min(1, Math.max(0, -gunDir.x / 0.6))
+          : 0;
+        const leftBoost = 1 + 0.5 * leftAim;
+        const axisOff =
+          (backView ? (bebe ? 20 : 14.5) : bebe ? 7 : 5.5) * leftBoost;
+        const stockPull = backView ? 2.5 : 7;
+        const stock: Pt = {
+          x:
+            chest.x +
+            side.x * axisOff * Math.abs(gunDir.y) -
+            gunDir.x * stockPull,
+          y:
+            chest.y +
+            side.y * axisOff * Math.abs(gunDir.y) -
+            gunDir.y * stockPull,
+        };
+        const weaponX = stock.x - gunDir.x * recoil * weaponScale;
+        const weaponY = stock.y - gunDir.y * recoil * weaponScale;
+        // ponto da arma (coordenada do desenho dela em
+        // drawWeapon) trazido pro corpo: é daqui que as
+        // mãos saem, encostadas no cabo e no guarda-mão
+        const onGun = (lx: number, ly: number): Pt => ({
+          x: weaponX + gunDir.x * lx * weaponScale + gunPerp.x * ly * weaponScale,
+          y: weaponY + gunDir.y * lx * weaponScale + gunPerp.y * ly * weaponScale,
+        });
+        const gripHand = onGun(7, 4.2);
+        const supportHand = onGun(19, 2.2);
+        const shieldPose = p.shieldOn && !p.dead;
+        const shieldRaw = p.shieldAngle + (flipFrame ? Math.PI : 0);
+        const shieldLocal = Math.atan2(
+          Math.sin(shieldRaw),
+          Math.cos(shieldRaw),
+        );
+        // mão do escudo na frente do corpo, na direção da
+        // parede, palma aberta fazendo o escudo; a arma
+        // continua na outra mão, apontando pra mira. De
+        // costas a palma sobe ao lado da cabeça (a parede
+        // tá na frente dele), sem ficar pintada na nuca
+        const shieldHand: Pt = backView
+          ? {
+              x: (side.x >= 0 ? 1 : -1) * (bebe ? 25 : 19.5),
+              y: chest.y - 13,
+            }
+          : {
+              x: Math.cos(shieldLocal) * 19 - side.x * 4,
+              y: chest.y + 3 + Math.sin(shieldLocal) * 17 - side.y * 4,
+            };
+        const supportTarget = shieldPose ? shieldHand : supportHand;
+        // ombros no tronco: de frente/costas um de cada
+        // lado (o do cabo é o do lado da arma); de lado o
+        // do cabo atrás e o de apoio na frente do peito
+        const shoulderY = dog ? -7 : 4;
+        const shoulderX = dog ? 12 : 13;
+        const gripSide = side.x >= 0 ? 1 : -1;
+        const gripShoulder: Pt = sideView
+          ? { x: -facing * 6, y: shoulderY }
+          : { x: gripSide * shoulderX, y: shoulderY };
+        const supportShoulder: Pt = sideView
+          ? { x: -facing * 1, y: shoulderY + 1 }
+          : { x: -gripSide * shoulderX, y: shoulderY };
+        // cotovelo dobrado: meio do caminho ombro->mão
+        // empurrado pra fora e pra baixo, balançando de
+        // leve com o passo — braço dobrado de verdade,
+        // nunca reto pra baixo nem reto igual um pau
+        const elbowOf = (
+          shoulder: Pt,
+          handPt: Pt,
+          outSign: number,
+          swayPhase: number,
+        ): Pt => ({
+          x:
+            (shoulder.x + handPt.x) / 2 +
+            outSign * 4.2 +
+            Math.sin(phase + swayPhase) * 1.2 * blend,
+          y:
+            Math.max(
+              (shoulder.y + handPt.y) / 2 + 3,
+              shoulder.y + 4.5,
+            ) +
+            Math.cos(phase + swayPhase) * 1.1 * blend,
+        });
+        // de costas os braços vão pra FRENTE, longe da
+        // câmera (dono: "braços virados pra lá, não
+        // aparecendo dobrados pra câmera; só pontinhas/
+        // mãos do lado"): os cotovelos ficam recolhidos
+        // atrás do tronco e só as pontinhas dos
+        // antebraços e as mãozinhas aparecem dos lados,
+        // agarrando a arma apoiada no ombro
+        const gripElbow = backView
+          ? {
+              // mirando pra esquerda o cotovelo do cabo
+              // recolhe pra trás do tronco, sem antebraço
+              // pendurado do lado do corpo
+              x:
+                gripSide * (shoulderX - 1 - 6 * leftAim) +
+                Math.sin(phase) * 1.1 * blend,
+              y: shoulderY + 6.5 - 2 * leftAim + Math.cos(phase) * 1 * blend,
+            }
+          : elbowOf(
+              gripShoulder,
+              gripHand,
+              sideView ? -facing : gripSide,
+              0,
+            );
+        const supportElbow = backView
+          ? {
+              x:
+                -gripSide * (shoulderX - 1) +
+                Math.sin(phase + Math.PI) * 1.1 * blend,
+              y: shoulderY + 5.5 + Math.cos(phase + Math.PI) * 1 * blend,
+            }
+          : elbowOf(
+              supportShoulder,
+              supportTarget,
+              sideView ? -facing * 0.25 : -gripSide,
+              Math.PI,
+            );
+        // cores: braço de apoio um tom mais escuro (é o de
+        // trás), manga amarela e antebraço de pele no
+        // Bebê, patinha branca no Cão
+        const sleeveNear = dog ? "#ffffff" : "#f7c948";
+        const sleeveFar = dog ? "#dbe4f0" : "#e0aa2e";
+        const foreNear = dog ? "#ffffff" : "#f7cfa5";
+        const foreFar = dog ? "#dbe4f0" : "#e8b98a";
+        const handColor = dog ? "#ffffff" : "#f7cfa5";
+        const handFar = dog ? "#e8eef7" : "#eab98d";
+
+        ctx.save();
+        ctx.translate(
+          p.x + Math.cos(p.hitAngle) * knock,
+          p.y + Math.sin(p.hitAngle) * knock,
+        );
+        if (flipFrame) ctx.rotate(Math.PI);
+        // pulinho do passo + inclinaçãozinha da corrida
+        ctx.translate(0, -bob * 0.45 - Math.abs(Math.sin(phase)) * 2.2 * blend + 4);
+        ctx.rotate(
+          clamp(vxLocal / 440, -1, 1) * 0.07 * blend +
+            Math.sin(phase) * 0.04 * blend,
+        );
+
+        // braço inteiro dobrado: braço de cima do ombro
+        // até o cotovelo (manga), antebraço do cotovelo
+        // até a mão na arma/escudo, com contorno fino só
+        // pra separar do corpo
+        const armSeg = (a: Pt, b: Pt, color: string, width: number) => {
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          for (const [c, w] of [
+            [ink, width + 1.2],
+            [color, width],
+          ] as [string, number][]) {
+            ctx.strokeStyle = c;
+            ctx.lineWidth = w;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+        };
+        const bentArm = (
+          shoulder: Pt,
+          elbow: Pt,
+          handPt: Pt,
+          sleeve: string,
+          fore: string,
+        ) => {
+          // bracinho fininho, proporcional ao corpinho
+          // (b20270101-36, dono: "só os braços que está
+          // muito grande, tá estranho")
+          armSeg(shoulder, elbow, sleeve, 4.1);
+          armSeg(elbow, handPt, fore, 3.4);
+        };
+
+        const drawSprite = () => {
+          ctx.save();
+          // sprite de lado olha pra esquerda: espelha quando
+          // ele corre/mira pra direita
+          if (sideView && facing > 0) ctx.scale(-1, 1);
+          ctx.drawImage(sprite, -spriteW / 2, 26 - spriteH, spriteW, spriteH);
+          ctx.restore();
+        };
+        // PÉ ANDANDO (b20270101-38, dono: "só faltou o pé
+        // andando"): as perninhas recortadas do desenho
+        // alternam ao correr atrás do corpo — de frente/
+        // costas um pé apoia embaixo empurrando o chão e o
+        // outro levanta cruzando pra dentro mostrando a
+        // sola; de lado as duas abrem pra frente e pra
+        // trás, a de trás um tom mais escura. A fase vem
+        // da distância andada (runPhase), então o passo
+        // acompanha o deslocamento: correndo devagar o pé
+        // anda devagar, em velocidade cheia anda rápido,
+        // sem deslizar igual estátua. Parado (blend 0) as
+        // pernas ficam exatamente no lugar do desenho.
+        const drawLegs = () => {
+          const cutY =
+            26 - spriteH + (SPRITE_LEG_CUT_Y / 100) * spriteH;
+          type LegPose = {
+            img: HTMLCanvasElement;
+            px: number;
+            dx: number;
+            dy: number;
+            rot: number;
+            scale: number;
+            alpha: number;
+            lift: number;
+          };
+          const poses: LegPose[] = [];
+          const addPose = (
+            img: HTMLCanvasElement,
+            region: SpriteLegRegion,
+            dx: number,
+            dy: number,
+            rot: number,
+            scale: number,
+            alpha: number,
+            lift: number,
+          ) => {
+            poses.push({
+              img,
+              px: -spriteW / 2 + (region.px / 100) * spriteW,
+              dx,
+              dy,
+              rot,
+              scale,
+              alpha,
+              lift,
+            });
+          };
+          if (sideView) {
+            const region = parts.regions[0];
+            const nearLeg = parts.legs[0];
+            if (region && nearLeg) {
+              // sprite de lado olha pra esquerda: frente é
+              // -x. O pé levanta enquanto balança pra frente
+              // e apoia voltando pra trás empurrando o chão
+              if (parts.farLeg && blend > 0.02) {
+                const farPhase = phase + Math.PI;
+                const farSwing = Math.sin(farPhase) * blend;
+                const farLift = Math.max(0, Math.cos(farPhase)) * blend;
+                addPose(
+                  parts.farLeg,
+                  region,
+                  -farSwing * 6.5 + 2.2 * blend,
+                  -farLift * 5.2,
+                  farSwing * 0.5,
+                  0.94,
+                  blend,
+                  farLift,
+                );
+              }
+              const swingSide = Math.sin(phase) * blend;
+              const liftSide = Math.max(0, Math.cos(phase)) * blend;
+              addPose(
+                nearLeg,
+                region,
+                -swingSide * 6.5,
+                -liftSide * 5.5,
+                swingSide * 0.55,
+                1,
+                1,
+                liftSide,
+              );
+            }
+          } else {
+            parts.regions.forEach((region, i) => {
+              const img = parts.legs[i];
+              if (!img) return;
+              const sign = i === 0 ? -1 : 1;
+              const legPhase = phase + (i === 0 ? 0 : Math.PI);
+              const lift = Math.max(0, Math.cos(legPhase)) * blend;
+              const push = Math.max(0, -Math.cos(legPhase)) * blend;
+              addPose(
+                img,
+                region,
+                -sign * lift * 2.4 + sign * push * 0.7,
+                -lift * 6.4 + push * 1.1,
+                sign * lift * 0.16 - sign * push * 0.05,
+                // de costas o pé levantado tá atrás dele,
+                // mais perto de quem vê: um tiquinho maior;
+                // de frente tá longe: um tiquinho menor
+                backView ? 1 + lift * 0.07 : 1 - lift * 0.09,
+                1,
+                lift,
+              );
+            });
+            // pé levantado atrás do pé de apoio
+            poses.sort((a, b) => b.lift - a.lift);
+          }
+          for (const pose of poses) {
+            ctx.save();
+            if (sideView && facing > 0) ctx.scale(-1, 1);
+            ctx.globalAlpha = pose.alpha;
+            ctx.translate(pose.px + pose.dx, cutY + pose.dy);
+            ctx.rotate(pose.rot);
+            ctx.scale(pose.scale, pose.scale);
+            ctx.drawImage(
+              pose.img,
+              -spriteW / 2 - pose.px,
+              26 - spriteH - cutY,
+              spriteW,
+              spriteH,
+            );
+            ctx.restore();
+          }
+          ctx.globalAlpha = 1;
+          // sola do pé levantado de frente/costas: sapatinho
+          // claro do Bebê, almofadinha rosa do Cão
+          if (!sideView && blend > 0.02) {
+            parts.regions.forEach((region, i) => {
+              const legPhase = phase + (i === 0 ? 0 : Math.PI);
+              const lift = Math.max(0, Math.cos(legPhase)) * blend;
+              if (lift <= 0.35) return;
+              const sign = i === 0 ? -1 : 1;
+              const footX =
+                -spriteW / 2 +
+                (region.px / 100) * spriteW -
+                sign * lift * 2.4;
+              const footY = 26 - lift * 6.4 - 1.4;
+              ctx.save();
+              ctx.globalAlpha = Math.min(1, lift * 1.4);
+              ctx.fillStyle = dog ? "rgba(244,114,182,.55)" : "#eef4fd";
+              ctx.strokeStyle = dog ? "rgba(190,24,93,.5)" : "#7db3e8";
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.ellipse(
+                footX,
+                footY,
+                dog ? 3.4 : 4.4,
+                dog ? 2.2 : 2,
+                sign * 0.15,
+                0,
+                Math.PI * 2,
+              );
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            });
+          }
+        };
+        // os dois braços dobrados na frente do corpo,
+        // agarrando a arma (o de apoio atrás do do cabo)
+        const drawArms = () => {
+          bentArm(
+            supportShoulder,
+            supportElbow,
+            supportTarget,
+            sleeveFar,
+            foreFar,
+          );
+          bentArm(gripShoulder, gripElbow, gripHand, sleeveNear, foreNear);
+        };
+        // arma colada no peito, apontando pra mira, por
+        // cima dos antebraços (o pulso some atrás dela).
+        // Sem a cápsula branca de antes, que fazia a arma
+        // parecer um pau solto: só um fio de luz fino pra
+        // arma preta não sumir no corpo/sombra
+        const drawGun = () => {
+          ctx.save();
+          ctx.translate(weaponX, weaponY);
+          ctx.rotate(sGun);
+          if (gunDir.x < 0) ctx.scale(1, -1);
+          ctx.scale(weaponScale, weaponScale);
+          ctx.shadowColor = "rgba(226,232,240,.85)";
+          ctx.shadowBlur = 3;
+          // coice já aplicado na origem (weaponX/weaponY),
+          // pra arma e mãos recuarem juntas sem descolar
+          this.drawWeapon(
+            p,
+            master,
+            diamond,
+            master ? "#facc15" : "#38bdf8",
+            0,
+            true,
+          );
+          ctx.restore();
+        };
+
+        // mão agarrando de verdade: palma por baixo da
+        // arma e os quatro dedos enrolados por cima dela,
+        // atravessando a largura da arma com a pontinha do
+        // outro lado, mais o polegar do lado de cá — é o
+        // que mostra que tá segurando, sem mão flutuando
+        // do lado da arma
+        const grippingHand = (pt: Pt, color: string) => {
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(sGun);
+          if (gunDir.x < 0) ctx.scale(1, -1);
+          // de costas a mãozinha é ainda menor, só a pontinha
+          // dela agarrando ao lado do corpo/cabeça
+          if (backView) ctx.scale(0.85, 0.85);
+          ctx.fillStyle = color;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.ellipse(0, 0.8, 3.3, 2.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          for (const fo of [-2.25, -0.75, 0.75, 2.25]) {
+            ctx.beginPath();
+            ctx.ellipse(fo, -1.7, 0.9, 2.05, 0.18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.ellipse(3.2, 1.1, 1.55, 1, 0.55, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        };
+        const drawHands = () => {
+          grippingHand(gripHand, handColor);
+          if (!shieldPose) grippingHand(supportHand, handFar);
+        };
+        // ordem do desenho: as perninhas andando atrás do
+        // corpo (o quadril fica tampado por ele), de
+        // frente/lado o corpo vem primeiro e braços/arma/
+        // mãos por cima, como sempre. DE COSTAS inverte:
+        // braços, arma e mãos atrás do sprite, porque estão
+        // na frente do corpo dele — o corpo tampa o meio e
+        // só aparecem as pontinhas dos antebraços saindo de
+        // trás do tronco, as mãozinhas agarrando e o cano
+        // ao lado da cabeça. A palma do escudo e o clarão
+        // do tiro continuam por cima, na frente dele.
+        drawLegs();
+        if (backView) {
+          drawArms();
+          drawGun();
+          drawHands();
+          drawSprite();
+        } else {
+          drawSprite();
+          drawArms();
+          drawGun();
+          drawHands();
+        }
+
+        // mão do escudo: palma aberta virada pra parede,
+        // dedinhos espalhados e o brilho azul saindo da
+        // palma em direção ao escudo, pulsando
+        if (shieldPose) {
+          const pulse = 0.75 + 0.25 * Math.sin(this.time * 6 + p.slot * 2);
+          ctx.save();
+          ctx.translate(shieldHand.x, shieldHand.y);
+          ctx.rotate(shieldLocal);
+          ctx.lineCap = "round";
+          ctx.strokeStyle = `rgba(125,211,252,${0.55 * pulse})`;
+          ctx.lineWidth = 2.1;
+          for (const spread of [-0.42, -0.14, 0.14, 0.42]) {
+            ctx.beginPath();
+            ctx.moveTo(3.5, spread * 6);
+            ctx.lineTo(11 + pulse * 3, spread * 13);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = `rgba(224,242,254,${0.8 * pulse})`;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(3.5, 0);
+          ctx.lineTo(12.5 + pulse * 3, 0);
+          ctx.stroke();
+          ctx.fillStyle = handFar;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.ellipse(-0.6, 0, 2.7, 2.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          for (const spread of [-0.62, -0.24, 0.14, 0.52]) {
+            ctx.beginPath();
+            ctx.ellipse(
+              2.2,
+              spread * 4.6,
+              1.6,
+              0.8,
+              spread * 0.8,
+              0,
+              Math.PI * 2,
+            );
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.fillStyle = `rgba(56,189,248,${0.85 * pulse})`;
+          ctx.beginPath();
+          ctx.arc(0.2, 0, 1.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#f0f9ff";
+          ctx.beginPath();
+          ctx.arc(0.2, 0, 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // clarão do tiro na ponta da arma
+        if (flash > 0) {
+          ctx.save();
+          ctx.translate(weaponX, weaponY);
+          ctx.rotate(sGun);
+          ctx.globalAlpha = flash;
+          ctx.fillStyle = "#fde68a";
+          ctx.beginPath();
+          ctx.ellipse(40 * weaponScale, 0, 9, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+        return;
+      }
+    }
+
     ctx.save();
     ctx.translate(
       p.x + Math.cos(p.hitAngle) * knock,
       p.y + Math.sin(p.hitAngle) * knock,
     );
-    if (this.mirrored) ctx.rotate(Math.PI);
-    // pulinho da corrida + inclinação pra onde tá correndo,
-    // igual ao jeito de andar dos vídeos que o dono mandou:
-    // o corpo GINGA de um lado pro outro a cada passo — o
-    // Bebê com o gingado curtinho de bebê correndo com o
-    // fuzil nos dois braços, o Cão balançando o tronco
-    // estreito e comprido inclinado pra direção da corrida
-    ctx.translate(0, -bob * 0.95 + 8);
+    if (flipFrame) ctx.rotate(Math.PI);
+    ctx.translate(0, -bob * 0.45 + 4);
     ctx.rotate(
-      clamp(vxLocal / 440, -1, 1) * (bebe ? 0.18 : 0.34) * blend +
-        clamp(vyLocal / 440, -1, 1) * 0.03 * blend +
-        Math.sin(phase) * (bebe ? 0.085 : 0.055) * blend,
+      clamp(vxLocal / 440, -1, 1) * 0.07 * blend +
+        Math.sin(phase) * 0.035 * blend,
     );
-    // b20270101-17 (correção do dono: "Não deixa grande eu
-    // só quero que tu pega a referência do jeito que ele
-    // anda"): os vídeos ampliados são só referência do
-    // JEITO DE ANDAR/CORRER — gingado do corpo a cada
-    // passo, braços balançando ao contrário das pernas,
-    // pulinho, cabeça firme compensando e lado/frente/
-    // costas virando com a direção, tudo acima e abaixo
-    // sem mudar. O TAMANHO volta ao menor que ele já tinha
-    // aprovado na arena (~20% menor que a -16, sem o
-    // esticão vertical do Cão): nada de personagem grande
-    // tampando a arena.
-    const K = bebe ? 0.84 : 0.87;
-    ctx.scale(K, K);
-    if (!bebe) {
-      // b20270101-18 (dono: "ele não tá como se tivesse
-      // vendo de cima"): perspectiva de cima igual à
-      // referência — o corpo encurta na vertical (topo da
-      // cabeça e costas predominando, patinhas embaixo/
-      // lados) e alarga um pouco, em vez de desenho de
-      // frente em pé colado na arena. De lado o achatado
-      // é menor pra focinho/nariz continuarem legíveis.
-      ctx.scale(1.07, sideView ? 0.88 : 0.74);
-    }
+    // Bebê menor que os outros dois, como o dono pediu
+    // (a cabeça oval enorme dele compensa no desenho)
+    const K = bebe ? 0.88 : human ? 0.9 : 0.92;
+    // câmera de cima de verdade (b20270101-31): o corpo
+    // encurta no eixo vertical e abre um tiquinho no
+    // horizontal — topo da cabeça predominando, tronco e
+    // pernas encurtados embaixo dela, igual à referência
+    // correndo pra cima, em vez de personagem em pé de
+    // frente/costas colado na arena
+    ctx.scale(K * 1.06, K * 0.84);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    const flash = p.muzzle > 0 ? Math.min(1, p.muzzle * 7) : 0;
-    const recoil = p.muzzle > 0 ? Math.min(9, p.muzzle * 60) : 0;
-    // mão da arma presa do LADO do corpo, na altura da
-    // cintura (b20270101-4): antes ela girava em volta do
-    // corpo e, mirando pra cima, caía bem no meio do rosto
-    // com o braço e a arma cobrindo a cara ("o braço ta
-    // estranho colocando no rosto"). Agora a mão fica ao
-    // lado do tronco — fora da largura do rosto — e só
-    // encosta um pouquinho pra direção da mira; quem gira
-    // pra mira é a arma, do lado da cabeça, nunca por cima
-    // dela. O recuo puxa a mão de volta igual antes.
-    // mirando pra cima a mão abre ainda mais pro lado e
-    // desce pra cintura: a arma sobe AO LADO da cabeça,
-    // fora da silhueta do rosto, sem encostar na cara
-    const upAim = Math.max(0, -Math.sin(aimLocal));
-    // balanço de corrida dos braços (b20270101-6, dono
-    // pediu "coloca pra movimentar o braço quando corre",
-    // só Bebê Stive e Cão Brian): o braço da arma vai pra
-    // frente e pra trás a cada passada, ao contrário do
-    // braço de trás, igual quem corre de verdade — antes
-    // ele só subia e descia um pouquinho e parecia parado.
-    // Mirando pra cima o balanço diminui pra arma continuar
-    // do lado da cabeça, sem ir pro rosto. Parado (blend
-    // 0) não balança nada.
-    const armPump = swing * (1 - upAim * 0.45);
-    // de frente/costas o balanço do braço é pra frente e
-    // pra trás no fundo da tela: na vista de quem vê ele
-    // aparece mais subindo e descendo do que indo pro
-    // lado, então o vai-e-vem lateral diminui e o
-    // sobe-e-desce cresce — continua bem visível correndo
-    // Cão de costas sem atirar (b20270101-9): pistolinha
-    // guardada do lado da perna, igual à imagem dele
-    // correndo pra cima sem arma aparecendo; atirando ela
-    // volta pra mira na hora
-    const dogTucked =
-      !bebe && backView && !p.firing && !p.keyFire && p.muzzle <= 0;
-    const gripBaseX =
-      facing *
-      ((bebe ? (sideView ? 15 : 13) : dogTucked ? 21 : 19) +
-        upAim * (bebe ? 20 : dogTucked ? 0 : 11) +
-        armPump * (sideView ? (bebe ? 9 : 7) : bebe ? 4 : 2.5));
-    // a mão da arma sobe quando vai pra frente no balanço
-    // e acompanha o passo; o recuo do tiro puxa ela pra
-    // trás: o braço da frente se mexe correndo e atirando,
-    // sem sair do lado do corpo nem ir pro rosto
-    const gripBaseY =
-      (bebe ? (sideView ? 2 : 9) : dogTucked ? -16 : -3) +
-      upAim * (bebe ? 8 : dogTucked ? 0 : 4) +
-      Math.sin(phase * 2) * 4.2 * blend -
-      (sideView ? Math.max(0, armPump) * 7 : armPump * (bebe ? 10 : 7));
-    const gripPush = dogTucked ? 0 : 6 - recoil * 0.6;
-    const gripX = gripBaseX + Math.cos(aimLocal) * gripPush;
-    const gripY = gripBaseY + Math.sin(aimLocal) * gripPush;
-    // ângulo VISUAL da arma (b20270101-14): de frente/costas
-    // o fuzil do Bebê fica atravessado no peito em diagonal,
-    // igual ao vídeo dele vindo pra quem vê — mirando reto
-    // pra baixo/cima ele virava uma barra vertical tampando
-    // o corpo e as pernas. A mira e a bala continuam na
-    // direção de verdade; só o desenho inclina, no máximo
-    // ~30° da horizontal do lado que ele tá virado, igual
-    // ao fuzil atravessado no peito do vídeo de frente
-    let gunAngle = dogTucked ? Math.PI / 2 : aimLocal;
-    if (bebe && !sideView) {
-      const horiz = facing > 0 ? 0 : Math.PI;
-      const d = Math.atan2(
-        Math.sin(gunAngle - horiz),
-        Math.cos(gunAngle - horiz),
+
+    const limb = (
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number,
+      x2: number,
+      y2: number,
+      color: string,
+      width: number,
+    ) => {
+      for (const [c, w] of [
+        [ink, width + 2.6],
+        [color, width],
+      ] as [string, number][]) {
+        ctx.strokeStyle = c;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.quadraticCurveTo(x1, y1, x2, y2);
+        ctx.stroke();
+      }
+    };
+    const blob = (
+      x: number,
+      y: number,
+      rx: number,
+      ry: number,
+      fill: string,
+      rot = 0,
+    ) => {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    };
+    // mão com dedos segurando a arma: palma alongada no cabo
+    // e quatro dedinhos enrolados por cima + polegar do lado.
+    // Nada de bolinha na ponta do braço
+    const hand = (
+      x: number,
+      y: number,
+      angle: number,
+      skin: string,
+      flip = false,
+      scale = 1,
+    ) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      if (flip) ctx.scale(1, -1);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = skin;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.8;
+      this.roundRect(-5, -3, 10, 6.4, 3);
+      ctx.fill();
+      ctx.stroke();
+      for (const fo of [-3.1, -1.05, 1.05, 3.1]) {
+        ctx.beginPath();
+        ctx.ellipse(fo, -3.7, 1.35, 2.6, 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.ellipse(5.6, 2.2, 2.6, 1.7, 0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+    // patinha do Cão alongada, com os dedinhos marcados
+    const paw = (x: number, y: number, angle: number, flip = false) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      if (flip) ctx.scale(1, -1);
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.2;
+      this.roundRect(-4, -2.6, 8, 5.2, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      for (const fo of [-1.8, 0.1, 2]) {
+        ctx.beginPath();
+        ctx.moveTo(fo, -2.5);
+        ctx.quadraticCurveTo(fo + 0.55, -0.7, fo, 1.1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+    // humano: manga comprida do moletom preto até o pulso
+    // (um tom acima do tronco pra separar do corpo); a mão
+    // continua pele — `forearm` é a cor da mão dele
+    const sleeve = dog ? "#ffffff" : bebe ? "#f7c948" : "#262a34";
+    const sleeveFar = dog ? "#dbe4f0" : bebe ? "#e0aa2e" : "#1b1e26";
+    const forearm = dog ? "#ffffff" : bebe ? "#f7cfa5" : "#e0a878";
+    const forearmFar = dog ? "#dbe4f0" : bebe ? "#e8b98a" : "#1b1e26";
+
+    // Pose da arma colada no peito (b20270101-35), igual
+    // à do sprite do Bebê/Cão: os dois braços dobrados
+    // pra frente agarrando a arma — ombro no tronco,
+    // cotovelo dobrado pra fora, uma mão no cabo e a
+    // outra embaixo do guarda-mão. Nenhum braço solto pra
+    // baixo em frente/lado/costas. Coordenadas no espaço
+    // espelhado pelo `facing` logo abaixo (frente = +x).
+    // Com o escudo ligado, a mão de apoio sai do
+    // guarda-mão e vai pra frente fazendo a parede, e a
+    // arma continua agarrada na outra mão.
+    type Pt = { x: number; y: number };
+    const gdF = { x: Math.cos(gunAngleF), y: Math.sin(gunAngleF) };
+    const sideF = { x: -gdF.y, y: gdF.x };
+    const perpF = {
+      x: sideF.x * (gdF.x < 0 ? -1 : 1),
+      y: sideF.y * (gdF.x < 0 ? -1 : 1),
+    };
+    const chestF: Pt = dog
+      ? { x: 0, y: -2 }
+      : bebe
+        ? { x: 0, y: 4 }
+        : { x: 0, y: 0 };
+    const weaponScaleF = dog ? 0.9 : bebe ? 0.88 : 0.85;
+    // de costas, Bebê/Cão com a arma no ombro igual ao
+    // sprite (b20270101-37); o Soldado Humano não muda
+    const backPoseF = backView && !human;
+    const axisOffF =
+      (backPoseF ? (bebe ? 20 : 14.5) : dog ? 5.5 : bebe ? 7 : 6) *
+      (backPoseF
+        ? 1 + 0.5 * Math.min(1, Math.max(0, -gdF.x / 0.6))
+        : 1);
+    const stockPullF = backPoseF ? 2.5 : 7;
+    const stockF: Pt = {
+      x: chestF.x + sideF.x * axisOffF * Math.abs(gdF.y) - gdF.x * stockPullF,
+      y: chestF.y + sideF.y * axisOffF * Math.abs(gdF.y) - gdF.y * stockPullF,
+    };
+    const weaponXF = stockF.x - gdF.x * recoil * weaponScaleF;
+    const weaponYF = stockF.y - gdF.y * recoil * weaponScaleF;
+    const onGunF = (lx: number, ly: number): Pt => ({
+      x: weaponXF + gdF.x * lx * weaponScaleF + perpF.x * ly * weaponScaleF,
+      y: weaponYF + gdF.y * lx * weaponScaleF + perpF.y * ly * weaponScaleF,
+    });
+    const gripHandF = onGunF(7, 4.2);
+    const supportHandF = onGunF(19, 2.2);
+    const shieldPose = p.shieldOn && !p.dead;
+    const shieldRawH = p.shieldAngle + (flipFrame ? Math.PI : 0);
+    const shieldLocal = Math.atan2(Math.sin(shieldRawH), Math.cos(shieldRawH));
+    const shieldLocalF =
+      facing > 0 ? shieldLocal : Math.PI - shieldLocal;
+    const shieldHandF: Pt = backPoseF
+      ? { x: (sideF.x >= 0 ? 1 : -1) * (bebe ? 25 : 19.5), y: chestF.y - 13 }
+      : {
+          x: Math.cos(shieldLocalF) * 20 - sideF.x * 4,
+          y: chestF.y + 3 + Math.sin(shieldLocalF) * 18 - sideF.y * 4,
+        };
+    const supportTargetF = shieldPose ? shieldHandF : supportHandF;
+    const shoulderYF = dog ? -7 : bebe ? 4 : -2;
+    const shoulderXF = dog ? 12 : 13;
+    const gripSideF = sideF.x >= 0 ? 1 : -1;
+    const gripShoulderF: Pt = sideView
+      ? { x: -6, y: shoulderYF }
+      : { x: gripSideF * shoulderXF, y: shoulderYF };
+    const supportShoulderF: Pt = sideView
+      ? { x: -1, y: shoulderYF + 1 }
+      : { x: -gripSideF * shoulderXF, y: shoulderYF };
+    const elbowOfF = (
+      shoulder: Pt,
+      handPt: Pt,
+      outSign: number,
+      swayPhase: number,
+    ): Pt => ({
+      x:
+        (shoulder.x + handPt.x) / 2 +
+        outSign * (human ? 6.5 : 4.2) +
+        Math.sin(phase + swayPhase) * 1.2 * blend,
+      y:
+        Math.max(
+          (shoulder.y + handPt.y) / 2 + (human ? 4.5 : 3),
+          shoulder.y + (human ? 6 : 4.5),
+        ) +
+        Math.cos(phase + swayPhase) * 1.1 * blend,
+    });
+    const gripElbowF = backPoseF
+      ? {
+          x:
+            gripSideF *
+              (shoulderXF -
+                1 -
+                6 *
+                  (backPoseF
+                    ? Math.min(1, Math.max(0, -gdF.x / 0.6))
+                    : 0)) +
+            Math.sin(phase) * 1.1 * blend,
+          y:
+            shoulderYF +
+            6.5 -
+            2 * (backPoseF ? Math.min(1, Math.max(0, -gdF.x / 0.6)) : 0) +
+            Math.cos(phase) * 1 * blend,
+        }
+      : elbowOfF(gripShoulderF, gripHandF, sideView ? -1 : gripSideF, 0);
+    const supportElbowF = backPoseF
+      ? {
+          x:
+            -gripSideF * (shoulderXF - 1) +
+            Math.sin(phase + Math.PI) * 1.1 * blend,
+          y: shoulderYF + 5.5 + Math.cos(phase + Math.PI) * 1 * blend,
+        }
+      : elbowOfF(
+          supportShoulderF,
+          supportTargetF,
+          sideView ? -0.25 : -gripSideF,
+          Math.PI,
+        );
+    // braço inteiro dobrado: manga do ombro até o
+    // cotovelo, antebraço do cotovelo até a mão na arma
+    // (humano de manga comprida: antebraço é moletom, só
+    // a mão é pele; Bebê de manga curta mostra o braço)
+    const bentArmF = (
+      shoulder: Pt,
+      elbow: Pt,
+      handPt: Pt,
+      sleeveColor: string,
+      foreColor: string,
+    ) => {
+      limb(
+        shoulder.x,
+        shoulder.y,
+        (shoulder.x + elbow.x) / 2,
+        (shoulder.y + elbow.y) / 2,
+        elbow.x,
+        elbow.y,
+        sleeveColor,
+        human ? 6.6 : 3.9,
       );
-      gunAngle = horiz + clamp(d, -0.52, 0.52);
-    }
-    // cabeça firme contra o gingado do corpo, igual aos
-    // vídeos: o corpo balança a cada passo e a cabeça
-    // compensa pro outro lado, sem ficar torta junto
-    const headTilt = -Math.sin(phase) * (bebe ? 0.07 : 0.045) * blend;
-    const headBob = Math.abs(Math.cos(phase)) * 2.2 * blend;
+      limb(
+        elbow.x,
+        elbow.y,
+        (elbow.x + handPt.x) / 2,
+        (elbow.y + handPt.y) / 2,
+        handPt.x,
+        handPt.y,
+        human ? sleeveColor : foreColor,
+        human ? 5.4 : 3.2,
+      );
+    };
 
     ctx.save();
     ctx.scale(facing, 1);
-    if (!bebe && !backView) {
-      // rabinho fino balançando no ritmo do passo: de lado
-      // atrás do corpo, de costas no meio subindo e
-      // abanando, de frente só a pontinha aparecendo do
-      // lado do corpo
-      const tail =
-        Math.sin(this.time * 8 + p.slot * 2.2) * 5 * (1 - blend) + swing * 11;
-      const tailFrom: [number, number] = sideView ? [-13, 18] : [-15, 19];
-      const tailMid: [number, number] = sideView
-        ? [-20, 17 + tail * 0.3]
-        : [-20.5, 20 + tail * 0.25];
-      const tailTip: [number, number] = sideView
-        ? [-22, 10 + tail * 0.7]
-        : [-21.5, 14 + tail * 0.5];
-      for (const [color, width] of [
-        [ink, 5.6],
-        ["#ffffff", 3.4],
-      ] as [string, number][]) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        ctx.beginPath();
-        ctx.moveTo(tailFrom[0], tailFrom[1]);
-        ctx.quadraticCurveTo(tailMid[0], tailMid[1], tailTip[0], tailTip[1]);
-        ctx.stroke();
-      }
+
+    // rabinho do Cão saindo embaixo do corpo estreito, entre
+    // as patinhas, balançando com a corrida
+    if (dog) {
+      const wag = Math.sin(this.time * 9 + p.slot * 2.2) * 2.4 * (1 - blend) + swing * 4;
+      if (sideView) limb(-12, 14, -19, 13, -21, 6 + wag * 0.5, "#ffffff", 3.6);
+      else limb(-2, 18, -6, 25, -8 + wag * 0.6, 31, "#ffffff", 3.6);
     }
-    // pernas correndo igual ao vídeo: de lado o passo é
-    // bem aberto em tesoura, joelho dobrando, pé da frente
-    // levantando e o de trás empurrando o chão; de frente
-    // e de costas as pernas ficam uma de cada lado do
-    // corpo e alternam levantando o pé, igual correr
-    // vindo pra quem vê ou indo embora
+    // pernas curtinhas e UM pé alternando embaixo, perto do
+    // centro, igual à referência: o pé de apoio fica embaixo
+    // do corpo e o outro levanta cruzando o meio, mostrando
+    // a sola. De lado o passinho abre na direção da corrida.
+    // Soldado Humano (b20270101-38, "só faltou o pé
+    // andando" nos três): passo de lado um pouco mais
+    // aberto e pé levantando mais alto, pra corrida dele
+    // aparecer igual à do Bebê/Cão sem mudar o desenho
+    // que o dono achou certinho
     for (const side of [-1, 1]) {
       const sPhase = side < 0 ? phase : phase + Math.PI;
       const lift = Math.max(0, Math.cos(sPhase)) * blend;
       const footX = sideView
-        ? Math.sin(sPhase) * (bebe ? 15 : 8.5) * blend +
-          side * (bebe ? 6 : 3.5) * (1 - blend)
-        : // de frente/costas o pé que levanta cruza um
-          // pouquinho pra dentro, igual ao passinho dos
-          // vídeos (gingado), e o que apoia fica aberto
-          bebe
-          ? side * 13 - side * lift * 3.2 + Math.sin(sPhase) * 2.6 * blend
-          : side * 8.6 - side * lift * 1.6 + Math.sin(sPhase) * 1.6 * blend;
-      const footY = (bebe ? 41 : 35) - lift * (sideView ? 11 : bebe ? 13 : 12);
-      const kneeX = sideView
-        ? footX * 0.5 + Math.max(0, Math.sin(sPhase)) * 8 * blend
-        : side * (bebe ? 12 : 8.2);
-      const kneeY = (bebe ? 29 : 26) - lift * (sideView ? 5 : 6);
-      const hipX = side * (bebe ? 8 : 7.4);
-      const hipY = bebe ? 17 : 18;
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = bebe ? 15 : 11.5;
-      ctx.beginPath();
-      ctx.moveTo(hipX, hipY);
-      ctx.lineTo(kneeX, kneeY);
-      ctx.lineTo(footX, footY - 3);
-      ctx.stroke();
-      // calça azul do Bebê igual às imagens que o dono
-      // mandou depois (b20270101-7): o vermelho é só o
-      // peito/alças do macacão, as pernas são azuis
-      ctx.strokeStyle = bebe
-        ? side < 0
-          ? "#1d4fa3"
-          : "#2563c9"
-        : side < 0
-          ? "#dde5ef"
-          : "#ffffff";
-      ctx.lineWidth = bebe ? 12.5 : 8.6;
-      ctx.beginPath();
-      ctx.moveTo(hipX, hipY);
-      ctx.lineTo(kneeX, kneeY);
-      ctx.lineTo(footX, footY - 3);
-      ctx.stroke();
-      // pé: tênis azul de sola branca / patinha branca;
-      // de frente/costas o pé aponta pra quem vê (mais
-      // curto e centrado na perna), de lado aponta pra
-      // direção da corrida
-      const shoeX = footX + (sideView ? 3.5 : side * (bebe ? 1 : 0.5));
-      const shoeRx = sideView ? (bebe ? 10 : 8.6) : bebe ? 9.6 : backView ? 7.6 : 8;
-      ctx.fillStyle = bebe ? "#dbeafe" : "#ffffff";
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.ellipse(shoeX, footY, shoeRx, bebe ? 4.8 : backView ? 8 : 4.6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (bebe) {
-        ctx.strokeStyle = "#2f9be8";
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(shoeX - shoeRx + 1, footY + 2.6);
-        ctx.lineTo(shoeX + shoeRx - 1, footY + 2.6);
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = "rgba(26,26,26,.55)";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(shoeX + shoeRx * 0.35, footY - 3.4);
-        ctx.lineTo(shoeX + shoeRx * 0.35, footY + 1.4);
-        ctx.moveTo(shoeX + shoeRx * 0.75, footY - 2.6);
-        ctx.lineTo(shoeX + shoeRx * 0.75, footY + 1.8);
-        ctx.stroke();
-      }
-    }
-    if (bebe) {
-      // corpinho pequeno: camiseta amarela e macacão
-      // vermelho de alças com botões dourados, igual à
-      // foto; de lado o tronco fica mais estreito (perfil)
-      // e de costas some o botão e aparece o bolso atrás
-      ctx.save();
-      if (sideView) ctx.scale(0.74, 1);
-      ctx.fillStyle = "#f7c948";
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.4;
-      this.roundRect(-18, -11, 36, 27, 9);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#e02626";
-      this.roundRect(-15, -1, 30, 19, 6);
-      ctx.fill();
-      ctx.stroke();
-      // cintura da calça azul embaixo do macacão, igual à
-      // imagem: o vermelho é só o peito, a calça começa logo
-      // abaixo do botão
-      ctx.fillStyle = "#2563c9";
-      this.roundRect(-15, 15, 30, 8, 4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillRect(-15, -12, 7, 13);
-      ctx.fillRect(8, -12, 7, 13);
-      ctx.strokeRect(-15, -12, 7, 13);
-      ctx.strokeRect(8, -12, 7, 13);
-      if (backView) {
-        // costas do macacão: costura e bolso atrás, sem botão
-        ctx.strokeStyle = "rgba(26,26,26,.55)";
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(-15, 5);
-        ctx.lineTo(15, 5);
-        ctx.moveTo(-11.5, -1);
-        ctx.lineTo(-11.5, 5);
-        ctx.moveTo(11.5, -1);
-        ctx.lineTo(11.5, 5);
-        ctx.stroke();
-      } else {
-        // botão branco grandão no meio do peito vermelho,
-        // igual às imagens do dono (b20270101-7); de lado
-        // ele aparece na frente do peito
-        // um botão branco GRANDE no meio do peito vermelho,
-        // igual à imagem e ao vídeo de frente (antes eram
-        // dois pequenos e o fuzil tampava um deles)
-        ctx.fillStyle = "#ffffff";
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(sideView ? 9 : 0, sideView ? 5 : 8, sideView ? 4.4 : 5.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
-      // cabeça grandona em formato de bola de futebol
-      // americano, deitada: pontuda dos lados, achatada em
-      // cima e embaixo — a silhueta da foto
-      ctx.save();
-      ctx.translate(0, -headBob);
-      ctx.rotate(headTilt);
-      // cabeça do Bebê na proporção normal do desenho, sem
-      // o exagero da -16 (b20270101-17: o dono corrigiu que
-      // não é pra deixar grande — o vídeo é só referência
-      // do jeito de andar, não do tamanho nem da cabeça)
-      ctx.scale(1, 1);
-      // orelhinhas na altura do meio da cabeça: de frente
-      // e de costas dos dois lados; de lado só a de trás,
-      // porque a cara tá virada pra direção da corrida
-      ctx.fillStyle = "#f7cfa5";
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.2;
-      for (const ex of sideView ? [-35] : [-37, 37]) {
-        ctx.beginPath();
-        ctx.ellipse(ex, -31, 3.4, 5.2, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.moveTo(-39, -34);
-      ctx.bezierCurveTo(-35, -58, -20, -68, 0, -68);
-      ctx.bezierCurveTo(20, -68, 35, -57, 39, -34);
-      ctx.bezierCurveTo(36, -16, 22, -10.5, 0, -11);
-      ctx.bezierCurveTo(-22, -11.5, -37, -17, -39, -34);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // orelhinha lateral aparecendo por cima da borda da
-      // cabeça, igual à imagem (de costas, as duas)
-      ctx.fillStyle = "#f7cfa5";
-      ctx.lineWidth = 2.1;
-      for (const ex of sideView ? [-35] : [-37, 37]) {
-        ctx.beginPath();
-        ctx.ellipse(ex, -31, 3.1, 4.9, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(ex, -31, 1.8, -1.1, 1.1);
-        ctx.stroke();
-      }
-      // poucos fiozinhos no topo e nas laterais, igual à imagem
-      ctx.lineWidth = 1.9;
-      for (const hx of [-11, -2, 8]) {
-        ctx.beginPath();
-        ctx.moveTo(hx, -67.5);
-        ctx.lineTo(hx + 2, -70);
-        ctx.stroke();
-      }
-      for (const [hx, hy] of [[-31, -56], [-37.5, -46], [31, -56], [37.5, -46]] as [number, number][]) {
-        if (sideView && hx > 0) continue;
-        ctx.beginPath();
-        ctx.moveTo(hx, hy);
-        ctx.lineTo(hx + (hx < 0 ? 2.2 : -2.2), hy + 1.2);
-        ctx.stroke();
-      }
-      // de costas não tem rosto: só a nuca com os
-      // fiozinhos e as orelhas. De frente e de lado os
-      // olhos juntinhos, meio caídos, olhando pra mira —
-      // de lado eles encostam na frente da cabeça, igual
-      // ao perfil do vídeo virando de direção
-      if (!backView) {
-      const lookX = clamp(Math.cos(aimLocal) * facing, -1, 1) * 3.4;
-      const lookY = clamp(Math.sin(aimLocal), -1, 1) * 2;
-      const eyeSpots: [number, number][] = sideView
-        ? [[5, -30], [20, -39]]
-        : [[-10.5, -35], [10.5, -35]];
-      for (const [ex, ey] of eyeSpots) {
-        ctx.fillStyle = "#ffffff";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        // olhos ovais juntinhos em tamanho normal, sem o
-        // olhão exagerado da -16 (b20270101-17)
-        ctx.ellipse(ex + lookX * 0.4, ey + lookY * 0.4, 8.2, 9.6, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = ink;
-        ctx.beginPath();
-        ctx.arc(ex + lookX * 2.6, ey + 1.5 + lookY, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // sobrancelha brava inclinada (de lado, sobre os
-      // olhos encostados na frente da cabeça)
-      const faceX = sideView ? 17 : 0;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      if (sideView) {
-        ctx.moveTo(-4, -46);
-        ctx.lineTo(11, -42);
-        ctx.moveTo(12, -54);
-        ctx.lineTo(28, -50);
-      } else {
-        ctx.moveTo(faceX - 18, -52);
-        ctx.lineTo(faceX - 2, -46.5);
-        ctx.moveTo(faceX + 18, -52);
-        ctx.lineTo(faceX + 2, -46.5);
-      }
-      ctx.stroke();
-      // narizinho e boquinha emburrada; de lado o nariz
-      // sai na pontinha da frente do rosto
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      if (sideView) {
-        ctx.moveTo(31, -31);
-        ctx.lineTo(37, -25);
-        ctx.lineTo(31.5, -23);
-      } else {
-        ctx.moveTo(1, -27);
-        ctx.quadraticCurveTo(4.5, -23.5, 0.5, -22);
-      }
-      ctx.stroke();
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(faceX - 6, -16.5);
-      ctx.quadraticCurveTo(faceX, -19, faceX + 6, -16.8);
-      ctx.stroke();
-      }
-      ctx.restore();
-    } else {
-      // corpo branquinho em pé igual ao da imagem que o
-      // dono mandou (b20270101-7): tronco trapezoidal de
-      // lados quase retos, ombro largo embaixo da coleira
-      // e quadril arredondado em cima das patinhas curtas
-      // — branco chapado, sem barriga cinza
-      const bw = sideView ? 15.5 : backView ? 17.5 : 16.5;
-      ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.3;
-      ctx.beginPath();
-      ctx.moveTo(-bw + 1, -20);
-      ctx.bezierCurveTo(-bw - 0.6, -4, -bw + 0.2, 8, -bw + 2.4, 20);
-      ctx.bezierCurveTo(-8, 27, 8, 27, bw - 2.4, 20);
-      ctx.bezierCurveTo(bw - 0.2, 8, bw + 0.6, -4, bw - 1, -20);
-      ctx.bezierCurveTo(8, -23, -8, -23, -bw + 1, -20);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // sombrinha leve nas costas pra separar do fundo,
-      // sem tirar o branco chapado da imagem
-      ctx.fillStyle = "rgba(203,213,225,.45)";
-      ctx.beginPath();
-      ctx.moveTo(-bw + 1, -15);
-      ctx.bezierCurveTo(-bw, -3, -bw + 1.4, 10, -bw + 5, 21);
-      ctx.bezierCurveTo(-bw + 7, 10, -bw + 7, -4, -bw + 5.4, -17);
-      ctx.closePath();
-      ctx.fill();
-      if (backView) {
-        // costas vistas de cima: mancha larga e clara do
-        // topo das costas ocupando quase o tronco inteiro,
-        // igual à referência correndo pra cima
-        ctx.fillStyle = "rgba(226,232,240,.65)";
-        ctx.beginPath();
-        ctx.ellipse(0, 2, bw - 3.5, 17, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (!sideView) {
-        // cabeça de frente e de costas (b20270101-6, dono
-        // pediu lado/frente/costa igual ao vídeo virando
-        // de direção): de frente, focinho no meio com o
-        // nariz preto grandão, olhos juntinhos no topo e
-        // as duas orelhas caídas dos lados; de costas, só
-        // a nuca branquinha e as orelhas, sem rosto
-        ctx.save();
-        ctx.translate(0, -headBob);
-        ctx.rotate(headTilt);
-        const earFlopF = Math.sin(phase + 1.2) * 3.4 * blend;
-        ctx.fillStyle = "#eef2f8";
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 2.1;
-        for (const es of [-1, 1]) {
+        ? Math.sin(sPhase) * 12 * blend + side * 2.5
+        : // Bebê: perninhas da calça azul larga mais
+          // afastadas, sapatinhos claros dos lados do corpo
+          side * (bebe ? 10.5 : 7) - side * lift * (bebe ? 4 : 5.5);
+      const footY = 34 - lift * 9;
+      limb(
+        sideView ? side * 3 : side * 6,
+        17,
+        sideView ? footX * 0.55 : side * 7.5 - side * lift * 2,
+        25 - lift * 3,
+        footX,
+        footY - 3,
+        dog
+          ? side < 0
+            ? "#dde5ef"
+            : "#ffffff"
+          : bebe
+            ? side < 0
+              ? "#1d4fa3"
+              : "#2563c9"
+            : side < 0
+              ? "#101216"
+              : "#1a1d24",
+        // calça azul larga do Bebê: perna mais grossa
+        dog ? 6.4 : bebe ? 9.5 : 7.4,
+      );
+      if (dog) {
+        // patinha alongada pra baixo; levantada mostra a
+        // solinha com a almofadinha rosa
+        blob(footX, footY, 5.2, 7.4, "#ffffff", side * 0.1);
+        if (lift > 0.3) {
+          ctx.fillStyle = "rgba(244,114,182,.5)";
           ctx.beginPath();
-          ctx.ellipse(
-            es * 16.8,
-            -43 + earFlopF * 0.4,
-            3,
-            9,
-            -es * (0.18 + earFlopF * 0.02),
-            0,
-            Math.PI * 2,
-          );
+          ctx.ellipse(footX, footY + 1.5, 2.6, 3.2, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.stroke();
         }
-        // cabeça quadradinha de topo achatado, igual à
-        // imagem: lados quase retos e queixo curto
-        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "rgba(26,26,26,.45)";
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.moveTo(-17, -34);
-        ctx.bezierCurveTo(-17.5, -47, -13, -53, -6, -53.5);
-        ctx.lineTo(6, -53.5);
-        ctx.bezierCurveTo(13, -53, 17.5, -47, 17, -34);
-        ctx.bezierCurveTo(16.5, -26, 9, -22.5, 0, -22.5);
-        ctx.bezierCurveTo(-9, -22.5, -16.5, -26, -17, -34);
-        ctx.closePath();
-        ctx.fill();
+        ctx.moveTo(footX - 2.4, footY + 4.6);
+        ctx.lineTo(footX - 2.4, footY + 6.4);
+        ctx.moveTo(footX + 2.2, footY + 4.6);
+        ctx.lineTo(footX + 2.2, footY + 6.4);
         ctx.stroke();
-        if (backView) {
-          // nuca: só umas curvinha de pelo, sem rosto
-          ctx.strokeStyle = "rgba(26,26,26,.4)";
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.fillStyle = "rgba(226,232,240,.7)";
-          ctx.beginPath();
-          ctx.ellipse(0, -42, 13, 10, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.moveTo(-4, -53);
-          ctx.quadraticCurveTo(0, -50.5, 4, -53);
-          ctx.stroke();
-        } else {
-          // olhos pequenos juntinhos no topo da cabeça,
-          // meio caídos, olhando pra mira — igual à imagem
-          const lookXF = clamp(Math.cos(aimLocal) * facing, -1, 1) * 2.4;
-          const lookYF = clamp(Math.sin(aimLocal), -1, 1) * 1.5;
-          for (const ex of [-5.6, 5.6]) {
-            ctx.fillStyle = "#ffffff";
-            ctx.strokeStyle = ink;
-            ctx.lineWidth = 2;
+      } else {
+        // tênis alongado pra baixo (de lado, pra frente),
+        // com a sola clara aparecendo no pé levantado.
+        // Humano: tênis branco/preto da referência — corpo
+        // branco, biqueira e faixa da sola pretas
+        // Bebê: sapatinhos claros (azul bem clarinho) da
+        // referência, com a sola azul
+        const shoe = bebe ? "#dbeafe" : "#f8fafc";
+        const shoeTrim = bebe ? "#7db3e8" : "#14161c";
+        if (sideView) {
+          blob(footX + 2.5, footY, 8, 4.4, shoe);
+          if (human) {
+            // biqueira preta na frente do tênis
+            ctx.fillStyle = shoeTrim;
             ctx.beginPath();
-            ctx.ellipse(ex + lookXF * 0.4, -50 + lookYF * 0.4, 5.3, 6.3, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-            // pálpebra caidinha por cima do olho, igual ao
-            // olhar cansado dele na imagem
-            ctx.beginPath();
-            ctx.moveTo(ex - 3.6 + lookXF * 0.4, -52.6 + lookYF * 0.4);
-            ctx.quadraticCurveTo(
-              ex + lookXF * 0.4,
-              -50.8 + lookYF * 0.4,
-              ex + 3.6 + lookXF * 0.4,
-              -52.6 + lookYF * 0.4,
-            );
-            ctx.stroke();
-            ctx.fillStyle = ink;
-            ctx.beginPath();
-            ctx.arc(ex + lookXF, -48.6 + lookYF, 2.2, 0, Math.PI * 2);
+            ctx.ellipse(footX + 8, footY - 0.4, 3, 3.6, 0, -Math.PI / 2, Math.PI / 2);
+            ctx.closePath();
             ctx.fill();
           }
-          // nariz preto enorme em oval em pé no meio da
-          // cara, cobrindo o focinho curto — é ele que faz
-          // reconhecer o Cão na imagem de longe
-          // focinho projetado pra quem vê: oval clara em
-          // volta do nariz preto enorme (b20270101-8)
-          ctx.fillStyle = "#f1f5f9";
+          ctx.strokeStyle = human ? shoeTrim : "#f8fafc";
+          ctx.lineWidth = 2.4;
           ctx.beginPath();
-          ctx.ellipse(0, -31, 11.5, 10.5, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#101216";
+          ctx.moveTo(footX - 4.5, footY + 3);
+          ctx.lineTo(footX + 9.5, footY + 3);
+          ctx.stroke();
+        } else {
+          blob(footX, footY, bebe ? 6.6 : 5.6, bebe ? 8.4 : 7.8, lift > 0.3 ? "#f8fafc" : shoe, side * 0.08);
+          if (human && lift <= 0.3) {
+            // biqueira preta na ponta do tênis branco
+            ctx.fillStyle = shoeTrim;
+            ctx.beginPath();
+            ctx.ellipse(footX, footY + 5.6, 4.4, 2.6, 0, 0, Math.PI);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.strokeStyle = shoeTrim;
+          ctx.lineWidth = 2.4;
           ctx.beginPath();
-          ctx.ellipse(0, -37, 8, 8.2, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "rgba(255,255,255,.85)";
-          ctx.beginPath();
-          ctx.ellipse(-2.6, -41.5, 2.2, 3, -0.25, 0, Math.PI * 2);
-          ctx.fill();
-          // boquinha curtinha embaixo do nariz
-          ctx.strokeStyle = ink;
-          ctx.lineWidth = 2.1;
-          ctx.beginPath();
-          ctx.moveTo(-5, -25.5);
-          ctx.quadraticCurveTo(0, -23, 5, -25.5);
+          ctx.moveTo(footX - 4.6, footY + 5.4);
+          ctx.quadraticCurveTo(footX, footY + 7.2, footX + 4.6, footY + 5.4);
           ctx.stroke();
         }
-        ctx.restore();
-      } else {
-      // cabeça de perfil igual à imagem que o dono mandou
-      // (b20270101-7, "deixa o cão brian mais parecido com
-      // o da imagem"): quadradinha de topo achatado,
-      // focinho CURTO e rombudo com o nariz preto enorme
-      // em oval em pé cobrindo a frente da cara, olhos
-      // pequenos juntinhos no topo e orelhinha curta
-      // caída atrás — nada de focinho comprido
-      ctx.save();
-      ctx.translate(0, -headBob);
-      ctx.rotate(headTilt);
-      // orelhinha curta atrás da cabeça, balançando no passo
-      const earFlop = Math.sin(phase + 1.2) * 3.4 * blend;
-      ctx.fillStyle = "#eef2f8";
+      }
+    }
+
+    // TRONCO estreito e encurtado: coleira/roupa no meio do
+    // corpo, logo embaixo da cabeça, cintura embaixo
+    // Bebê Stive (b20270101-31, referência do dono):
+    // corpinho pequeno embaixo da cabeça oval enorme —
+    // tronco bem mais estreito que a cabeça, camisa
+    // amarela aparecendo nos ombros/mangas
+    const torsoW = dog ? 15 : bebe ? 13.5 : 17;
+    const torso = (fill: string) => {
+      ctx.fillStyle = fill;
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.1;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.ellipse(-13.5, -42 + earFlop * 0.4, 4, 10.5, 0.22 + earFlop * 0.02, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // crânio quadradinho + focinho curto num contorno só
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      // crânio quadradinho + focinho COMPRIDO projetado
-      // pra frente (b20270101-8, igual à imagem: o focinho
-      // sai bem pra fora da cara, com o nariz na ponta)
-      ctx.moveTo(-14.5, -32);
-      ctx.bezierCurveTo(-15.5, -48, -11, -57, -3, -57.5);
-      ctx.lineTo(4, -57.5);
-      ctx.bezierCurveTo(10, -57, 13, -53, 13.5, -48);
-      ctx.bezierCurveTo(17, -47, 20.5, -45.5, 22.5, -43);
-      ctx.bezierCurveTo(25, -40, 25, -33, 22.5, -29.5);
-      ctx.bezierCurveTo(20.5, -25, 11, -23.5, 2, -23.5);
-      ctx.bezierCurveTo(-7, -23.5, -12.5, -25, -14, -28);
-      ctx.bezierCurveTo(-14.5, -29.5, -14.5, -30.5, -14.5, -32);
+      ctx.moveTo(-torsoW, -7);
+      ctx.quadraticCurveTo(0, -11, torsoW, -7);
+      ctx.bezierCurveTo(torsoW + 1, 3, torsoW - 2, 14, torsoW - 5, 20);
+      ctx.quadraticCurveTo(0, 23.5, -(torsoW - 5), 20);
+      ctx.bezierCurveTo(-(torsoW - 2), 14, -(torsoW + 1), 3, -torsoW, -7);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // olhos pequenos juntinhos no topo da cabeça, meio
-      // caídos, olhando pra mira
-      const lookX = clamp(Math.cos(aimLocal) * facing, -1, 1) * 2.4;
-      const lookY = clamp(Math.sin(aimLocal), -1, 1) * 1.5;
-      for (const ex of [0, 7.5]) {
-        ctx.fillStyle = "#ffffff";
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(ex + lookX * 0.4, -50 + lookY * 0.4, 4.9, 5.9, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(ex - 3.2 + lookX * 0.4, -52.4 + lookY * 0.4);
-        ctx.quadraticCurveTo(
-          ex + lookX * 0.4,
-          -50.8 + lookY * 0.4,
-          ex + 3.2 + lookX * 0.4,
-          -52.4 + lookY * 0.4,
-        );
-        ctx.stroke();
-        ctx.fillStyle = ink;
-        ctx.beginPath();
-        ctx.arc(ex + 1 + lookX, -48.6 + lookY, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // nariz preto enorme em oval em pé na frente da
-      // cara, com brilhinho — igual ao da imagem
-      ctx.fillStyle = "#101216";
+    };
+    if (dog) {
+      torso("#ffffff");
+      // costas branquinhas vistas de cima: sombra suave de
+      // um lado, sem desenho de frente
+      ctx.fillStyle = "rgba(203,213,225,.45)";
       ctx.beginPath();
-      ctx.ellipse(22, -37, 7, 9.6, -0.08, 0, Math.PI * 2);
+      ctx.ellipse(6, 10, 7, 10, -0.1, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,.85)";
-      ctx.beginPath();
-      ctx.ellipse(20, -41, 1.9, 2.7, -0.25, 0, Math.PI * 2);
-      ctx.fill();
-      // boquinha curtinha embaixo do focinho
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.1;
-      ctx.beginPath();
-      ctx.moveTo(18.5, -26.5);
-      ctx.quadraticCurveTo(14, -23, 2, -24);
-      ctx.stroke();
-      ctx.restore();
-      }
-      // coleira vermelha grossa e reta atravessando o
-      // pescoço inteiro, desenhada por cima da junção da
-      // cabeça com o corpo, com a medalha dourada redonda
-      // pendurada no meio — igual à imagem. De costas a
-      // coleira aparece atrás do pescoço, sem a medalha
-      const collarDy = backView ? 3.5 : 0;
+      // coleira vermelha grossa no meio do corpo
       ctx.fillStyle = "#c8102e";
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1.9;
-      ctx.beginPath();
-      ctx.moveTo(-bw - 0.8, -22.5 + collarDy);
-      ctx.quadraticCurveTo(0, -20 + collarDy, bw + 0.8, -22.5 + collarDy);
-      ctx.lineTo(bw + 0.4, -11.8 + collarDy + (backView ? 2 : 0));
-      ctx.quadraticCurveTo(0, -9.6 + collarDy + (backView ? 2 : 0), -bw - 0.4, -11.8 + collarDy + (backView ? 2 : 0));
-      ctx.closePath();
+      this.roundRect(-torsoW - 1, -8.5, (torsoW + 1) * 2, 7.5, 3);
       ctx.fill();
       ctx.stroke();
-      ctx.strokeStyle = "rgba(255,255,255,.4)";
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = "rgba(255,255,255,.45)";
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.moveTo(-bw + 2, -19.9 + collarDy);
-      ctx.quadraticCurveTo(0, -18.3 + collarDy, bw - 2, -19.9 + collarDy);
+      ctx.moveTo(-torsoW + 3, -6.4);
+      ctx.quadraticCurveTo(0, -7.6, torsoW - 3, -6.4);
       ctx.stroke();
       if (!backView) {
+        const medalX = sideView ? 9 : 0;
         ctx.fillStyle = "#ffd02b";
         ctx.strokeStyle = ink;
-        ctx.lineWidth = 1.9;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(sideView ? 2 : 0, -7.2, 6.6, 0, Math.PI * 2);
+        ctx.arc(medalX, 4.5, 5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = "#e8a90c";
         ctx.beginPath();
-        ctx.arc(sideView ? 2 : 0, -7.2, 3, 0, Math.PI * 2);
+        ctx.arc(medalX, 4.5, 2.2, 0, Math.PI * 2);
         ctx.fill();
       }
-    }
-    // braço de trás balançando ao contrário da perna do
-    // mesmo lado, com o cotovelo dobrando e a mão subindo
-    // quando vai pra frente (b20270101-6: balanço bem
-    // maior e desenhado por cima do corpo — antes ele
-    // ficava atrás do tronco e sumia no meio do balanço,
-    // parecendo parado correndo; tom um pouco mais escuro
-    // pra ler como o braço de trás. Dá um tranco junto no
-    // recuo do tiro)
-    // de frente/costas o braço de trás balança ao lado do
-    // corpo subindo e descendo (o vai-e-vem é no fundo da
-    // tela), ao contrário do braço da arma — os dois
-    // continuam se mexendo bem visível correndo em
-    // qualquer direção, igual o dono pediu
-    const swingHandX = sideView
-      ? bebe
-        ? -18 - swing * 24
-        : -15 - swing * 8
-      : bebe
-        ? -21 - swing * 5
-        : backView
-          ? -18.5 - swing * 2
-          : -18 - swing * 3;
-    const swingHandY = sideView
-      ? (bebe ? 12 : 4) -
-        Math.max(0, -swing) * 11 -
-        Math.abs(swing) * 3 -
-        recoil * 0.35
-      : (bebe ? 12 : backView ? -18 : -2) + swing * (bebe ? 12 : backView ? 4 : 6) - recoil * 0.35;
-    const swingElbowX = sideView
-      ? bebe
-        ? -19 - swing * 11
-        : -17.5 - swing * 6
-      : bebe
-        ? -24 - swing * 3
-        : backView
-          ? -22.5 - swing * 1.5
-          : -20.5 - swing * 2;
-    const swingElbowY = sideView
-      ? -Math.max(0, -swing) * 5
-      : (bebe ? 2 : backView ? -25 : -2) + swing * (backView && !bebe ? 3 : 5);
-    // atirando, o braço de trás do Bebê vai pra frente e
-    // segura a arma junto com o outro — os dois braços na
-    // arma igual às imagens que o dono mandou
-    // (b20270101-7). Sem atirar ele volta a balançar
-    // correndo, igual o dono pediu antes. A mão de apoio
-    // fica embaixo da parte da frente da pistola de raios
-    // (coordenadas deste bloco já viradas pro lado que ele
-    // tá olhando; gripX/gripY são do bloco de fora)
-    // b20270101-8: nas imagens do dono o Bebê segura o
-    // fuzil com os DOIS braços o tempo todo, correndo e
-    // atirando; os braços se mexem porque o fuzil inteiro
-    // balança no ritmo da corrida (swing) e dá o tranco
-    // do recuo — não fica braço parado nem solto
-    // b20270101-9: correndo sem atirar o braço de trás do
-    // Bebê balança igual o dono pediu; atirando ele vai pro
-    // guarda-mão e os dois braços seguram o fuzil no peito,
-    // igual à imagem, sem cobrir o rosto
-    const support = bebe && (p.firing || p.keyFire || p.muzzle > 0 || view === "front") ? 1 : 0;
-    const supportHandX =
-      facing * gripX + facing * Math.cos(gunAngle) * 30 + swing * 3;
-    const supportHandY =
-      gripY + Math.sin(gunAngle) * 30 + 3 + swing * 4;
-    const backHandX =
-      swingHandX + (supportHandX - swingHandX) * support;
-    const backHandY =
-      swingHandY + (supportHandY - swingHandY) * support;
-    const backElbowX =
-      swingElbowX +
-      (-11 + (supportHandX + 11) * 0.34 - swingElbowX) * support;
-    const backElbowY =
-      swingElbowY +
-      (-7 + (supportHandY + 7) * 0.34 + 7 - swingElbowY) * support;
-    for (const [color, width] of [
-      [ink, bebe ? 10 : 8],
-      [bebe ? "#e8b32a" : "#eef2f8", bebe ? 7 : 5.4],
-    ] as [string, number][]) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
+    } else if (bebe) {
+      torso("#f7c948");
+      ctx.fillStyle = "rgba(255,236,170,.75)";
       ctx.beginPath();
-      ctx.moveTo(bebe ? -11 : backView ? -13 : -12, bebe ? -7 : backView ? -25 : -8);
-      ctx.quadraticCurveTo(backElbowX, backElbowY, backHandX, backHandY);
-      ctx.stroke();
-    }
-    if (bebe) {
-      // antebraço de pele saindo da manga amarela, igual à foto
+      ctx.ellipse(0, -7, 11, 2.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // macacão vermelho no meio do corpo
+      ctx.fillStyle = "#e02626";
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.moveTo(backElbowX, backElbowY);
-      ctx.lineTo(backHandX, backHandY);
-      ctx.stroke();
-      ctx.strokeStyle = "#f7cfa5";
-      ctx.lineWidth = 4.6;
-      ctx.beginPath();
-      ctx.moveTo(backElbowX, backElbowY);
-      ctx.lineTo(backHandX, backHandY);
-      ctx.stroke();
-    }
-    ctx.fillStyle = bebe ? "#f7cfa5" : "#eef2f8";
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2.1;
-    ctx.beginPath();
-    ctx.arc(backHandX, backHandY, bebe ? 5.6 : backView ? 4.4 : 5.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    if (master) {
-      // coroa do Mestre na cabeça, sem esconder o personagem
-      ctx.fillStyle = "#facc15";
-      ctx.strokeStyle = "#92400e";
-      ctx.lineWidth = 2.2;
-      const crownDy = bebe ? -6 : -3;
-      ctx.beginPath();
-      ctx.moveTo(-12, -56 + crownDy);
-      ctx.lineTo(-12, -68 + crownDy);
-      ctx.lineTo(-6, -60.5 + crownDy);
-      ctx.lineTo(0, -70 + crownDy);
-      ctx.lineTo(6, -60.5 + crownDy);
-      ctx.lineTo(12, -68 + crownDy);
-      ctx.lineTo(12, -56 + crownDy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // braço da frente segurando a arma, que aponta pra
-    // mira: cotovelo pra fora e pra baixo, contornando o
-    // tronco pelo lado — o braço nunca atravessa o rosto
-    // nem o peito, em nenhuma direção de mira
-    // cotovelo dobrando com o passo e abrindo no recuo do
-    // tiro: o braço da frente também se mexe andando e
-    // atirando (b20270101-5), sempre por fora do tronco
-    const elbowX =
-      facing *
-      (bebe
-        ? 17 + upAim * 11 - armPump * 5 - recoil * 0.7
-        : 16.5 + upAim * 6 - armPump * 3 - recoil * 0.7);
-    const elbowY = bebe
-      ? 10 + upAim * 4 + armPump * 8 + recoil * 0.5
-      : (dogTucked ? -23 : -4) + upAim * 4 + armPump * 6 + recoil * 0.5;
-    for (const [color, width] of [
-      [ink, bebe ? 10 : 8],
-      [bebe ? "#f7c948" : "#ffffff", bebe ? 7 : 5.4],
-    ] as [string, number][]) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      ctx.moveTo(facing * (bebe ? 11 : backView ? 13 : 12), bebe ? -7 : backView ? -25 : -8);
-      ctx.quadraticCurveTo(elbowX, elbowY, gripX, gripY);
-      ctx.stroke();
-    }
-    if (bebe) {
+      ctx.lineWidth = 1.9;
+      if (backView) {
+        for (const [x0, x1] of [
+          [-10, 5],
+          [10, -5],
+        ] as [number, number][]) {
+          ctx.beginPath();
+          ctx.moveTo(x0 - 3, -8);
+          ctx.lineTo(x0 + 3, -8);
+          ctx.lineTo(x1 + 3, 2);
+          ctx.lineTo(x1 - 3, 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        this.roundRect(-11, 2, 22, 13, 4.5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#c81e1e";
+        this.roundRect(-6, 5.5, 12, 7, 2.6);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // peito do macacão vermelho com as duas alças e os
+        // DOIS botões brancos da referência, camisa
+        // amarela aparecendo dos lados e nos ombros
+        this.roundRect(sideView ? -3 : -10, -1, sideView ? 16 : 20, 16, 4.5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillRect(sideView ? 6 : -10, -8.5, 6, 8);
+        ctx.strokeRect(sideView ? 6 : -10, -8.5, 6, 8);
+        if (!sideView) {
+          ctx.fillRect(4, -8.5, 6, 8);
+          ctx.strokeRect(4, -8.5, 6, 8);
+        }
+        ctx.fillStyle = "#ffffff";
+        for (const bx of sideView ? [9] : [-7, 7]) {
+          ctx.beginPath();
+          ctx.arc(bx, 2.5, 3.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      // calça azul larga embaixo do macacão, mais larga
+      // que o corpinho, igual à referência
+      ctx.fillStyle = "#2563c9";
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.moveTo(elbowX, elbowY);
-      ctx.lineTo(gripX, gripY);
-      ctx.stroke();
-      ctx.strokeStyle = "#f7cfa5";
-      ctx.lineWidth = 4.6;
-      ctx.beginPath();
-      ctx.moveTo(elbowX, elbowY);
-      ctx.lineTo(gripX, gripY);
-      ctx.stroke();
-    }
-    // arma na mão girando pra mira: fuzil preto comprido do
-    // Bebê segurando com os dois braços e pistolinha preta
-    // do Cão, igual às imagens que o dono mandou
-    // (b20270101-8), com clarão do tiro
-    ctx.save();
-    ctx.translate(gripX, gripY);
-    ctx.rotate(gunAngle);
-    if (!bebe && Math.cos(gunAngle) < 0) ctx.scale(1, -1);
-    // fuzil comprido do Bebê igual à imagem; pistolinha do
-    // Cão pequena do lado do corpo
-    ctx.scale(bebe ? 1.02 : 0.84, bebe ? 1.02 : 0.84);
-    if (master || diamond) {
-      ctx.shadowColor = master ? "#facc15" : "#38bdf8";
-      ctx.shadowBlur = this.shadowBlurFor(10);
-    }
-    if (bebe) {
-      // fuzil preto comprido igual ao das imagens do dono:
-      // coronha atrás, corpo, carregador curvo embaixo,
-      // guarda-mão e cano longo com mira na ponta. No
-      // Diamante/Mestre o metal ganha o brilho do prêmio
-      const gun = master ? "#b45309" : diamond ? "#075985" : "#191d24";
-      const gunLight = master ? "#facc15" : diamond ? "#38bdf8" : "#39404d";
-      ctx.fillStyle = gun;
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.2;
-      // coronha
-      ctx.beginPath();
-      ctx.moveTo(-27, -2);
-      ctx.lineTo(-4, -4.5);
-      ctx.lineTo(-4, 3.5);
-      ctx.lineTo(-22, 8);
-      ctx.lineTo(-27.5, 4);
-      ctx.closePath();
+      ctx.lineWidth = 1.9;
+      this.roundRect(-13.5, 14.5, 27, 7.5, 3);
       ctx.fill();
       ctx.stroke();
-      // cabo da mão de trás
-      ctx.save();
-      ctx.translate(-1, 3);
-      ctx.rotate(0.22);
-      this.roundRect(-3, 0, 6.4, 11, 2.4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      // corpo + guarda-mão
-      this.roundRect(-6, -5, 34, 8.5, 2.6);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = gunLight;
-      this.roundRect(12, -4.2, 15, 2, 1);
-      ctx.fill();
-      // carregador curvo
-      ctx.fillStyle = gun;
-      ctx.beginPath();
-      ctx.moveTo(6, 3.5);
-      ctx.lineTo(12.5, 3.5);
-      ctx.quadraticCurveTo(14, 11, 11, 15.5);
-      ctx.lineTo(6.5, 14);
-      ctx.quadraticCurveTo(5, 9, 6, 3.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // cano longo + ponta
-      ctx.fillRect(27, -2.6, 26, 3.6);
-      ctx.strokeRect(27, -2.6, 26, 3.6);
-      this.roundRect(50, -3.6, 7, 5.6, 1.6);
-      ctx.fill();
-      ctx.stroke();
-      // mira/alça em cima
-      ctx.fillRect(2, -9, 3, 4.4);
-      ctx.fillRect(38, -8.4, 2.6, 5.8);
     } else {
-      // pistolinha preta pequena e simples igual à da
-      // imagem: cano curto, cabo inclinado e só um
-      // brilhinho no metal (no Mestre vira dourada)
-      ctx.fillStyle = master ? "#b45309" : "#232733";
+      // moletom preto com capuz da referência (sem logo):
+      // tronco preto, capuz atrás do pescoço, cordões e
+      // bolso canguru de frente, barra canelada embaixo.
+      // Tons de cinza separam as peças pretas entre si
+      torso("#171a20");
+      // luz suave de cima no moletom, pra não virar mancha
+      ctx.fillStyle = "rgba(255,255,255,.07)";
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 12, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.2;
-      ctx.save();
-      ctx.translate(-1, 2);
-      ctx.rotate(0.18);
-      this.roundRect(-3.2, 0, 6.4, 10.5, 2.4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      ctx.fillStyle = master ? "#eab308" : "#2b303c";
-      this.roundRect(-5, -4.6, 24, 7.6, 3);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = master ? "#b45309" : "#14161c";
-      this.roundRect(16, -3.6, 7, 5.6, 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "rgba(255,255,255,.45)";
-      this.roundRect(-3, -3.9, 16, 1.9, 0.9);
-      ctx.fill();
-    }
-    if (flash > 0) {
-      ctx.fillStyle = `rgba(254, 240, 138, ${flash})`;
-      ctx.beginPath();
-      ctx.arc(bebe ? 60 : 27, 0, 11 * flash + 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-    // mãozinha/patinha por cima do cabo, acompanhando a
-    // inclinação da arma (antes ficava sempre embaixo da
-    // mão, soltando do cabo quando mirava pra cima)
-    const handLocalX = -1;
-    const gunScale = bebe ? 1.02 : 0.84;
-    const handLocalY =
-      !bebe && Math.cos(gunAngle) < 0 ? -6.5 : 6.5;
-    const handX =
-      gripX +
-      (Math.cos(gunAngle) * handLocalX - Math.sin(gunAngle) * handLocalY) *
-        gunScale;
-    const handY =
-      gripY +
-      (Math.sin(gunAngle) * handLocalX + Math.cos(gunAngle) * handLocalY) *
-        gunScale;
-    ctx.fillStyle = bebe ? "#f7cfa5" : "#ffffff";
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2.1;
-    ctx.beginPath();
-    ctx.arc(handX, handY, bebe ? 5.8 : 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    if (bebe && support > 0) {
-      // mãozinha de apoio no guarda-mão do fuzil atirando:
-      // os dois braços na arma igual à imagem do dono
-      const supX =
-        gripX +
-        (Math.cos(gunAngle) * 30 - Math.sin(gunAngle) * 2) * gunScale +
-        swing * 3;
-      const supY =
-        gripY +
-        (Math.sin(gunAngle) * 30 + Math.cos(gunAngle) * 2) * gunScale +
-        swing * 4;
-      ctx.beginPath();
-      ctx.arc(supX, supY, 5.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.lineWidth = 1.6;
-      for (const fo of [-3, 0, 3]) {
+      ctx.lineWidth = 1.9;
+      if (backView) {
+        // capuz caído nas costas, logo embaixo da cabeça
+        ctx.fillStyle = "#23262f";
         ctx.beginPath();
-        ctx.moveTo(supX + fo, supY - 4.4);
-        ctx.quadraticCurveTo(supX + fo + 1.4, supY, supX + fo, supY + 4.2);
+        ctx.ellipse(0, -3, 12.5, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#101216";
+        ctx.beginPath();
+        ctx.ellipse(0, -4.5, 8, 4.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,.28)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-9, 0.5);
+        ctx.quadraticCurveTo(0, 3.4, 9, 0.5);
+        ctx.stroke();
+        // costura das costas do moletom
+        ctx.strokeStyle = "rgba(255,255,255,.16)";
+        ctx.beginPath();
+        ctx.moveTo(0, 5);
+        ctx.lineTo(0, 15);
+        ctx.stroke();
+      } else if (sideView) {
+        // capuz amontoado atrás do pescoço, no perfil
+        ctx.fillStyle = "#23262f";
+        ctx.beginPath();
+        ctx.ellipse(-11, -4, 7.5, 8, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#101216";
+        ctx.beginPath();
+        ctx.ellipse(-12.5, -5.5, 4.2, 5, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        // cordão do capuz caindo no peito
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(6, -5);
+        ctx.quadraticCurveTo(7.5, 0, 6.8, 4.5);
+        ctx.stroke();
+        ctx.fillStyle = "#cbd5e1";
+        ctx.beginPath();
+        ctx.arc(6.8, 5.6, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        // bolso canguru de perfil, na parte da frente
+        ctx.fillStyle = "#1f222b";
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(1, 9);
+        ctx.lineTo(13, 9);
+        ctx.lineTo(12, 16.5);
+        ctx.lineTo(2, 16.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // capuz amontoado atrás dos ombros
+        ctx.fillStyle = "#23262f";
+        for (const hs of [-1, 1]) {
+          ctx.beginPath();
+          ctx.ellipse(hs * 12, -5.5, 6.5, 5.5, hs * 0.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        // gola do moletom embaixo do queixo
+        ctx.fillStyle = "#101216";
+        ctx.beginPath();
+        ctx.ellipse(0, -6, 8.5, 4.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // cordões brancos do capuz com ponteira
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 2.1;
+        for (const cs of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(cs * 3.6, -4.5);
+          ctx.quadraticCurveTo(cs * 4.6, 0.5, cs * 4.2, 5);
+          ctx.stroke();
+          ctx.fillStyle = "#e2e8f0";
+          ctx.beginPath();
+          ctx.arc(cs * 4.2, 6.2, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // bolso canguru
+        ctx.fillStyle = "#1f222b";
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-10.5, 8.5);
+        ctx.lineTo(10.5, 8.5);
+        ctx.lineTo(8.5, 16.5);
+        ctx.lineTo(-8.5, 16.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(255,255,255,.2)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-10.5, 8.5);
+        ctx.lineTo(-6.5, 12.5);
+        ctx.moveTo(10.5, 8.5);
+        ctx.lineTo(6.5, 12.5);
         ctx.stroke();
       }
+      // barra canelada do moletom embaixo
+      ctx.fillStyle = "#101216";
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.8;
+      this.roundRect(-12.5, 16, 25, 5.5, 2.6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,.18)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (const rx of [-8, -4, 0, 4, 8]) {
+        ctx.moveTo(rx, 17.2);
+        ctx.lineTo(rx, 20.4);
+      }
+      ctx.stroke();
+    }
+
+    // CABEÇA no topo do corpo estreito: topo virado pra
+    // câmera, rosto (quando aparece) na parte baixa dela
+    ctx.save();
+    ctx.translate(0, -headBob);
+    if (dog) {
+      if (sideView) {
+        blob(-1, -24, 17, 14.5, "#ffffff");
+        blob(-11, -22, 4, 7.5, "#e8eef7", 0.18);
+        ctx.fillStyle = "rgba(241,245,249,.9)";
+        ctx.beginPath();
+        ctx.ellipse(-4, -34, 9, 3.8, -0.05, 0, Math.PI * 2);
+        ctx.fill();
+        // focinho curto na frente com o nariz preto grande
+        blob(13, -17, 9, 6, "#f1f5f9");
+        ctx.fillStyle = "#101216";
+        ctx.beginPath();
+        ctx.ellipse(20, -19, 5, 6.2, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,.85)";
+        ctx.beginPath();
+        ctx.ellipse(18.4, -22.4, 1.5, 2.1, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+        // olho com pálpebra caída
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.ellipse(4, -23, 4.4, 5.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0.2, -26);
+        ctx.quadraticCurveTo(4, -24.2, 7.8, -26);
+        ctx.stroke();
+        ctx.fillStyle = ink;
+        ctx.beginPath();
+        ctx.arc(5.2, -21.6, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(15, -11.5);
+        ctx.quadraticCurveTo(10, -10, 5, -10.6);
+        ctx.stroke();
+      } else {
+        for (const es of [-1, 1]) blob(es * 15, -24, 3.6, 7.5, "#eef2f8", -es * 0.12);
+        blob(0, -24, 16, 15, "#ffffff");
+        ctx.fillStyle = "rgba(241,245,249,.9)";
+        ctx.beginPath();
+        ctx.ellipse(0, -34, 9.5, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (backView) {
+          // nuca branquinha vista de cima, sem rosto
+          ctx.fillStyle = "rgba(203,213,225,.5)";
+          ctx.beginPath();
+          ctx.ellipse(0, -13, 10, 3.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(26,26,26,.35)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(-4.5, -37.5);
+          ctx.quadraticCurveTo(-2.2, -35.2, 0, -37.5);
+          ctx.quadraticCurveTo(2.2, -35.2, 4.5, -37.5);
+          ctx.stroke();
+        } else {
+          for (const ex of [-5.5, 5.5]) {
+            ctx.fillStyle = "#ffffff";
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 1.9;
+            ctx.beginPath();
+            ctx.ellipse(ex, -22.5, 4.2, 4.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(ex - 3.2, -25);
+            ctx.quadraticCurveTo(ex, -23.4, ex + 3.2, -25);
+            ctx.stroke();
+            ctx.fillStyle = ink;
+            ctx.beginPath();
+            ctx.arc(ex, -21.2, 1.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // focinho com o nariz preto grandão na parte
+          // baixa da cabeça
+          ctx.fillStyle = "#f1f5f9";
+          ctx.beginPath();
+          ctx.ellipse(0, -13.5, 9.5, 5.8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#101216";
+          ctx.beginPath();
+          ctx.ellipse(0, -14.8, 6.6, 5.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,.85)";
+          ctx.beginPath();
+          ctx.ellipse(-2.1, -17.8, 1.7, 2.3, -0.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.9;
+          ctx.beginPath();
+          ctx.moveTo(-4, -8.6);
+          ctx.quadraticCurveTo(0, -7.2, 4, -8.6);
+          ctx.stroke();
+        }
+      }
+    } else if (bebe) {
+      // Bebê Stive redesenhado pela referência do dono
+      // (b20270101-31): cabeça OVAL ENORME, bem mais larga
+      // que o corpinho, orelhinhas nas pontas do oval,
+      // fiozinhos de cabelo no topo, olhos grandes de
+      // pálpebra caída e sobrancelha brava na parte baixa
+      // da cabeça (câmera de cima: o topo da cabeça manda,
+      // o rosto aparece embaixo). De costas, só o oval da
+      // nuca com os fiozinhos, sem rosto.
+      for (const ex of sideView ? [-24] : [-26.5, 26.5])
+        blob(ex, -23, 3.4, 5.2, "#f7cfa5");
+      blob(0, -25, 27, 16.5, "#f7cfa5");
+      // brilho do topo da cabeça (luz de cima)
+      ctx.fillStyle = "rgba(255,255,255,.38)";
+      ctx.beginPath();
+      ctx.ellipse(-6, -34, 15, 4.6, -0.05, 0, Math.PI * 2);
+      ctx.fill();
+      // sombrinha na parte baixa do oval, separando do corpo
+      ctx.fillStyle = "rgba(217,164,110,.35)";
+      ctx.beginPath();
+      ctx.ellipse(0, -12.5, 18, 3.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // fiozinhos de cabelo no topo do oval
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.9;
+      ctx.lineCap = "round";
+      for (const [hx, hy] of [
+        [-16, -37.5], [-9, -40], [-2, -41.2], [5, -41], [12, -39.5], [18, -36.5],
+      ] as [number, number][]) {
+        ctx.beginPath();
+        ctx.moveTo(hx, hy + 2.4);
+        ctx.quadraticCurveTo(hx + 1.2, hy - 1.6, hx + 4.2, hy - 1.2);
+        ctx.stroke();
+      }
+      if (backView) {
+        // nuca: fiozinhos espalhados pelo oval, sem rosto
+        for (const [hx, hy] of [
+          [-18, -29], [-9, -25], [0, -27], [9, -24], [18, -29], [-13, -19], [13, -18],
+        ] as [number, number][]) {
+          ctx.beginPath();
+          ctx.moveTo(hx, hy);
+          ctx.quadraticCurveTo(hx + 2, hy - 3, hx + 5, hy - 2.2);
+          ctx.stroke();
+        }
+      } else {
+        // olhos grandes de pálpebra caída, olhando pro lado
+        // da mira, igual à referência brava
+        const eyeSpots: [number, number, number][] = sideView
+          ? [[7, -19, 6.8], [18, -20, 6]]
+          : [[-9.5, -19, 7.4], [9.5, -19, 7.4]];
+        for (const [ex, ey, er] of eyeSpots) {
+          ctx.fillStyle = "#ffffff";
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, er, er * 0.84, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // pálpebra caída cobrindo a metade de cima do olho
+          ctx.fillStyle = "#f7cfa5";
+          ctx.beginPath();
+          ctx.ellipse(ex, ey - er * 0.4, er, er * 0.58, 0, Math.PI, Math.PI * 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(ex - er * 0.92, ey - er * 0.4);
+          ctx.quadraticCurveTo(ex, ey - er * 0.08, ex + er * 0.92, ey - er * 0.4);
+          ctx.stroke();
+          ctx.fillStyle = ink;
+          ctx.beginPath();
+          ctx.arc(ex + 2.6, ey + 2.2, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // sobrancelhas bravas inclinadas pro centro
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        if (sideView) {
+          ctx.moveTo(0, -27.5);
+          ctx.quadraticCurveTo(6, -26, 12, -25.4);
+          ctx.moveTo(13, -28.5);
+          ctx.quadraticCurveTo(18, -27.2, 23, -26.4);
+        } else {
+          ctx.moveTo(-17, -27.5);
+          ctx.lineTo(-3, -24.2);
+          ctx.moveTo(17, -27.5);
+          ctx.lineTo(3, -24.2);
+        }
+        ctx.stroke();
+        // narizinho e boquinha reta de bravo, na parte
+        // baixa do oval
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        if (sideView) {
+          ctx.moveTo(23, -16);
+          ctx.lineTo(26.5, -12.8);
+          ctx.lineTo(23.2, -11);
+          ctx.moveTo(14, -10.8);
+          ctx.quadraticCurveTo(18, -12.2, 22, -11.2);
+        } else {
+          ctx.moveTo(1.2, -13.8);
+          ctx.quadraticCurveTo(3.8, -12.2, 1, -11.2);
+          ctx.moveTo(-4.4, -9.6);
+          ctx.quadraticCurveTo(0, -11, 4.4, -9.8);
+        }
+        ctx.stroke();
+      }
+    } else {
+      // Soldado Humano da referência: cabelo preto
+      // CACHEADO bem volumoso cobrindo o topo e as
+      // laterais da cabeça (cachos = bolinhas sobrepostas
+      // com brilho cinza-azulado), rosto pequeno só na
+      // parte baixa de frente, nuca toda de cabelo de
+      // costas e perfil com o cabelo atrás de lado.
+      // Cabeça maior que a do desenho antigo, igual ao
+      // chibi da referência, sem cobrir a barra de vida
+      const skin = "#e0a878";
+      const hair = "#0d0f13";
+      const hairHi = "rgba(148,163,184,.55)";
+      // um cacho: círculo preto com arco de brilho
+      const curl = (cx: number, cy: number, r: number) => {
+        ctx.fillStyle = hair;
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = hairHi;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.18, cy - r * 0.22, r * 0.52, Math.PI * 0.95, Math.PI * 1.75);
+        ctx.stroke();
+      };
+      if (sideView) {
+        // rosto de perfil na parte baixa da frente
+        blob(4, -19, 13.5, 14, skin);
+        // massa de cabelo cobrindo topo e parte de trás
+        blob(-4, -28, 17.5, 16, hair);
+        for (const [cx, cy, r] of [
+          [-17, -34, 6.4], [-9, -40, 7], [0, -42, 7.2], [9, -39, 6.6],
+          [14, -33, 5.8], [-19, -25, 6], [-16, -16, 5.6], [-8, -11, 5],
+          [13, -26, 5.2], [5, -33, 6.8], [-5, -30, 7], [-12, -22, 6.2],
+        ] as [number, number, number][]) curl(cx, cy, r);
+        // orelhinha aparecendo embaixo do cabelo
+        blob(-1, -17, 3.2, 4.4, skin);
+        // olho espiando embaixo da franja, nariz e boca
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(9.5, -19.5, 3.6, 4.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = ink;
+        ctx.beginPath();
+        ctx.arc(10.8, -18.5, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = skin;
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(15.5, -17);
+        ctx.lineTo(19.5, -13.8);
+        ctx.lineTo(15.2, -12.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(9, -9.8);
+        ctx.quadraticCurveTo(12, -11, 14.8, -10.2);
+        ctx.stroke();
+      } else if (backView) {
+        // nuca toda de cabelo cacheado vista de cima,
+        // sem rosto nem orelha aparecendo
+        blob(0, -26, 19, 17.5, hair);
+        for (const [cx, cy, r] of [
+          [-15, -36, 6.6], [-6, -41, 7.2], [4, -42, 7.2], [13, -38, 6.6],
+          [18, -29, 6.2], [16, -19, 6], [9, -12.5, 5.6], [0, -11, 5.8],
+          [-9, -12.5, 5.6], [-16, -19, 6], [-18, -29, 6.2],
+          [-8, -30, 7], [2, -32, 7.4], [10, -26, 6.6], [-2, -21, 6.8],
+          [-11, -22, 6.2],
+        ] as [number, number, number][]) curl(cx, cy, r);
+      } else {
+        // orelhinhas nas laterais, embaixo do cabelo
+        for (const es of [-1, 1]) blob(es * 17.5, -19, 3.2, 4.6, skin);
+        // rosto pequeno na parte baixa da cabeça
+        blob(0, -21, 16.5, 15.5, skin);
+        // massa de cabelo cobrindo o topo inteiro
+        blob(0, -30, 19.5, 15.5, hair);
+        for (const [cx, cy, r] of [
+          [-16, -37, 6.6], [-7, -42, 7.2], [3, -43, 7.2], [12, -40, 6.8],
+          [18, -33, 6.2], [-19, -29, 6.2], [-17, -21, 5.6], [17, -21, 5.6],
+          [-8, -33, 7], [3, -34, 7.2], [11, -29, 6.4], [-12, -27, 6.4],
+        ] as [number, number, number][]) curl(cx, cy, r);
+        // franja de cachos caindo sobre a testa, olhos
+        // espiando embaixo dela igual à referência
+        for (const [cx, cy, r] of [
+          [-12.5, -24.5, 5.4], [-4.5, -23, 5.8], [3.5, -23.5, 5.8],
+          [11.5, -24.5, 5.4],
+        ] as [number, number, number][]) curl(cx, cy, r);
+        for (const ex of [-6, 6]) {
+          ctx.fillStyle = "#ffffff";
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(ex, -16.8, 3.8, 4.3, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = ink;
+          ctx.beginPath();
+          ctx.arc(ex + 0.7, -15.8, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,.9)";
+          ctx.beginPath();
+          ctx.arc(ex - 0.2, -16.8, 0.75, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(1.3, -13.2);
+        ctx.quadraticCurveTo(3.4, -11.6, 1.1, -10.8);
+        ctx.moveTo(-4.2, -8.2);
+        ctx.quadraticCurveTo(0, -9.6, 4.2, -8.4);
+        ctx.stroke();
+        // bochechas de leve
+        ctx.fillStyle = "rgba(244,114,182,.28)";
+        for (const bx of [-10.5, 10.5]) {
+          ctx.beginPath();
+          ctx.ellipse(bx, -12.5, 3.2, 2, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+    // os dois braços dobrados pra frente agarrando a
+    // arma colada no peito (o de apoio atrás do do cabo),
+    // arma por cima dos antebraços e mãos com dedos por
+    // cima do cabo e do guarda-mão; com o escudo ligado,
+    // a de apoio vira a palma aberta fazendo a parede e
+    // só a do cabo fica na arma
+    bentArmF(
+      supportShoulderF,
+      supportElbowF,
+      supportTargetF,
+      sleeveFar,
+      forearmFar,
+    );
+    bentArmF(gripShoulderF, gripElbowF, gripHandF, sleeve, forearm);
+    ctx.save();
+    ctx.translate(weaponXF, weaponYF);
+    ctx.rotate(gunAngleF);
+    if (gdF.x < 0) ctx.scale(1, -1);
+    ctx.scale(weaponScaleF, weaponScaleF);
+    ctx.shadowColor = "rgba(226,232,240,.85)";
+    ctx.shadowBlur = 3;
+    this.drawWeapon(
+      p,
+      master,
+      diamond,
+      master ? "#facc15" : "#38bdf8",
+      0,
+      true,
+    );
+    ctx.restore();
+    if (dog) {
+      paw(gripHandF.x, gripHandF.y, gunAngleF + 0.25, gdF.x < 0);
+      if (!shieldPose)
+        paw(supportHandF.x, supportHandF.y, gunAngleF, gdF.x < 0);
+    } else {
+      hand(
+        gripHandF.x,
+        gripHandF.y,
+        gunAngleF + 0.25,
+        forearm,
+        gdF.x < 0,
+        human ? 1 : 0.68,
+      );
+      if (!shieldPose)
+        hand(
+          supportHandF.x,
+          supportHandF.y,
+          gunAngleF,
+          forearm,
+          gdF.x < 0,
+          human ? 1 : 0.68,
+        );
+    }
+    if (shieldPose) {
+      const pulse = 0.75 + 0.25 * Math.sin(this.time * 6 + p.slot * 2);
+      ctx.save();
+      ctx.translate(shieldHandF.x, shieldHandF.y);
+      ctx.rotate(shieldLocalF);
+      // Soldado Humano tá certinho (dono): mão do escudo
+      // dele no tamanho de antes; Bebê/Cão menores
+      if (!human) ctx.scale(0.68, 0.68);
+      ctx.lineCap = "round";
+      ctx.strokeStyle = `rgba(125,211,252,${0.55 * pulse})`;
+      ctx.lineWidth = 2.4;
+      for (const spread of [-0.42, -0.14, 0.14, 0.42]) {
+        ctx.beginPath();
+        ctx.moveTo(4, spread * 7);
+        ctx.lineTo(13 + pulse * 3, spread * 16);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(224,242,254,${0.8 * pulse})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.lineTo(15 + pulse * 3, 0);
+      ctx.stroke();
+      ctx.fillStyle = forearm;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(-1, 0, 5.2, 4.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      for (const spread of [-0.62, -0.24, 0.14, 0.52]) {
+        ctx.beginPath();
+        ctx.ellipse(4.2, spread * 8.4, 3.1, 1.45, spread * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = `rgba(56,189,248,${0.85 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(0.5, 0, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f0f9ff";
+      ctx.beginPath();
+      ctx.arc(0.5, 0, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    if (master) {
+      ctx.save();
+      ctx.translate(0, -41 - headBob);
+      ctx.fillStyle = "#facc15";
+      ctx.strokeStyle = "#92400e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-10, 0);
+      ctx.lineTo(-10, -9);
+      ctx.lineTo(-5, -3.6);
+      ctx.lineTo(0, -11);
+      ctx.lineTo(5, -3.6);
+      ctx.lineTo(10, -9);
+      ctx.lineTo(10, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
     if (p.flash > 0) {
       ctx.globalAlpha = Math.min(0.5, p.flash * 2.6);
       ctx.fillStyle = "#ef4444";
       ctx.beginPath();
-      ctx.ellipse(0, bebe ? -8 : -6, bebe ? 40 : 21, bebe ? 56 : 58, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -4, bebe ? 24 : 20, 38, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
     ctx.restore();
   }
+
   // Ninja Yoru, a skin de quem chega no Diamante
   // (2.900+), desenhado de cima no mesmo eixo do soldado
   // (+x é pra frente, pra onde mira): roupa preta com
@@ -11727,68 +12885,71 @@ export class Game {
     // olhos aparecendo na frente
     ctx.save();
     ctx.beginPath();
-    ctx.arc(3.5, 0, 10, 0, Math.PI * 2);
+    ctx.arc(3.5, 0, 12.4, 0, Math.PI * 2);
     ctx.clip();
     ctx.fillStyle = cloth;
-    ctx.fillRect(-7, -11, 21, 22);
+    ctx.fillRect(-9.5, -13.5, 26, 27);
     ctx.fillStyle = "#1e293b";
     ctx.beginPath();
-    ctx.ellipse(-3, 0, 8, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(-4, 0, 10, 13.4, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,.16)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(-4, -1, 6.4, 9, 0, Math.PI * 0.8, Math.PI * 1.25);
+    ctx.ellipse(-5, -1, 8, 11, 0, Math.PI * 0.8, Math.PI * 1.25);
     ctx.stroke();
     // faixa de pele dos olhos + máscara na frente
     ctx.fillStyle = "#e8b48c";
-    ctx.fillRect(5.4, -11, 3.6, 22);
+    ctx.fillRect(6.8, -13.5, 4.4, 27);
     ctx.fillStyle = "#0d1322";
-    ctx.fillRect(9, -11, 5, 22);
+    ctx.fillRect(11.2, -13.5, 5, 27);
     ctx.strokeStyle = "rgba(125,211,252,.35)";
     ctx.lineWidth = 1;
-    for (const my of [-6, -2, 2, 6]) {
+    for (const my of [-7.5, -2.5, 2.5, 7.5]) {
       ctx.beginPath();
-      ctx.moveTo(9.8, my);
-      ctx.lineTo(13.4, my + (my < 0 ? 1 : -1));
+      ctx.moveTo(12, my);
+      ctx.lineTo(15.6, my + (my < 0 ? 1.2 : -1.2));
       ctx.stroke();
     }
-    // olhos bem bravos na faixa de pele
-    ctx.fillStyle = "#1c1410";
-    ctx.beginPath();
-    ctx.arc(7.2, -3.4, 1.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(7.2, 3.4, 1.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#1c1410";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(5.8, -5.6);
-    ctx.lineTo(8.6, -4.4);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(5.8, 5.6);
-    ctx.lineTo(8.6, 4.4);
-    ctx.stroke();
+    // olhos grandes bem bravos (chibi) na faixa de pele
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(9, side * 4.4, 2.4, 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#1c1410";
+      ctx.beginPath();
+      ctx.ellipse(9.5, side * 4.4, 1.5, 1.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(10, side * 4.4 - 0.6, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#1c1410";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(7, side * 7.6);
+      ctx.lineTo(11, side * 6.2);
+      ctx.stroke();
+    }
     ctx.restore();
     ctx.strokeStyle = "rgba(0,0,0,.6)";
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(3.5, 0, 10, 0, Math.PI * 2);
+    ctx.arc(3.5, 0, 12.4, 0, Math.PI * 2);
     ctx.stroke();
     // faixa na testa: aro na cor do prêmio em volta do
     // capuz, plaquinha prateada e gema na frente
     ctx.strokeStyle = accentDark;
     ctx.lineWidth = 3.4;
     ctx.beginPath();
-    ctx.arc(3.5, 0, 10.6, 0.85, Math.PI * 2 - 0.85);
+    ctx.arc(3.5, 0, 13, 0.85, Math.PI * 2 - 0.85);
     ctx.stroke();
     ctx.strokeStyle = accent;
     ctx.globalAlpha = 0.8;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(3.5, 0, 12, 1, Math.PI * 2 - 1);
+    ctx.arc(3.5, 0, 14.4, 1, Math.PI * 2 - 1);
     ctx.stroke();
     ctx.globalAlpha = 1;
     ctx.save();
@@ -11797,15 +12958,15 @@ export class Game {
     ctx.fillStyle = "#cbd5e1";
     ctx.strokeStyle = "#475569";
     ctx.lineWidth = 1.2;
-    this.roundRect(10.6, -4.6, 4.6, 9.2, 1.8);
+    this.roundRect(13, -4.6, 4.6, 9.2, 1.8);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.moveTo(12.9, -2.8);
-    ctx.lineTo(14.7, 0);
-    ctx.lineTo(12.9, 2.8);
-    ctx.lineTo(11.1, 0);
+    ctx.moveTo(15.3, -2.8);
+    ctx.lineTo(17.1, 0);
+    ctx.lineTo(15.3, 2.8);
+    ctx.lineTo(13.5, 0);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -12293,16 +13454,16 @@ export class Game {
     ctx.strokeStyle = furDark;
     ctx.lineWidth = 2;
     if (robot) {
-      this.roundRect(-3.5, -11.5, 23, 23, 7);
+      this.roundRect(-5, -13, 26, 26, 8);
       ctx.fill();
       ctx.stroke();
       // brilho do metal na parte de trás da cabeça
       ctx.fillStyle = "rgba(255,255,255,.45)";
-      this.roundRect(-3.5, -11.5, 8, 23, 7);
+      this.roundRect(-5, -13, 9, 26, 8);
       ctx.fill();
     } else {
       ctx.beginPath();
-      ctx.arc(8, 0, 11.5, 0, Math.PI * 2);
+      ctx.arc(8, 0, 13.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -12375,16 +13536,16 @@ export class Game {
         ctx.strokeStyle = furDark;
         ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.ellipse(14.8, side * 4.8, 3.1, 2.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(15.6, side * 5.4, 3.7, 3, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = "#0b0b0d";
         ctx.beginPath();
-        ctx.ellipse(15.6, side * 4.8, 0.85, 1.9, 0, 0, Math.PI * 2);
+        ctx.ellipse(16.5, side * 5.4, 1, 2.3, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "rgba(255,255,255,.9)";
         ctx.beginPath();
-        ctx.arc(14.2, side * 4.8 - 1, 0.8, 0, Math.PI * 2);
+        ctx.arc(15, side * 5.4 - 1.2, 0.95, 0, Math.PI * 2);
         ctx.fill();
         // sobrancelha inclinada de bravo
         ctx.strokeStyle = white && !master ? "#94a3b8" : furDark;
@@ -12477,8 +13638,8 @@ export class Game {
       ctx.lineWidth = 1.4;
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2 + 0.45;
-        const bx = 8 + Math.cos(a) * 10;
-        const by = Math.sin(a) * 10;
+        const bx = 8 + Math.cos(a) * 11.6;
+        const by = Math.sin(a) * 11.6;
         const tx = 8 + Math.cos(a) * 17;
         const ty = Math.sin(a) * 17;
         const px = Math.cos(a + Math.PI / 2) * 3.6;
@@ -12497,7 +13658,7 @@ export class Game {
         ctx.fillStyle = "#facc15";
       }
       ctx.beginPath();
-      ctx.arc(8, 0, 11, 0, Math.PI * 2);
+      ctx.arc(8, 0, 12.6, 0, Math.PI * 2);
       ctx.strokeStyle = "#facc15";
       ctx.lineWidth = 3.6;
       ctx.stroke();
@@ -12649,28 +13810,42 @@ export class Game {
     const ctx = this.ctx;
     const master = p.reward === 2;
     const bw =
-      p.character === "cao-brian"
+      p.character === "bebe-stive"
         ? this.opts.mode === "local"
-          ? 50
-          : 46
-        : p.character === "bebe-stive"
+          ? 42
+          : 38
+        : p.character === "cao-brian" || p.character === "soldado-humano"
           ? this.opts.mode === "local"
-            ? 56
-            : 52
+            ? 46
+            : 42
           : this.opts.mode === "local"
             ? 62
             : 56;
     const bx = p.x - bw / 2;
-    const upright =
-      p.character === "bebe-stive" || p.character === "cao-brian";
-    // b20270101-17: os dois de volta ao tamanho menor na
-    // arena (o vídeo é só referência do andar); a barra
-    // desce junto, coladinha acima da cabeça, sem cobrir
-    // os olhos nem flutuar longe do personagem
+    // b20270101-25: os dois agora são vistos de cima, com
+    // o corpo encurtado — a barra desce junto, coladinha
+    // acima do topo da cabeça, sem flutuar longe. Na -26
+    // o Bebê ficou 20% menor e a barra dele desceu e
+    // encurtou junto; a do Cão não mudou
     const uprightLift =
-      p.character === "bebe-stive" ? 34 : p.character === "cao-brian" ? 14 : 34;
-    const by =
-      p.y + this.up() * (p.r + uprightLift) - (this.mirrored ? 0 : 8);
+      p.character === "bebe-stive"
+        ? // cabeça oval enorme (b20270101-31): a barra sobe
+          // pra não cobrir o topo dela nem os fiozinhos
+          19
+        : p.character === "soldado-humano"
+          ? // cabelo cacheado volumoso (b20270101-30): a
+            // barra sobe um pouco pra não cobrir o topo
+            20
+          : p.character === "cao-brian"
+            ? 16
+            : 34;
+    // vermelho do X1 Local girado 180°: a cabeça dele fica
+    // pro centro da tela, então a barra vai do lado da
+    // cabeça (embaixo na tela), não em cima dos pezinhos
+    const localOpp = this.opts.mode === "local" && p === this.opp;
+    const by = localOpp
+      ? p.y + (p.r + uprightLift)
+      : p.y + this.up() * (p.r + uprightLift) - (this.mirrored ? 0 : 8);
     ctx.fillStyle = "rgba(2,6,23,.78)";
     this.roundRect(bx - 1.5, by - 1.5, bw + 3, 11, 4);
     ctx.fill();
@@ -13006,9 +14181,10 @@ export class Game {
     const JOY_R = sz.joy;
     const SHIELD_BTN_R = sz.shield;
     const KIT_R = sz.kit;
-    const flip = this.opts.mode === "local" && p === this.opp;
+    const local = this.opts.mode === "local";
+    const flip = local && p === this.opp;
     const b = this.buttonsFor(p);
-    // transparência dos botões (padrão 70%, escolhida no editor):
+    // transparência dos botões (padrão 45%, escolhida no editor):
     // multiplica a força de tudo que é botão (fundo, borda, ícone
     // e rótulo); menor = mais transparente.
     // Durante o anúncio da rodada e a contagem 3, 2, 1 os
@@ -13016,7 +14192,7 @@ export class Game {
     const bannerDim =
       this.phase === "countdown" || this.phase === "roundEnd" ? 0.4 : 1;
     const controlsOpacity =
-      clamp(this.opts.controlsOpacity ?? 0.7, 0.25, 1) * bannerDim;
+      clamp(this.opts.controlsOpacity ?? 0.45, 0.25, 1) * bannerDim;
     const setAlpha = (v: number) => {
       ctx.globalAlpha = clamp(v * controlsOpacity, 0, 1);
     };
@@ -13080,12 +14256,17 @@ export class Game {
     setAlpha(0.95);
     ctx.font = `900 ${Math.round(11 * k)}px system-ui`;
     ctx.fillStyle = p.color;
-    // vermelho: o rótulo vai pra baixo do botão (pro centro da tela),
-    // porque pra cima ele caía em cima da barrinha do placar
+    // X1 Local: o rótulo vai dentro do círculo, na borda do
+    // lado de quem joga — fora ele caía na borda da tela
+    // (azul) ou em cima do placar/escudo (vermelho)
     this.controlText(
       "ATIRAR",
       b.fx,
-      flip ? b.fy + FIRE_R + 15 : b.fy + FIRE_R + 17,
+      local
+        ? b.fy + (flip ? -1 : 1) * (FIRE_R - 11)
+        : flip
+          ? b.fy + FIRE_R + 15
+          : b.fy + FIRE_R + 17,
       flip,
     );
     // botão do escudo: anel de recarga ao redor do botão mostra
@@ -13159,7 +14340,9 @@ export class Game {
     }
     // ícone de escudo desenhado (sem emoji, igual nos dois celulares)
     ctx.save();
-    ctx.translate(b.gx, b.gy);
+    // X1 Local: ícone um pouco pra cima (pro centro da tela no
+    // vermelho) pra abrir espaço pro rótulo dentro do círculo
+    ctx.translate(b.gx, local ? b.gy + (flip ? 4 : -4) : b.gy);
     if (flip) ctx.rotate(Math.PI);
     setAlpha(shieldCharging ? 0.35 : 0.85);
     const shieldPath = (w: number, h: number) => {
@@ -13201,7 +14384,9 @@ export class Game {
     this.controlText(
       "ESCUDO",
       b.gx,
-      b.gy + SHIELD_BTN_R + 15,
+      local
+        ? b.gy + (flip ? -1 : 1) * (SHIELD_BTN_R - 7)
+        : b.gy + SHIELD_BTN_R + 15,
       flip,
     );
     k = sz.kKit;
@@ -13264,7 +14449,11 @@ export class Game {
     this.controlText(
       "CURA",
       b.kx,
-      flip ? b.ky + KIT_R + 15 : Math.min(this.H - 3, b.ky + KIT_R + 14),
+      local
+        ? b.ky + (flip ? -1 : 1) * (KIT_R + 12)
+        : flip
+          ? b.ky + KIT_R + 15
+          : Math.min(this.H - 3, b.ky + KIT_R + 14),
       flip,
     );
     // botão da granada: laranja, com a contagem do round no
@@ -13354,7 +14543,14 @@ export class Game {
     setAlpha(0.9);
     ctx.font = `900 ${Math.round(11 * k)}px system-ui`;
     ctx.fillStyle = "#fdba74";
-    this.controlText("GRANADA", b.nx, b.ny + GRENADE_R + 15, flip);
+    this.controlText(
+      "GRANADA",
+      b.nx,
+      local
+        ? b.ny + (flip ? 1 : -1) * (GRENADE_R + 10)
+        : b.ny + GRENADE_R + 15,
+      flip,
+    );
     ctx.globalAlpha = 1;
   }
 
@@ -14053,11 +15249,26 @@ export class Game {
     ];
     for (const bs of bases) {
       ctx.fillStyle = bs.p.color;
-      ctx.globalAlpha = 0.13;
+      // X1 Local (b20270101-40): a marcação da base era uma
+      // elipse gigante atravessando a ponta inteira por trás
+      // dos botões — lia como botão oval esticado bugado no
+      // print do dono. No mesmo celular ela encolhe pra uma
+      // marquinha discreta em volta do nascimento, longe dos
+      // conjuntos dos cantos.
+      const localBase = this.opts.mode === "local";
+      ctx.globalAlpha = localBase ? 0.07 : 0.13;
       ctx.beginPath();
-      ctx.ellipse(AW / 2, bs.y, AW * 0.3, AH * 0.055, 0, 0, Math.PI * 2);
+      ctx.ellipse(
+        AW / 2,
+        bs.y,
+        AW * (localBase ? 0.1 : 0.3),
+        AH * (localBase ? 0.024 : 0.055),
+        0,
+        0,
+        Math.PI * 2,
+      );
       ctx.fill();
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = localBase ? 0.22 : 0.5;
       ctx.strokeStyle = bs.p.color;
       ctx.lineWidth = 2.5;
       ctx.stroke();
