@@ -958,13 +958,30 @@ const FIELDS = actionFields<typeof Actions>();
 // Barra de vida, sombra e anel da base descem junto do
 // tamanho. Só desenho/animação: conta, rank, XP, dano,
 // velocidade, músicas e gemido intactos; sem migração nova.
+// b20270101-18 (dono testou a -16 e mandou print: o Cão
+// Brian "tá fino e comprido"): proporção corrigida pela
+// referência dele de costas — cabeça e corpo bem mais
+// LARGOS e gordinhos (largura da cabeça parecida com a do
+// corpo), tronco e perninhas mais curtos, coleira
+// vermelha grossa atravessando o meio, medalha maior,
+// patinhas curtas e grossas, braços abertos pra fora do
+// corpo largo. Focinho/nariz/medalha de frente e de lado
+// e costas sem rosto continuam coerentes; sombra, anel da
+// base e barra de vida acompanham a nova largura/altura.
+// Perspectiva de cima igual à referência (dono: "ele não
+// tá como se tivesse vendo de cima"): corpo encurtado na
+// vertical, topo da cabeça e costas predominando de
+// costas/frente, patinhas embaixo/lados e sombra
+// deslocada — nada de desenho de frente em pé colado.
+// Só desenho: conta, rank, XP, dano, velocidade, músicas
+// e gemido intactos; sem migração nova.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-17";
+const BUILD_MARKER = "b20270101-18";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)

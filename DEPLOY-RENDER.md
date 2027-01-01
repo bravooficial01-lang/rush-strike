@@ -1114,3 +1114,27 @@ inteiro num commit só (nunca
 conferir SHA no repo, Manual Deploy do dono e só dizer
 que atualizou com `/health`, `buildInfo` e rodapé em
 `b20270101-17`.
+
+## b20270101-18 — Cão Brian mais largo/gordinho (publicar)
+
+Dono testou a b16, mandou print e disse que o Cão Brian
+"tá fino e comprido", reenviando a referência de costas:
+proporção corrigida — cabeça e corpo bem mais largos e
+gordinhos (largura da cabeça parecida com a do corpo),
+tronco e perninhas mais curtos, coleira vermelha grossa
+atravessando o meio, medalha maior, patinhas curtas e
+grossas, braços abertos pra fora do corpo largo.
+Focinho/nariz/medalha de frente e de lado e costas sem
+rosto coerentes; sombra, anel da base e barra de vida
+acompanham a nova largura/altura. Só desenho; conta,
+rank, XP, dano, velocidade, músicas e gemido intactos;
+sem migração nova; v1.0 visível igual. Publicar igual às
+anteriores: código inteiro num commit só (nunca
+`package.json`/`bun.lock`/`sdk/`; marcador do
+`server/src/index.ts`/`/health` pra `b20270101-18`),
+conferir SHA no repo, Manual Deploy do dono e só dizer
+que atualizou com `/health`, `buildInfo` e rodapé em
+`b20270101-18`.
+Perspectiva de cima também: corpo encurtado na vertical,
+topo da cabeça e costas predominando de costas/frente,
+patinhas embaixo/lados, sombra deslocada.
