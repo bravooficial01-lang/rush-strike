@@ -842,13 +842,27 @@ const FIELDS = actionFields<typeof Actions>();
 // continuam virando com a direção da corrida. Só desenho
 // dos dois: conta, rank, XP, dano, velocidade, músicas e
 // gemido intactos; sem migração nova.
+// b20270101-10 (dono reforçou "fica 1 hora tentando deixa
+// igual" e "não me manda agora"): refinamento dos dois
+// contra as imagens, conferindo lado/frente/costas e o
+// tamanho real da partida em prévia do próprio desenho —
+// Cão de costas com cabeça mais quadradinha de topo
+// achatado, corpo na largura da cabeça, bracinhos curtos
+// acima da coleira (coleira mais fina, no meio do corpo),
+// focinho mais comprido de frente e orelha caída mais
+// longa de lado; Bebê com orelhinha lateral visível,
+// queixo mais redondo, pernas azuis mais grossas e o
+// fuzil mais comprido (coronha atrás do corpo) na altura
+// do peito, mão de apoio mais pra frente no guarda-mão.
+// Só desenho: conta, rank, XP, dano, velocidade, músicas
+// e gemido intactos; sem migração nova.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-9";
+const BUILD_MARKER = "b20270101-10";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)

@@ -926,3 +926,29 @@ celular mostrarem `b20270101-9`. Aí ele entra numa
 partida com o Cão Brian correndo pra cima, pra baixo e
 pros lados, e com o Bebê Stive atirando e correndo, e
 confere os dois contra as imagens que mandou.
+
+## b20270101-10 — refinamento dos dois contra as imagens (publicar)
+
+Dono reforçou "fica 1 hora tentando deixa igual" e "não
+me manda agora": refinamento sem pressa do Cão Brian e
+do Bebê Stive contra as imagens dele, conferindo
+lado/frente/costas e tamanho real de partida em prévia
+rasterizada do próprio desenho do `game.ts`. Cão de
+costas com cabeça mais quadradinha de topo achatado,
+corpo na largura da cabeça, bracinhos curtos acima da
+coleira mais fina no meio do corpo, focinho mais
+comprido de frente e orelha caída mais longa de lado;
+Bebê com orelhinha lateral visível, queixo mais
+redondo, pernas azuis mais grossas e fuzil mais comprido
+(coronha atrás do corpo) na altura do peito, mão de
+apoio mais pra frente no guarda-mão. Só desenho: conta,
+rank, XP, dano, velocidade, músicas e gemido intactos;
+sem migração nova; v1.0 visível igual.
+
+Publicar igual à b9: código inteiro num commit só
+(nunca `package.json`/`bun.lock`/`sdk/` da Muse; no
+repo, marcador do `server/src/index.ts`/`/health` pra
+`b20270101-10`), conferir tamanho/SHA no repo, mandar o
+link do Render pro dono fazer o Manual Deploy e só dizer
+que atualizou quando `/health`, `buildInfo` E o rodapé
+no celular mostrarem `b20270101-10`.
