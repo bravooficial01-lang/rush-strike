@@ -701,13 +701,24 @@ const FIELDS = actionFields<typeof Actions>();
 // só nome exato, sem hash guardado, baixa completa,
 // janela curta e uso único recriam a conta sem código e
 // sem perfil salvo. Na tela nada muda: nome, senha, ENTRAR.
+// b20270101-1 (pedido do dono, vídeos de referência): o
+// jeito de andar vira a corrida do vídeo em TODOS os
+// personagens na partida — passo bem aberto com pernas
+// alternando e joelho dobrando, braços balançando ao
+// contrário das pernas, corpo inclinado pra onde tá
+// correndo, pulinho a cada passo, sombra encolhendo no
+// ar e poeira levantando no pé que apoia (nos dois
+// gráficos). A fase do passo anda com a distância
+// percorrida, então o pé não desliza. Só animação:
+// conta, rank, dano, velocidade, músicas e gemido
+// intactos; nenhum binário novo.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20261231-10";
+const BUILD_MARKER = "b20270101-1";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)

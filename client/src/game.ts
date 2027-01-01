@@ -448,6 +448,12 @@ interface Player {
   // bolhinha sumir (só no online)
   emoji: string;
   emojiT: number;
+  // corrida do vídeo de referência (b20270101-1): fase do
+  // passo acumulada pela distância andada (o pé apoia sem
+  // deslizar no chão) e mistura 0..1 parado->correndo pra
+  // animação entrar e sair suave, sem tranco
+  runPhase: number;
+  runBlend: number;
   ai: {
     tx: number; ty: number; strafe: number; strafeT: number; strafeOn: boolean;
     losT: number; phaseT: number; firingPhase: boolean; err: number;
@@ -2470,6 +2476,7 @@ function makePlayer(slot: number, isLocal: boolean): Player {
     joy: { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 },
     firing: false, fireId: null, weapon: "fuzil", muzzle: 0, reward: 0,
     character: "gato-preto", skin: "padrao", emoji: "", emojiT: 0,
+    runPhase: slot * 2.4, runBlend: 0,
     ai: makeAi(0, 0, slot),
   };
 }
@@ -6055,22 +6062,62 @@ export class Game {
       }
     }
     if (this.phase !== "play") return;
-    // poeira dos pés correndo: baforadinha atrás de quem tá
-    // em velocidade, na cor do chão da arena (leve: poucas,
-    // e cai junto com a qualidade adaptativa)
+    // corrida do vídeo de referência: a fase do passo anda
+    // com a DISTÂNCIA percorrida (pé apoia sem deslizar),
+    // a mistura parado->correndo sobe/desce suave e cada
+    // apoio de pé levanta a poeirazinha atrás dele, igual
+    // no vídeo — nos dois gráficos (no Baixo é uma
+    // baforada só, leve; tudo cai com a qualidade adaptativa)
     for (const p of this.players) {
-      if (p.dead) continue;
+      if (p.dead) {
+        p.runBlend = 0;
+        continue;
+      }
       const sp = Math.hypot(p.vx, p.vy);
-      if (this.fxHigh() && sp > 300 && Math.random() < dt * 9 * this.particleScale) {
+      const target = sp > 24 ? 1 : 0;
+      p.runBlend += clamp(target - p.runBlend, -dt * 7, dt * 7);
+      if (sp <= 24) continue;
+      const prevSin = Math.sin(p.runPhase);
+      // ~92px por ciclo completo (2 passos): em velocidade
+      // cheia dá ~4,8 passos/s, o ritmo rápido do vídeo
+      p.runPhase += (sp * dt * Math.PI * 2) / 92;
+      const sinNow = Math.sin(p.runPhase);
+      const dustColor = this.arena === "porto-pirata" ? "#8fb8d8"
+        : this.arena === "pos-apocalipse" ? "#a08b74"
+        : this.arena === "ferro-velho" ? "#9a8468" : "#c9a06b";
+      if (
+        prevSin !== 0 &&
+        Math.sign(sinNow) !== Math.sign(prevSin) &&
+        p.runBlend > 0.35
+      ) {
+        // apoio do pé: poeira atrás dele, alternando o lado
+        // a cada passo, na cor do chão da arena
+        const side = sinNow > 0 ? 1 : -1;
+        const fx = p.x - (p.vx / sp) * 16 + (-p.vy / sp) * side * 9;
+        const fy = p.y - (p.vy / sp) * 16 + (p.vx / sp) * side * 9 + 8;
+        const puffs = this.fxHigh() ? 3 : 1;
+        for (let i = 0; i < puffs; i++) {
+          if (Math.random() > this.particleScale) continue;
+          this.particles.push({
+            x: fx + (Math.random() - 0.5) * 7,
+            y: fy + (Math.random() - 0.5) * 5,
+            vx: -p.vx * 0.14 + (Math.random() - 0.5) * 34,
+            vy: -p.vy * 0.14 + (Math.random() - 0.5) * 34 - 12,
+            life: 0.4 + Math.random() * 0.35, t: 0,
+            color: dustColor,
+            r: 3.5 + Math.random() * 4, kind: "dust",
+          });
+        }
+      }
+      // rastro leve só em velocidade alta e no Alto
+      if (this.fxHigh() && sp > 340 && Math.random() < dt * 7 * this.particleScale) {
         this.particles.push({
           x: p.x - (p.vx / sp) * 14 + (Math.random() - 0.5) * 10,
           y: p.y - (p.vy / sp) * 14 + 8 + (Math.random() - 0.5) * 8,
           vx: -p.vx * 0.12 + (Math.random() - 0.5) * 30,
           vy: -p.vy * 0.12 + (Math.random() - 0.5) * 30,
           life: 0.45 + Math.random() * 0.4, t: 0,
-          color: this.arena === "porto-pirata" ? "#8fb8d8"
-            : this.arena === "pos-apocalipse" ? "#a08b74"
-            : this.arena === "ferro-velho" ? "#9a8468" : "#c9a06b",
+          color: dustColor,
           r: 4 + Math.random() * 4, kind: "dust",
         });
       }
@@ -9149,16 +9196,41 @@ export class Game {
     const ctx = this.ctx;
     const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
     const moving = speed > 24;
-    const walkFreq = 15 * clamp(speed / 440, 0.6, 1.4);
-    const walkPhase = this.time * walkFreq + p.slot * 2.4;
-    const step = moving ? Math.sin(walkPhase) * 4.5 : 0;
-    // bob do andar: corpo sobe quando as pernas se cruzam e desce no
-    // apoio (passo), parado é só a respiraçãozinha
-    const bob = moving
-      ? Math.abs(Math.sin(walkPhase)) * 1.4
+    // corrida exatamente do jeito do vídeo de referência
+    // (b20270101-1), pra TODOS os personagens: passo bem
+    // aberto com as pernas alternando longe pra frente e
+    // pra trás, braços balançando ao contrário das pernas,
+    // corpo inclinado pra onde tá correndo, pulinho a cada
+    // passo e sombra encolhendo quando ele tá no ar. A fase
+    // vem da distância andada (runPhase no update), então
+    // o pé apoia sem deslizar, e runBlend faz a corrida
+    // entrar/sair suave ao começar e parar de andar
+    const blend = p.runBlend;
+    const speedF = clamp(speed / 440, 0.45, 1.15);
+    const walkPhase = p.runPhase;
+    const step = Math.sin(walkPhase) * 10.5 * blend * speedF;
+    // pulinho da corrida: corpo sobe quando as pernas se
+    // cruzam (fase aérea) e desce no apoio de cada pé;
+    // parado é só a respiraçãozinha
+    const bob = blend > 0.02
+      ? Math.abs(Math.sin(walkPhase)) * 3.4 * blend * speedF
       : Math.sin(this.time * 3 + p.slot * 2) * 0.5;
-    // balanço dos ombros andando (contra-rotação leve do tronco)
-    const sway = moving ? Math.sin(walkPhase) * 0.045 : 0;
+    // balanço dos ombros/tronco a cada passo (contra-rotação)
+    const sway = Math.sin(walkPhase) * 0.11 * blend;
+    // inclinação do corpo pra direção da corrida, no eixo
+    // da mira: correndo pra frente inclina pra frente,
+    // de lado inclina de lado, igual no vídeo
+    const leanAmt = 5.2 * blend * speedF;
+    const relMove = moving ? Math.atan2(p.vy, p.vx) - p.aim : 0;
+    const leanX = Math.cos(relMove) * leanAmt;
+    const leanY = Math.sin(relMove) * leanAmt;
+    // squash-and-stretch do passo: estica no ar, achata
+    // no apoio — o exagero de desenho animado do vídeo
+    const stretch = 1 + Math.sin(walkPhase * 2) * 0.045 * blend;
+    // quanto ele tá no ar agora (0 no chão, 1 no alto do
+    // pulinho): a sombra encola e clareia junto
+    const air = clamp(bob / 3.9, 0, 1) * blend;
+    const shadowScale = 1 - air * 0.18;
     const recoil = p.muzzle > 0 ? Math.min(9, p.muzzle * 60) : 0;
     // os dois soldados iguais ao da foto, de capacete militar
     // camuflado: camiseta e máscara pretas,
@@ -9193,9 +9265,9 @@ export class Game {
     // Baixo fica só a sombra de contato (uma elipse, custo
     // zero): sem ela o personagem flutuava e parecia adesivo.
     if (!this.fxHigh()) {
-      ctx.fillStyle = "rgba(0,0,0,.34)";
+      ctx.fillStyle = `rgba(0,0,0,${0.34 * (1 - air * 0.35)})`;
       ctx.beginPath();
-      ctx.ellipse(p.x + 3 * bodyK, p.y + 10 * bodyK, 18 * bodyK, 8 * bodyK, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + 3 * bodyK, p.y + 10 * bodyK, 18 * bodyK * shadowScale, 8 * bodyK * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     if (this.fxHigh()) {
@@ -9205,18 +9277,18 @@ export class Game {
         [24, 25, 0.13], [16, 22, 0.15], [9, 19, 0.17],
       ];
       for (const [off, rx, alpha] of layers) {
-        ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+        ctx.fillStyle = `rgba(0,0,0,${alpha * (1 - air * 0.3)})`;
         ctx.beginPath();
         ctx.ellipse(
           p.x + L.dx * off * L.len * bodyK,
           p.y + 8 * bodyK + L.dy * off * L.len * bodyK,
-          rx * bodyK, rx * 0.46 * bodyK, rot, 0, Math.PI * 2,
+          rx * bodyK * shadowScale, rx * 0.46 * bodyK * shadowScale, rot, 0, Math.PI * 2,
         );
         ctx.fill();
       }
-      ctx.fillStyle = "rgba(0,0,0,.4)";
+      ctx.fillStyle = `rgba(0,0,0,${0.4 * (1 - air * 0.35)})`;
       ctx.beginPath();
-      ctx.ellipse(p.x + 2 * bodyK, p.y + 12 * bodyK, 19 * bodyK, 8.5 * bodyK, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + 2 * bodyK, p.y + 12 * bodyK, 19 * bodyK * shadowScale, 8.5 * bodyK * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     // Dourada do Mestre equipada: aura dourada pulsante atrás
@@ -9363,17 +9435,20 @@ export class Game {
     ctx.save();
     ctx.translate(p.x + Math.cos(p.hitAngle) * knock, p.y - bob + Math.sin(p.hitAngle) * knock);
     ctx.rotate(p.aim + sway);
+    // corpo inclinado pra onde tá correndo (lean do vídeo)
+    ctx.translate(leanX, leanY);
     // corpo magrinho/esguio igual ao da foto: o eixo de lado (y local)
     // é mais fino que o da frente, então o soldado fica estreito sem
-    // encolher a arma nem a altura dele na arena
-    ctx.scale(1.22 * bodyK, 0.97 * bodyK);
+    // encolher a arma nem a altura dele na arena; o stretch é o
+    // squash-and-stretch do passo da corrida
+    ctx.scale(1.22 * bodyK * stretch, (0.97 * bodyK) / stretch);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     if (master) {
       // capa vermelha do Mestre: pano atrás do corpo com borda
       // dourada, ondulando com o andar — é o que faz a skin do
       // Mestre parecer prêmio de verdade na partida
-      const wave = Math.sin(this.time * 6 + p.slot * 2) * (moving ? 3.2 : 1.4);
+      const wave = Math.sin(this.time * 6 + p.slot * 2) * (moving ? 2 : 1.4) + step * 0.35;
       const capeGrad = ctx.createLinearGradient(0, -18, -38, 18);
       capeGrad.addColorStop(0, "#b91c1c");
       capeGrad.addColorStop(0.55, "#7f1d1d");
@@ -9441,9 +9516,17 @@ export class Game {
       this.drawHealthBar(p);
       return;
     }
-    // pernas: calça camuflada deserto bege/marrom
+    // pernas: calça camuflada deserto bege/marrom, com o
+    // joelho dobrando igual na corrida do vídeo — a perna
+    // que balança pra frente dobra pra fora (lift), a de
+    // apoio fica esticada atrás empurrando o chão
     for (const side of [-1, 1]) {
       const footX = -15 + (side < 0 ? step : -step);
+      const lift =
+        Math.max(0, side < 0 ? Math.sin(p.runPhase) : -Math.sin(p.runPhase)) *
+        p.runBlend;
+      const kneeX = -6 + (footX + 6) * 0.52 + lift * 3;
+      const kneeY = side * (9.05 + lift * 4.2);
       ctx.strokeStyle = master
         ? side < 0
           ? "#d97706"
@@ -9458,6 +9541,7 @@ export class Game {
       ctx.lineWidth = 8.5;
       ctx.beginPath();
       ctx.moveTo(-6, side * 8);
+      ctx.lineTo(kneeX, kneeY);
       ctx.lineTo(footX, side * 10);
       ctx.stroke();
       const blotches: [number, string][] = master
@@ -9490,8 +9574,8 @@ export class Game {
         ctx.fillStyle = color;
         ctx.beginPath();
         ctx.ellipse(
-          -6 + (footX + 6) * t,
-          side * (8 + 2 * t),
+          -6 + (footX + 6) * t + lift * 3 * Math.sin(t * Math.PI),
+          side * (8 + 2 * t + lift * 4.2 * Math.sin(t * Math.PI)),
           3.1,
           2.1,
           side * 0.5,
@@ -9502,8 +9586,6 @@ export class Game {
       }
       // joelheira com volume + vinco do tecido da calça:
       // luz em cima da placa, sombra embaixo
-      const kneeX = -6 + (footX + 6) * 0.52;
-      const kneeY = side * 9.05;
       const kneeGrad = ctx.createLinearGradient(kneeX - 4, kneeY - 4, kneeX + 4, kneeY + 4);
       if (master) {
         kneeGrad.addColorStop(0, "#fde68a");
@@ -9530,8 +9612,8 @@ export class Game {
       ctx.strokeStyle = "rgba(0,0,0,.30)";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(-6 + (footX + 6) * 0.24, side * 6.4);
-      ctx.lineTo(-6 + (footX + 6) * 0.34, side * 11.4);
+      ctx.moveTo(-6 + (footX + 6) * 0.24, side * (6.4 + lift * 2.4));
+      ctx.lineTo(-6 + (footX + 6) * 0.34, side * (11.4 + lift * 3.2));
       ctx.stroke();
     }
     // botas marrons, igual à foto (verdes no Soldado Verde,
@@ -9923,11 +10005,11 @@ export class Game {
     ctx.lineWidth = 7.5;
     ctx.beginPath();
     ctx.moveTo(4, -14);
-    ctx.quadraticCurveTo(14 - step * 0.55, -13, 24 - recoil, -3.5);
+    ctx.quadraticCurveTo(14 - step * 0.85, -13, 24 - recoil, -3.5);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(4, 14);
-    ctx.quadraticCurveTo(10 + step * 0.55, 12, 13 - recoil, 4);
+    ctx.quadraticCurveTo(10 + step * 0.85, 12, 13 - recoil, 4);
     ctx.stroke();
     ctx.strokeStyle = master ? "#f59e0b" : green ? "#166534" : "#17181d";
     ctx.lineWidth = 8.6;
@@ -10293,21 +10375,42 @@ export class Game {
     const flash = p.muzzle > 0 ? Math.min(1, p.muzzle * 7) : 0;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    // tênis azuis andando atrás do macacão (passo do andar)
+    // perninhas do macacão vermelho correndo atrás, com o
+    // joelho dobrando, e o tênis azul na ponta (passo bem
+    // aberto igual ao vídeo; lift = perna balançando)
     for (const side of [-1, 1]) {
       const footX = -17 + (side < 0 ? step * 0.8 : -step * 0.8);
+      const lift =
+        Math.max(0, side < 0 ? Math.sin(p.runPhase) : -Math.sin(p.runPhase)) *
+        p.runBlend;
+      const kneeX = -9 + (footX + 9) * 0.5 + lift * 2.6;
+      const kneeY = side * (11.5 + lift * 3.8);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 9.5;
+      ctx.beginPath();
+      ctx.moveTo(-9, side * 10);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(footX, side * 13);
+      ctx.stroke();
+      ctx.strokeStyle = "#d9202a";
+      ctx.lineWidth = 6.8;
+      ctx.beginPath();
+      ctx.moveTo(-9, side * 10);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(footX, side * 13);
+      ctx.stroke();
       ctx.fillStyle = "#38bdf8";
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.ellipse(footX, side * 13, 9, 5.6, side * 0.18, 0, Math.PI * 2);
+      ctx.ellipse(footX, side * (13 + lift * 1.6), 9 * (1 + lift * 0.14), 5.6 * (1 + lift * 0.14), side * 0.18, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.strokeStyle = "rgba(255,255,255,.85)";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(footX - 6, side * 13 - 2.6);
-      ctx.lineTo(footX + 6, side * 13 - 2.6);
+      ctx.moveTo(footX - 6, side * (13 + lift * 1.6) - 2.6);
+      ctx.lineTo(footX + 6, side * (13 + lift * 1.6) - 2.6);
       ctx.stroke();
     }
     // mochila azul de engenhocas, vista de cima
@@ -10412,8 +10515,8 @@ export class Game {
     ctx.strokeStyle = ink;
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.ellipse(-2, -16, 11, 8, -0.25, 0, Math.PI * 2);
-    ctx.ellipse(2, 16, 11, 8, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(-2 - step * 0.45, -16, 11, 8, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(2 + step * 0.45, 16, 11, 8, 0.25, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     // costas do macacão vermelho
@@ -10544,7 +10647,9 @@ export class Game {
     const cloth = "#151b2e";
     const clothDark = "#070b16";
     const wrap = "#334155";
-    const wave = Math.sin(this.time * 7 + p.slot * 2.2) * 2.6;
+    // faixa da testa voando no ritmo do passo correndo
+    const wave =
+      Math.sin(this.time * 7 + p.slot * 2.2) * 2.6 * (1 - p.runBlend) + step * 0.35;
     // pontas da faixa da testa voando atrás da cabeça
     for (const side of [-1, 1]) {
       ctx.strokeStyle = accentDeep;
@@ -10560,20 +10665,27 @@ export class Game {
       ctx.quadraticCurveTo(-16, side * 12 + wave, -27, side * 10 - wave);
       ctx.stroke();
     }
-    // pernas pretas com faixas enroladas
+    // pernas pretas com faixas enroladas, joelho dobrando
+    // na corrida igual ao soldado (lift = perna balançando)
     for (const side of [-1, 1]) {
       const footX = -15 + (side < 0 ? step : -step);
+      const lift =
+        Math.max(0, side < 0 ? Math.sin(p.runPhase) : -Math.sin(p.runPhase)) *
+        p.runBlend;
+      const kneeX = -6 + (footX + 6) * 0.52 + lift * 3;
+      const kneeY = side * (9.05 + lift * 4.2);
       ctx.strokeStyle = side < 0 ? "#101728" : cloth;
       ctx.lineWidth = 8.5;
       ctx.beginPath();
       ctx.moveTo(-6, side * 8);
+      ctx.lineTo(kneeX, kneeY);
       ctx.lineTo(footX, side * 10);
       ctx.stroke();
       ctx.strokeStyle = wrap;
       ctx.lineWidth = 2.2;
       for (const t of [0.3, 0.55, 0.8]) {
-        const wx = -6 + (footX + 6) * t;
-        const wy = side * (8 + 2 * t);
+        const wx = -6 + (footX + 6) * t + lift * 3 * Math.sin(t * Math.PI);
+        const wy = side * (8 + 2 * t + lift * 4.2 * Math.sin(t * Math.PI));
         ctx.beginPath();
         ctx.moveTo(wx - 1.6, wy - 3.4);
         ctx.lineTo(wx + 1.6, wy + 3.4);
@@ -10761,11 +10873,11 @@ export class Game {
     ctx.lineWidth = 7.5;
     ctx.beginPath();
     ctx.moveTo(4, -14);
-    ctx.quadraticCurveTo(14 - step * 0.55, -13, 24 - recoil, -3.5);
+    ctx.quadraticCurveTo(14 - step * 0.85, -13, 24 - recoil, -3.5);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(4, 14);
-    ctx.quadraticCurveTo(10 + step * 0.55, 12, 13 - recoil, 4);
+    ctx.quadraticCurveTo(10 + step * 0.85, 12, 13 - recoil, 4);
     ctx.stroke();
     ctx.strokeStyle = wrap;
     ctx.lineWidth = 2.4;
@@ -10931,7 +11043,9 @@ export class Game {
     const fur = master ? "#f5c518" : "#ffffff";
     const furShade = master ? "#d97706" : "#dbe2ec";
     const outline = master ? "#92400e" : ink;
-    const tailSway = Math.sin(this.time * 7 + p.slot * 2.2) * 5;
+    // rabo balança no ritmo do passo correndo; parado, no tempo dele
+    const tailSway =
+      Math.sin(this.time * 7 + p.slot * 2.2) * 5 * (1 - p.runBlend) + step * 0.85;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
@@ -10949,22 +11063,42 @@ export class Game {
     ctx.quadraticCurveTo(-25, tailSway, -31, tailSway * 1.6 - 2);
     ctx.stroke();
 
-    // patinhas de trás andando, com dedinhos
+    // perninhas branquinhas correndo, joelho dobrando, com
+    // a patinha de dedinhos na ponta (lift = balançando)
     for (const side of [-1, 1]) {
       const footX = -16 + (side < 0 ? step : -step);
+      const lift =
+        Math.max(0, side < 0 ? Math.sin(p.runPhase) : -Math.sin(p.runPhase)) *
+        p.runBlend;
+      const kneeX = -8 + (footX + 8) * 0.5 + lift * 2.6;
+      const kneeY = side * (10.5 + lift * 3.8);
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 8.6;
+      ctx.beginPath();
+      ctx.moveTo(-8, side * 9);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(footX, side * 11.5);
+      ctx.stroke();
+      ctx.strokeStyle = fur;
+      ctx.lineWidth = 5.9;
+      ctx.beginPath();
+      ctx.moveTo(-8, side * 9);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(footX, side * 11.5);
+      ctx.stroke();
       ctx.fillStyle = fur;
       ctx.strokeStyle = outline;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.ellipse(footX, side * 11.5, 7.5, 4.8, side * 0.25, 0, Math.PI * 2);
+      ctx.ellipse(footX, side * (11.5 + lift * 1.6), 7.5 * (1 + lift * 0.14), 4.8 * (1 + lift * 0.14), side * 0.25, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.strokeStyle = "rgba(35,39,51,.45)";
       ctx.lineWidth = 1.1;
       for (const toe of [-2.4, 0.4]) {
         ctx.beginPath();
-        ctx.moveTo(footX - 5.8, side * 11.5 + toe);
-        ctx.lineTo(footX - 2.8, side * 11.5 + toe * 1.15);
+        ctx.moveTo(footX - 5.8, side * (11.5 + lift * 1.6) + toe);
+        ctx.lineTo(footX - 2.8, side * (11.5 + lift * 1.6) + toe * 1.15);
         ctx.stroke();
       }
     }
@@ -11018,21 +11152,21 @@ export class Game {
     ctx.lineWidth = 8.6;
     ctx.beginPath();
     ctx.moveTo(3, -11);
-    ctx.quadraticCurveTo(14, -11, 24 - recoil, -3.5);
+    ctx.quadraticCurveTo(14 - step * 0.7, -11, 24 - recoil, -3.5);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(3, 11);
-    ctx.quadraticCurveTo(10, 11, 13 - recoil, 4);
+    ctx.quadraticCurveTo(10 + step * 0.7, 11, 13 - recoil, 4);
     ctx.stroke();
     ctx.strokeStyle = fur;
     ctx.lineWidth = 6.2;
     ctx.beginPath();
     ctx.moveTo(3, -11);
-    ctx.quadraticCurveTo(14, -11, 24 - recoil, -3.5);
+    ctx.quadraticCurveTo(14 - step * 0.7, -11, 24 - recoil, -3.5);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(3, 11);
-    ctx.quadraticCurveTo(10, 11, 13 - recoil, 4);
+    ctx.quadraticCurveTo(10 + step * 0.7, 11, 13 - recoil, 4);
     ctx.stroke();
 
     // a mesma arma equipada (azul no Diamante, dourada no
@@ -11300,7 +11434,9 @@ export class Game {
               ? "#38bdf8"
               : "#facc15";
     const nose = master ? "#b45309" : fox ? "#17181d" : "#f472b6";
-    const tailSway = Math.sin(this.time * 6 + p.slot * 2.2) * 5;
+    // rabo balança no ritmo do passo correndo; parado, no tempo dele
+    const tailSway =
+      Math.sin(this.time * 6 + p.slot * 2.2) * 5 * (1 - p.runBlend) + step * 0.85;
 
     // rabinho atrás, balançando (panda tem rabinho curtinho, a
     // raposa tem rabão peludo de ponta branca e o robô não tem
@@ -11336,10 +11472,16 @@ export class Game {
       }
     }
 
-    // patinhas de trás andando (pretas no panda)
+    // perninhas de trás correndo, joelho dobrando, com a
+    // patinha na ponta (pretas no panda; lift = balançando)
     for (const side of [-1, 1]) {
       const footX = -16 + (side < 0 ? step : -step);
-      ctx.fillStyle =
+      const lift =
+        Math.max(0, side < 0 ? Math.sin(p.runPhase) : -Math.sin(p.runPhase)) *
+        p.runBlend;
+      const kneeX = -8 + (footX + 8) * 0.5 + lift * 2.6;
+      const kneeY = side * (10.5 + lift * 3.8);
+      const legColor =
         !master && panda
           ? "#17181d"
           : !master && fox
@@ -11348,9 +11490,24 @@ export class Game {
               ? "#1e293b"
               : fur;
       ctx.strokeStyle = furDark;
+      ctx.lineWidth = 8.6;
+      ctx.beginPath();
+      ctx.moveTo(-8, side * 9);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(footX, side * 11.5);
+      ctx.stroke();
+      ctx.strokeStyle = legColor;
+      ctx.lineWidth = 5.9;
+      ctx.beginPath();
+      ctx.moveTo(-8, side * 9);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(footX, side * 11.5);
+      ctx.stroke();
+      ctx.fillStyle = legColor;
+      ctx.strokeStyle = furDark;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.ellipse(footX, side * 11.5, 7, 4.6, side * 0.25, 0, Math.PI * 2);
+      ctx.ellipse(footX, side * (11.5 + lift * 1.6), 7 * (1 + lift * 0.14), 4.6 * (1 + lift * 0.14), side * 0.25, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       // dedinhos da patinha
@@ -11358,8 +11515,8 @@ export class Game {
       ctx.lineWidth = 1.1;
       for (const toe of [-2.4, 0.4]) {
         ctx.beginPath();
-        ctx.moveTo(footX - 5.6, side * 11.5 + toe);
-        ctx.lineTo(footX - 2.6, side * 11.5 + toe * 1.15);
+        ctx.moveTo(footX - 5.6, side * (11.5 + lift * 1.6) + toe);
+        ctx.lineTo(footX - 2.6, side * (11.5 + lift * 1.6) + toe * 1.15);
         ctx.stroke();
       }
     }
@@ -11507,21 +11664,21 @@ export class Game {
     ctx.lineWidth = 8.6;
     ctx.beginPath();
     ctx.moveTo(4, -11.5);
-    ctx.quadraticCurveTo(14, -11, 24 - recoil, -3.5);
+    ctx.quadraticCurveTo(14 - step * 0.7, -11, 24 - recoil, -3.5);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(4, 11.5);
-    ctx.quadraticCurveTo(10, 11, 13 - recoil, 4);
+    ctx.quadraticCurveTo(10 + step * 0.7, 11, 13 - recoil, 4);
     ctx.stroke();
     ctx.strokeStyle = arm;
     ctx.lineWidth = 6.4;
     ctx.beginPath();
     ctx.moveTo(4, -11.5);
-    ctx.quadraticCurveTo(14, -11, 24 - recoil, -3.5);
+    ctx.quadraticCurveTo(14 - step * 0.7, -11, 24 - recoil, -3.5);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(4, 11.5);
-    ctx.quadraticCurveTo(10, 11, 13 - recoil, 4);
+    ctx.quadraticCurveTo(10 + step * 0.7, 11, 13 - recoil, 4);
     ctx.stroke();
 
     // a mesma arma do soldado (azul no Diamante, dourada no Mestre)

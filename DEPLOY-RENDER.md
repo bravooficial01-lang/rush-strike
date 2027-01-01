@@ -615,3 +615,31 @@ salvo. Menu: Diamante I/2.955/Nv. 11, Bebê Stive equipado.
 Prova final: fechar/reabrir e, depois de o servidor dormir ou
 reiniciar, entrar de novo com a mesma senha e confirmar conta,
 patente, nível e personagem.
+
+## b20270101-1 — corrida do vídeo de referência (publicar)
+
+Pedido do dono em 2027-01-01, com vídeos de referência do
+jeito de andar: a corrida vira a do vídeo em TODOS os
+personagens na partida — passo bem aberto com pernas
+alternando e joelho dobrando, braços balançando ao
+contrário das pernas, corpo inclinado pra onde tá
+correndo, pulinho a cada passo, sombra encolhendo no ar
+e poeira levantando no pé que apoia (nos dois gráficos).
+A fase do passo anda com a distância percorrida, então o
+pé não desliza. Só animação (`client/src/game.ts` +
+marcador): conta, rank, dano, velocidade, músicas e
+gemido intactos; nenhum binário novo, nenhuma migração
+nova (`drizzle/` segue até a `0051`).
+
+O dono autorizou publicar em 2027-01-01 ("Pública"):
+enviar o código inteiro num commit só (regra acima,
+nunca `package.json`/`bun.lock`/`sdk/` da Muse; no repo,
+trocar também o marcador do `server/src/index.ts`/
+`/health` pra `b20270101-1`, mantendo o resto igual),
+conferir tamanho/SHA no repo (inclusive `drizzle/` até a
+`0051` e `drizzle/meta/_journal.json`), mandar o link do
+Render pro dono permitir/acompanhar o Manual Deploy e só
+dizer que atualizou quando `/health`, `buildInfo` E o
+rodapé no celular mostrarem `b20270101-1`. Aí ele entra
+numa partida, anda com o joystick e confere a corrida
+com poeira nos pés em qualquer personagem.
