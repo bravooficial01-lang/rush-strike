@@ -782,13 +782,33 @@ const FIELDS = actionFields<typeof Actions>();
 // parado mantém a última vista e na diagonal não pisca.
 // Só desenho: conta, rank, dano, velocidade e músicas
 // intactos.
+// b20270101-7 (dono mandou o print da partida e pediu
+// "deixa o cão brian mais parecido com o da imagem"):
+// Cão Brian redesenhado igual ao da imagem — cabeça
+// quadradinha de topo achatado, focinho curto com o
+// nariz preto enorme em oval em pé cobrindo a frente da
+// cara, olhos pequenos juntinhos no topo, orelhinha
+// curta atrás, coleira vermelha grossa e reta com a
+// medalha dourada no meio, corpo trapezoidal branquinho
+// em pé, patinhas curtas e largas, braço reto pra
+// frente segurando a pistolinha preta pequena e simples
+// e o outro braço pendurado do lado do corpo. Vale nas
+// três vistas (lado/frente/costas) e os braços continuam
+// balançando ao correr. Na mesma versão o dono mandou as
+// imagens do Bebê Stive na partida e pediu "deixa assim":
+// calça azul (o vermelho é só o peito/alças do macacão),
+// botão branco grandão no peito, tênis clarinho, olhos
+// maiores e os dois braços segurando a arma enquanto
+// atira — sem atirar, o braço de trás volta a balançar
+// correndo igual ele pediu antes. Só desenho dos dois:
+// conta, rank, dano, velocidade e músicas intactos.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-6";
+const BUILD_MARKER = "b20270101-7";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -1034,7 +1054,7 @@ const VISUALS: Visual[] = [
     id: "cao-brian",
     name: "Cão Brian",
     short: "Brian",
-    desc: "Branquinho de coleira vermelha e pistola futurista.",
+    desc: "Branquinho de nariz grandão, coleira vermelha e pistolinha preta.",
     rarity: "RARA",
     unlockPoints: 2225,
     unlockRank: "Platina",

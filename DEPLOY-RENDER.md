@@ -809,3 +809,43 @@ no celular mostrarem `b20270101-6`. Aí ele entra numa
 partida com o Bebê Stive e com o Cão Brian, corre pros
 lados, pra baixo e pra cima conferindo lado/frente/
 costas e os braços se mexendo quando corre.
+
+## b20270101-7 — Cão Brian igual à imagem + Bebê Stive das imagens (publicar)
+
+Dono mandou o print da partida e pediu "deixa o cão brian
+mais parecido com o da imagem", depois mandou as imagens
+do Bebê Stive na partida pedindo "deixa assim" e autorizou
+publicar ("Pública"). Correção: Cão Brian redesenhado
+igual ao da imagem nas três vistas (lado/frente/costas) —
+cabeça quadradinha de topo achatado, focinho curto com o
+nariz preto enorme em oval em pé cobrindo a frente da
+cara, olhos pequenos juntinhos no topo, orelhinha curta
+atrás, coleira vermelha grossa e reta com a medalha
+dourada no meio, corpo trapezoidal branquinho em pé,
+patinhas curtas e largas e pistolinha preta pequena.
+Bebê Stive igual às imagens dele: calça azul (o vermelho
+é só o peito/alças do macacão), botão branco grandão no
+peito, tênis clarinho, olhos maiores e os dois braços
+segurando a arma enquanto atira — sem atirar, o braço de
+trás volta a balançar correndo. Os braços dos dois
+continuam balançando ao correr e as vistas
+lado/frente/costas da b20270101-6 ficam iguais. Só
+desenho: conta, rank, dano, velocidade, músicas e gemido
+intactos; sem migração nova (`drizzle/` segue até a
+`0051`).
+
+O dono autorizou publicar em 2027-01-01 ("Pública"):
+enviar o código inteiro pro GitHub num commit só (regra
+acima, nunca `package.json`/`bun.lock`/`sdk/` da Muse;
+no repo, trocar também o marcador do
+`server/src/index.ts`/`/health` pra `b20270101-7`,
+mantendo o resto igual), conferir tamanho/SHA no repo
+(inclusive `drizzle/` até a `0051` e
+`drizzle/meta/_journal.json`), mandar o link do Render
+pro dono permitir/acompanhar o Manual Deploy e só dizer
+que atualizou quando `/health`, `buildInfo` E o rodapé
+no celular mostrarem `b20270101-7`. Aí ele entra numa
+partida com o Cão Brian e com o Bebê Stive, corre pros
+lados, pra baixo e pra cima conferindo lado/frente/
+costas, o nariz/coleira do Cão, a calça azul e o botão
+branco do Bebê e os dois braços dele na arma atirando.
