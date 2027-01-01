@@ -1067,3 +1067,25 @@ inteiro num commit só (nunca
 conferir SHA no repo, Manual Deploy do dono e só dizer
 que atualizou com `/health`, `buildInfo` e rodapé em
 `b20270101-15`.
+
+## b20270101-16 — os dois grandes/compridos igual às referências (publicar)
+
+Correção do dono: ele NÃO pediu pra voltar a tamanho
+menor; mandou imagens/vídeos com o Bebê Stive grande e o
+Cão Brian comprido/legível e pediu os dois idênticos às
+referências. Desfaz a redução da b15 e passa um pouco
+dela: Bebê grande, cabeça enorme mais larga que o
+corpinho, olhos grandões ovais juntinhos e sobrancelha
+brava; Cão estreito e comprido (esticado na vertical),
+olhos/nariz maiores, coleira vermelha mais grossa e
+medalha maior. Lado/frente/costas, correndo e atirando;
+barra de vida, sombra e anel acompanham sem cobrir os
+olhos. Só desenho; conta, rank, XP, dano, velocidade,
+músicas e gemido intactos; sem migração nova; v1.0
+visível igual. Publicar igual às anteriores: código
+inteiro num commit só (nunca
+`package.json`/`bun.lock`/`sdk/`; marcador do
+`server/src/index.ts`/`/health` pra `b20270101-16`),
+conferir SHA no repo, Manual Deploy do dono e só dizer
+que atualizou com `/health`, `buildInfo` e rodapé em
+`b20270101-16`.

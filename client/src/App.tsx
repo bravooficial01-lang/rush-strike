@@ -931,13 +931,26 @@ const FIELDS = actionFields<typeof Actions>();
 // vida, sombra e anel da base descem junto do tamanho.
 // Só desenho/animação: conta, rank, XP, dano, velocidade,
 // músicas e gemido intactos; sem migração nova.
+// b20270101-16 (correção do dono: ele NÃO pediu pra voltar
+// a tamanho menor; mandou imagens/vídeos com o Bebê Stive
+// grande e o Cão Brian comprido/legível e pediu os dois
+// idênticos às referências, sem parar): desfaz a redução
+// da -15 e passa um pouco dela — Bebê grande, cabeça
+// enorme mais larga que o corpinho, olhos grandões ovais
+// juntinhos e sobrancelha brava; Cão estreito e comprido
+// (esticado na vertical), olhos/nariz maiores, coleira
+// vermelha mais grossa e medalha maior. Lado/frente/
+// costas, correndo e atirando, com barra de vida, sombra
+// e anel acompanhando o novo tamanho sem cobrir os olhos.
+// Só desenho: conta, rank, XP, dano, velocidade, músicas
+// e gemido intactos; sem migração nova.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-15";
+const BUILD_MARKER = "b20270101-16";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
