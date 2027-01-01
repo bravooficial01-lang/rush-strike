@@ -952,3 +952,27 @@ repo, marcador do `server/src/index.ts`/`/health` pra
 link do Render pro dono fazer o Manual Deploy e só dizer
 que atualizou quando `/health`, `buildInfo` E o rodapé
 no celular mostrarem `b20270101-10`.
+
+## b20270101-11 — os dois maiores e legíveis, igual ao vídeo (publicar)
+
+Dono mandou o vídeo do Bebê Stive na arena (personagem
+grande e legível, cabeça oval enorme com fiozinhos,
+olhos grandes, macacão vermelho de botões brancos,
+camisa amarela, calça azul, tênis claros, fuzil preto
+com os dois braços; correndo vira lado/frente/costas, de
+costas nuca/cabeça grande e macacão, atirando arma
+abaixo dos olhos sem cobrir o rosto) e reclamou que o
+Cão tava "muito feio" no print dele. Correção: os dois
+maiores na partida; Bebê de cabeça ainda maior, olhos
+maiores, fiozinhos em volta da cabeça, dois botões
+brancos nas alças e fuzil atravessado no peito com os
+dois braços também de frente; Cão maior, braços de
+frente mais junto do corpo, focinho/nariz/coleira/
+medalha bem visíveis. Só desenho; sem migração nova;
+v1.0 visível igual. Publicar igual às anteriores:
+código inteiro num commit só (nunca
+`package.json`/`bun.lock`/`sdk/`; marcador do
+`server/src/index.ts`/`/health` pra `b20270101-11`),
+conferir SHA no repo, Manual Deploy do dono e só dizer
+que atualizou com `/health`, `buildInfo` e rodapé em
+`b20270101-11`.

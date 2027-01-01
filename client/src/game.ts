@@ -10467,7 +10467,7 @@ export class Game {
     // com cabeça/focinho/olhos exagerados igual às imagens
     // de referência — é o traço grande que faz reconhecer
     // no celular, mesmo longe na arena
-    const K = bebe ? 0.72 : 0.78;
+    const K = bebe ? 0.8 : 0.86;
     ctx.scale(K, K);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -10509,7 +10509,7 @@ export class Game {
       !bebe && backView && !p.firing && !p.keyFire && p.muzzle <= 0;
     const gripBaseX =
       facing *
-      ((bebe ? 21 : dogTucked ? 17 : 17.5) +
+      ((bebe ? 21 : dogTucked ? 17 : 15.5) +
         upAim * (bebe ? 20 : dogTucked ? 0 : 11) +
         armPump * (sideView ? (bebe ? 9 : 7) : bebe ? 4 : 2.5));
     // a mão da arma sobe quando vai pra frente no balanço
@@ -10670,13 +10670,13 @@ export class Game {
         ctx.fillStyle = "#ffffff";
         ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(sideView ? 4 : 0, 6, 5.2, 0, Math.PI * 2);
+        ctx.arc(sideView ? 4 : 0, 7, 4.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = "#ffd02b";
+        ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        if (!sideView) ctx.arc(-10, -1, 2.4, 0, Math.PI * 2);
-        ctx.arc(10, -1, 2.4, 0, Math.PI * 2);
+        if (!sideView) ctx.arc(-10, -1, 3.4, 0, Math.PI * 2);
+        ctx.arc(10, -1, 3.4, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -10689,7 +10689,7 @@ export class Game {
       ctx.rotate(headTilt);
       // cabeça exagerada igual às imagens (b20270101-8):
       // é ela que ocupa quase metade do personagem
-      ctx.scale(1.08, 1.06);
+      ctx.scale(1.12, 1.08);
       // orelhinhas na altura do meio da cabeça: de frente
       // e de costas dos dois lados; de lado só a de trás,
       // porque a cara tá virada pra direção da corrida
@@ -10727,7 +10727,7 @@ export class Game {
         ctx.quadraticCurveTo(hx + 2, -68, hx + 6, -63.5);
         ctx.stroke();
       }
-      for (const [hx, hy] of [[-37, -48], [-38, -40], [37, -48]] as [number, number][]) {
+      for (const [hx, hy] of [[-30, -57], [-37, -48], [-38, -40], [30, -57], [37, -48], [38, -40]] as [number, number][]) {
         if (sideView && hx > 0) continue;
         ctx.beginPath();
         ctx.moveTo(hx, hy);
@@ -10742,11 +10742,11 @@ export class Game {
       if (!backView) {
       const lookX = clamp(Math.cos(aimLocal) * facing, -1, 1) * 3.4;
       const lookY = clamp(Math.sin(aimLocal), -1, 1) * 2;
-      for (const ex of sideView ? [13, 27] : [-10.5, 10.5]) {
+      for (const ex of sideView ? [13, 27] : [-11, 11]) {
         ctx.fillStyle = "#ffffff";
         ctx.lineWidth = 2.1;
         ctx.beginPath();
-        ctx.ellipse(ex + lookX * 0.4, -35 + lookY * 0.4, 10.5, 12.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(ex + lookX * 0.4, -35 + lookY * 0.4, 11.5, 13.5, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         // pálpebra caída cobrindo o topo do olho
@@ -11094,7 +11094,7 @@ export class Game {
     // Bebê balança igual o dono pediu; atirando ele vai pro
     // guarda-mão e os dois braços seguram o fuzil no peito,
     // igual à imagem, sem cobrir o rosto
-    const support = bebe && (p.firing || p.keyFire || p.muzzle > 0) ? 1 : 0;
+    const support = bebe && (p.firing || p.keyFire || p.muzzle > 0 || view === "front") ? 1 : 0;
     const supportHandX =
       facing * gripX + facing * Math.cos(aimLocal) * 30 + swing * 3;
     const supportHandY =
@@ -11172,7 +11172,7 @@ export class Game {
       facing *
       (bebe
         ? 17 + upAim * 11 - armPump * 5 - recoil * 0.7
-        : 15 + upAim * 6 - armPump * 3 - recoil * 0.7);
+        : 13.5 + upAim * 6 - armPump * 3 - recoil * 0.7);
     const elbowY = bebe
       ? 10 + upAim * 4 + armPump * 8 + recoil * 0.5
       : (dogTucked ? -13 : 1) + upAim * 4 + armPump * 6 + recoil * 0.5;
