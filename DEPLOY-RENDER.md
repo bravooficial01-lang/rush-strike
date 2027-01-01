@@ -891,3 +891,38 @@ lados, pra baixo e pra cima conferindo lado/frente/
 costas, o focinho/nariz/coleira do Cão, a cabeça/olhos/
 fuzil com os dois braços do Bebê e o tamanho maior dos
 dois.
+
+## b20270101-9 — Cão Brian e Bebê Stive iguais às imagens (publicar)
+
+Dono mandou a imagem do Cão Brian de costas correndo pra
+cima ("deixa o cão brian assim") e a do Bebê Stive com o
+fuzil no peito ("o bebê STIVE tem que fica assim
+também"). Correção só de desenho dos dois: Cão estreito e
+comprido de costas, cabeça quadradinha, orelhinhas/braços
+curtos, coleira vermelha grossa no meio do corpo,
+patinha alternando e sombra marcada do lado (frente/lado
+na mesma proporção, focinho/nariz/coleira/medalha quando
+aparecem; pistolinha guardada do lado da perna correndo
+de costas sem atirar); Bebê de cabeça enorme oval, poucos
+fiozinhos, olhos grandes bravos juntinhos, orelhinha
+lateral, camisa amarela, macacão vermelho de botão
+branco grande, calça azul, tênis azul clarinho e fuzil
+preto comprido no peito com os dois braços atirando, sem
+cobrir o rosto (correndo sem atirar, o braço de trás
+balança). Conta, rank, XP, dano, velocidade, músicas e
+gemido intactos; sem migração nova (`drizzle/` segue até
+a `0051`); versão visível continua v1.0.
+
+Publicar no fluxo já autorizado: enviar o código inteiro
+pro GitHub num commit só (nunca `package.json`/`bun.lock`/
+`sdk/` da Muse; no repo, trocar também o marcador do
+`server/src/index.ts`/`/health` pra `b20270101-9`,
+mantendo o resto igual), conferir tamanho/SHA no repo
+(inclusive `drizzle/` até a `0051` e
+`drizzle/meta/_journal.json`), mandar o link do Render
+pro dono permitir/acompanhar o Manual Deploy e só dizer
+que atualizou quando `/health`, `buildInfo` E o rodapé no
+celular mostrarem `b20270101-9`. Aí ele entra numa
+partida com o Cão Brian correndo pra cima, pra baixo e
+pros lados, e com o Bebê Stive atirando e correndo, e
+confere os dois contra as imagens que mandou.

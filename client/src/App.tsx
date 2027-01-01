@@ -821,13 +821,34 @@ const FIELDS = actionFields<typeof Actions>();
 // costas continuam virando com a direção da corrida. Só
 // desenho dos dois: conta, rank, dano, velocidade, músicas
 // e gemido intactos.
+// b20270101-9 (dono mandou as imagens dos dois na partida
+// e pediu "deixa o cão brian assim" e "o bebê STIVE tem
+// que fica assim também"): Cão Brian de costas igual à
+// imagem — corpo branco comprido e estreito, cabeça
+// quadradinha no topo, orelhinhas/braços curtos dos
+// lados, coleira vermelha grossa bem visível no meio do
+// corpo, patinhas alternando na corrida e sombra marcada
+// do lado; de frente/lado na mesma proporção, com
+// focinho, nariz preto, coleira e medalha quando
+// aparecem, e a pistolinha guardada do lado da perna
+// correndo de costas sem atirar. Bebê Stive igual à
+// imagem — cabeça enorme oval com poucos fiozinhos,
+// olhos grandes juntinhos de olhar bravo, orelhinha
+// lateral, camisa amarela, macacão vermelho de botão
+// branco grande, calça azul, tênis azul clarinho e o
+// fuzil preto comprido na altura do peito com os dois
+// braços atirando, sem cobrir o rosto; correndo sem
+// atirar o braço de trás balança. Lado/frente/costas
+// continuam virando com a direção da corrida. Só desenho
+// dos dois: conta, rank, XP, dano, velocidade, músicas e
+// gemido intactos; sem migração nova.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-8";
+const BUILD_MARKER = "b20270101-9";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
