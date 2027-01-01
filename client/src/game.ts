@@ -10403,18 +10403,33 @@ export class Game {
         clamp(vyLocal / 440, -1, 1) * 0.03 * blend +
         Math.sin(phase) * 0.04 * blend,
     );
-    // menor que a referência grande, como o dono pediu, mas
-    // com a cabeça grandona reconhecível das fotos
-    const K = 0.84;
+    // menor na partida (b20270101-4, dono testou a -3 e
+    // pediu "deixa menor"): ~25% menor que a -3, ainda
+    // reconhecível pelas fotos, sem dominar a arena
+    const K = 0.63;
     ctx.scale(K, K);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     const flash = p.muzzle > 0 ? Math.min(1, p.muzzle * 7) : 0;
     const recoil = p.muzzle > 0 ? Math.min(9, p.muzzle * 60) : 0;
-    // mão da arma gira em volta do corpo pra mira
-    const gripR = bebe ? 27 : 30;
-    const gripX = Math.cos(aimLocal) * gripR - Math.cos(aimLocal) * recoil * 0.6;
-    const gripY = -4 + Math.sin(aimLocal) * gripR - Math.sin(aimLocal) * recoil * 0.6;
+    // mão da arma presa do LADO do corpo, na altura da
+    // cintura (b20270101-4): antes ela girava em volta do
+    // corpo e, mirando pra cima, caía bem no meio do rosto
+    // com o braço e a arma cobrindo a cara ("o braço ta
+    // estranho colocando no rosto"). Agora a mão fica ao
+    // lado do tronco — fora da largura do rosto — e só
+    // encosta um pouquinho pra direção da mira; quem gira
+    // pra mira é a arma, do lado da cabeça, nunca por cima
+    // dela. O recuo puxa a mão de volta igual antes.
+    // mirando pra cima a mão abre ainda mais pro lado e
+    // desce pra cintura: a arma sobe AO LADO da cabeça,
+    // fora da silhueta do rosto, sem encostar na cara
+    const upAim = Math.max(0, -Math.sin(aimLocal));
+    const gripBaseX = facing * ((bebe ? 33 : 31) + upAim * 15);
+    const gripBaseY = (bebe ? 2 : 5) + upAim * 9;
+    const gripPush = 6 - recoil * 0.6;
+    const gripX = gripBaseX + Math.cos(aimLocal) * gripPush;
+    const gripY = gripBaseY + Math.sin(aimLocal) * gripPush;
     // balanço da cabeça a cada passo (contra o corpo)
     const headTilt = Math.sin(phase + 0.6) * 0.05 * blend;
     const headBob = Math.abs(Math.cos(phase)) * 2.2 * blend;
@@ -10774,28 +10789,23 @@ export class Game {
     }
     ctx.restore();
 
-    // braço da frente segurando a arma, que aponta pra mira
+    // braço da frente segurando a arma, que aponta pra
+    // mira: cotovelo pra fora e pra baixo, contornando o
+    // tronco pelo lado — o braço nunca atravessa o rosto
+    // nem o peito, em nenhuma direção de mira
+    const elbowX = facing * (24 + upAim * 10);
+    const elbowY = 11 + upAim * 4;
     ctx.strokeStyle = ink;
     ctx.lineWidth = bebe ? 10 : 8.4;
     ctx.beginPath();
     ctx.moveTo(facing * 11, -8);
-    ctx.quadraticCurveTo(
-      (facing * 11 + gripX) / 2,
-      (-8 + gripY) / 2 + 5,
-      gripX,
-      gripY,
-    );
+    ctx.quadraticCurveTo(elbowX, elbowY, gripX, gripY);
     ctx.stroke();
     ctx.strokeStyle = bebe ? "#f7c948" : "#ffffff";
     ctx.lineWidth = bebe ? 7 : 5.8;
     ctx.beginPath();
     ctx.moveTo(facing * 11, -8);
-    ctx.quadraticCurveTo(
-      (facing * 11 + gripX) / 2,
-      (-8 + gripY) / 2 + 5,
-      gripX,
-      gripY,
-    );
+    ctx.quadraticCurveTo(elbowX, elbowY, gripX, gripY);
     ctx.stroke();
     // arma na mão girando pra mira: pistola de raios laranja
     // de anéis do Bebê / pistolinha preta do Cão, igual às
@@ -10803,6 +10813,9 @@ export class Game {
     ctx.save();
     ctx.translate(gripX, gripY);
     ctx.rotate(aimLocal);
+    // arma um pouquinho menor junto com o personagem,
+    // pra ponta continuar perto de onde a bala nasce
+    ctx.scale(0.92, 0.92);
     if (master || diamond) {
       ctx.shadowColor = master ? "#facc15" : "#38bdf8";
       ctx.shadowBlur = this.shadowBlurFor(10);
@@ -10870,12 +10883,24 @@ export class Game {
       ctx.fill();
     }
     ctx.restore();
-    // mãozinha/patinha por cima do cabo
+    // mãozinha/patinha por cima do cabo, acompanhando a
+    // inclinação da arma (antes ficava sempre embaixo da
+    // mão, soltando do cabo quando mirava pra cima)
+    const handLocalX = -1;
+    const handLocalY = 6.5;
+    const handX =
+      gripX +
+      (Math.cos(aimLocal) * handLocalX - Math.sin(aimLocal) * handLocalY) *
+        0.92;
+    const handY =
+      gripY +
+      (Math.sin(aimLocal) * handLocalX + Math.cos(aimLocal) * handLocalY) *
+        0.92;
     ctx.fillStyle = bebe ? "#f7cfa5" : "#ffffff";
     ctx.strokeStyle = ink;
     ctx.lineWidth = 2.1;
     ctx.beginPath();
-    ctx.arc(gripX, gripY + 3, bebe ? 5.8 : 5.4, 0, Math.PI * 2);
+    ctx.arc(handX, handY, bebe ? 5.8 : 5.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     if (p.flash > 0) {
@@ -12100,7 +12125,13 @@ export class Game {
     const master = p.reward === 2;
     const bw = this.opts.mode === "local" ? 62 : 56;
     const bx = p.x - bw / 2;
-    const by = p.y + this.up() * (p.r + 34) - (this.mirrored ? 0 : 8);
+    // Bebê Stive/Cão Brian menores na partida
+    // (b20270101-4): a barra desce junto, coladinha acima
+    // da cabeça, sem flutuar longe do personagem
+    const upright =
+      p.character === "bebe-stive" || p.character === "cao-brian";
+    const by =
+      p.y + this.up() * (p.r + (upright ? 18 : 34)) - (this.mirrored ? 0 : 8);
     ctx.fillStyle = "rgba(2,6,23,.78)";
     this.roundRect(bx - 1.5, by - 1.5, bw + 3, 11, 4);
     ctx.fill();

@@ -708,3 +708,32 @@ dizer que atualizou quando `/health`, `buildInfo` E o
 rodapé no celular mostrarem `b20270101-3`. Aí ele entra
 numa partida com o Bebê Stive e com o Cão Brian e confere
 a aparência e o jeito de andar.
+
+## b20270101-4 — menor, braço fora do rosto (publicar)
+
+Dono testou a b20270101-3 e mandou o print/vídeo: "Deixa
+menor e ajeita isso, o braço ta estranho colocando no
+rosto" e "Olha o jeito de atira". Correção: Bebê Stive e
+Cão Brian ~25% menores na partida; a mão da arma fica
+presa do lado do corpo, na cintura, com o cotovelo pra
+fora — antes ela girava em volta do corpo e, mirando pra
+cima, o braço e a arma caíam bem no meio do rosto.
+Mirando pra cima a mão abre ainda mais pro lado e desce,
+então a arma sobe ao lado da cabeça, fora da silhueta do
+rosto; quem gira pra mira é só a arma. A barra de vida
+desceu junto do novo tamanho. Só desenho: conta, rank,
+dano, velocidade, músicas e gemido intactos; sem migração
+nova (`drizzle/` segue até a `0051`).
+
+O dono autorizou publicar em 2027-01-01 ("Pública"):
+enviar o código inteiro num commit só (regra acima,
+nunca `package.json`/`bun.lock`/`sdk/` da Muse; no repo,
+trocar também o marcador do `server/src/index.ts`/
+`/health` pra `b20270101-4`, mantendo o resto igual),
+conferir tamanho/SHA no repo (inclusive `drizzle/` até a
+`0051` e `drizzle/meta/_journal.json`), mandar o link do
+Render pro dono permitir/acompanhar o Manual Deploy e só
+dizer que atualizou quando `/health`, `buildInfo` E o
+rodapé no celular mostrarem `b20270101-4`. Aí ele entra
+numa partida com o Bebê Stive, mira pra cima atirando e
+confere o tamanho menor e o braço fora do rosto.

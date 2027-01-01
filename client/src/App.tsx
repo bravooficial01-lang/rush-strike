@@ -735,13 +735,24 @@ const FIELDS = actionFields<typeof Actions>();
 // na Platina (2.225) igual ao Robô Neon, a pedido do
 // dono — não é mais LENDÁRIA do Mestre. Só desenho e
 // cadeado do cartão: conta, rank, dano e músicas intactos.
+// b20270101-4 (dono testou a -3 e mandou o print: "Deixa
+// menor e ajeita isso, o braço ta estranho colocando no
+// rosto"): Bebê Stive e Cão Brian ~25% menores na partida
+// e a mão da arma presa do lado do corpo, na cintura, com
+// o cotovelo pra fora — antes a mão girava em volta do
+// corpo e, mirando pra cima, o braço e a arma caíam bem
+// no meio do rosto. Agora só a arma gira pra mira, do
+// lado da cabeça, sem cobrir a cara em nenhuma direção;
+// a barra de vida desceu junto do novo tamanho. Só
+// desenho: conta, rank, dano, velocidade e músicas
+// intactos.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-3";
+const BUILD_MARKER = "b20270101-4";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
