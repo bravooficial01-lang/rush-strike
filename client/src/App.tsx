@@ -746,13 +746,29 @@ const FIELDS = actionFields<typeof Actions>();
 // a barra de vida desceu junto do novo tamanho. Só
 // desenho: conta, rank, dano, velocidade e músicas
 // intactos.
+// b20270101-5 (dono testou a -4: "Os 2 não estão
+// parecidos", mandou as fotos de novo e pediu "Deixa
+// assim", menor, com os dois braços do Bebê se mexendo
+// ao andar/atirar): Bebê e Cão menores na partida, mas
+// com a cabeça maior em proporção, corpo e pernas mais
+// curtos igual às fotos — Bebê sem a mochila (não tem na
+// foto), olhos juntinhos de pálpebra pesada olhando pra
+// mira, sobrancelha brava grossa; Cão de focinho mais
+// comprido, nariz preto maior, coleira e medalha maiores
+// e pistolinha preta simples igual à foto. Os dois braços
+// do Bebê animados: o de trás balança ao contrário da
+// perna com cotovelo dobrando e antebraço de pele saindo
+// da manga amarela, e o da frente acompanha o passo,
+// dobra o cotovelo e dá o tranco do recuo ao atirar —
+// sempre do lado do corpo, sem ir pro rosto. Só desenho:
+// conta, rank, dano, velocidade e músicas intactos.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-4";
+const BUILD_MARKER = "b20270101-5";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -976,7 +992,7 @@ const VISUALS: Visual[] = [
     id: "bebe-stive",
     name: "Bebê Stive",
     short: "Stive",
-    desc: "Bebê inventor de pistola de raios e mochila de engenhocas.",
+    desc: "Bebê inventor de cabeça grandona e pistola de raios.",
     rarity: "ÉPICA",
     unlockPoints: 2900,
     unlockRank: "Diamante",

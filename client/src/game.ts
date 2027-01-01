@@ -10403,10 +10403,13 @@ export class Game {
         clamp(vyLocal / 440, -1, 1) * 0.03 * blend +
         Math.sin(phase) * 0.04 * blend,
     );
-    // menor na partida (b20270101-4, dono testou a -3 e
-    // pediu "deixa menor"): ~25% menor que a -3, ainda
-    // reconhecível pelas fotos, sem dominar a arena
-    const K = 0.63;
+    // menor na partida (b20270101-5, dono testou a -4 e
+    // disse que os dois ainda não estavam parecidos com as
+    // fotos, pedindo de novo "deixa assim" e menor): corpo
+    // todo ~11% menor que a -4, mas com a cabeça MAIOR em
+    // proporção e perna/corpo mais curtos, igual às fotos —
+    // é a cabeça grandona que faz reconhecer de longe
+    const K = 0.56;
     ctx.scale(K, K);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -10425,8 +10428,13 @@ export class Game {
     // desce pra cintura: a arma sobe AO LADO da cabeça,
     // fora da silhueta do rosto, sem encostar na cara
     const upAim = Math.max(0, -Math.sin(aimLocal));
-    const gripBaseX = facing * ((bebe ? 33 : 31) + upAim * 15);
-    const gripBaseY = (bebe ? 2 : 5) + upAim * 9;
+    const gripBaseX = facing * ((bebe ? 31 : 30) + upAim * (bebe ? 20 : 25));
+    // a mão da arma acompanha o passo (sobe e desce a cada
+    // passada) e o recuo do tiro puxa ela pra trás: o braço
+    // da frente se mexe andando e atirando, sem sair do lado
+    // do corpo nem ir pro rosto
+    const gripBaseY =
+      (bebe ? 3 : 6) + upAim * 9 + Math.sin(phase * 2) * 2.4 * blend;
     const gripPush = 6 - recoil * 0.6;
     const gripX = gripBaseX + Math.cos(aimLocal) * gripPush;
     const gripY = gripBaseY + Math.sin(aimLocal) * gripPush;
@@ -10436,35 +10444,7 @@ export class Game {
 
     ctx.save();
     ctx.scale(facing, 1);
-    if (bebe) {
-      // mochila azul de engenhocas espiando atrás do ombro
-      ctx.fillStyle = "#2b6cb0";
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.2;
-      this.roundRect(-26, -14, 14, 30, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#0b3d2e";
-      ctx.fillRect(-23, -7, 7, 12);
-      ctx.strokeStyle = "#4ade80";
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-21.5, -4);
-      ctx.lineTo(-18.5, -1);
-      ctx.lineTo(-21.5, 2);
-      ctx.stroke();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-19, -14);
-      ctx.lineTo(-24, -26);
-      ctx.stroke();
-      ctx.fillStyle = "#e2e8f0";
-      ctx.beginPath();
-      ctx.arc(-24, -27, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
+    if (!bebe) {
       // rabinho fino balançando atrás no ritmo do passo
       const tail =
         Math.sin(this.time * 8 + p.slot * 2.2) * 5 * (1 - blend) + swing * 11;
@@ -10486,12 +10466,12 @@ export class Game {
     // o de trás empurrando o chão
     for (const side of [-1, 1]) {
       const sPhase = side < 0 ? phase : phase + Math.PI;
-      const footX = Math.sin(sPhase) * 18 * blend + side * 5.5 * (1 - blend);
-      const footY = 44 - Math.max(0, Math.cos(sPhase)) * 12 * blend;
+      const footX = Math.sin(sPhase) * 16 * blend + side * 5 * (1 - blend);
+      const footY = 40 - Math.max(0, Math.cos(sPhase)) * 11 * blend;
       const kneeX = footX * 0.5 + Math.max(0, Math.sin(sPhase)) * 8 * blend;
-      const kneeY = 31 - Math.max(0, Math.cos(sPhase)) * 5 * blend;
+      const kneeY = 28 - Math.max(0, Math.cos(sPhase)) * 5 * blend;
       const hipX = side * 6;
-      const hipY = bebe ? 20 : 18;
+      const hipY = bebe ? 17 : 15;
       ctx.strokeStyle = ink;
       ctx.lineWidth = bebe ? 12 : 9.5;
       ctx.beginPath();
@@ -10517,7 +10497,7 @@ export class Game {
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.ellipse(footX + 3.5, footY, bebe ? 10 : 9.5, 5.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(footX + 3.5, footY, bebe ? 9 : 10, 4.8, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       if (bebe) {
@@ -10538,21 +10518,41 @@ export class Game {
         ctx.stroke();
       }
     }
-    // braço de trás balançando ao contrário da perna
-    const backHandX = (bebe ? -15 : -14) - swing * 16;
-    const backHandY = 10 - Math.abs(swing) * 6;
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = bebe ? 10 : 8.4;
-    ctx.beginPath();
-    ctx.moveTo(-11, -8);
-    ctx.quadraticCurveTo(-17, 1, backHandX, backHandY);
-    ctx.stroke();
-    ctx.strokeStyle = bebe ? "#f7c948" : "#ffffff";
-    ctx.lineWidth = bebe ? 7 : 5.8;
-    ctx.beginPath();
-    ctx.moveTo(-11, -8);
-    ctx.quadraticCurveTo(-17, 1, backHandX, backHandY);
-    ctx.stroke();
+    // braço de trás balançando ao contrário da perna do
+    // mesmo lado, com o cotovelo dobrando no meio do balanço
+    // (b20270101-5: os dois braços do Bebê se mexem andando
+    // e atirando — este vai pra frente e pra trás a cada
+    // passo, e dá um tranco junto no recuo do tiro)
+    const backHandX = (bebe ? -14 : -13) - swing * 20;
+    const backHandY = 11 - Math.abs(swing) * 8 - recoil * 0.35;
+    const backElbowX = -17 - swing * 9;
+    const backElbowY = 1 - Math.abs(swing) * 3;
+    for (const [color, width] of [
+      [ink, bebe ? 10 : 8.4],
+      [bebe ? "#f7c948" : "#ffffff", bebe ? 7 : 5.8],
+    ] as [string, number][]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(-10, -8);
+      ctx.quadraticCurveTo(backElbowX, backElbowY, backHandX, backHandY);
+      ctx.stroke();
+    }
+    if (bebe) {
+      // antebraço de pele saindo da manga amarela, igual à foto
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(backElbowX, backElbowY);
+      ctx.lineTo(backHandX, backHandY);
+      ctx.stroke();
+      ctx.strokeStyle = "#f7cfa5";
+      ctx.lineWidth = 5.4;
+      ctx.beginPath();
+      ctx.moveTo(backElbowX, backElbowY);
+      ctx.lineTo(backHandX, backHandY);
+      ctx.stroke();
+    }
     ctx.fillStyle = bebe ? "#f7cfa5" : "#ffffff";
     ctx.strokeStyle = ink;
     ctx.lineWidth = 2.1;
@@ -10567,22 +10567,22 @@ export class Game {
       ctx.fillStyle = "#f7c948";
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.4;
-      this.roundRect(-16, -15, 32, 26, 9);
+      this.roundRect(-14, -14, 28, 24, 9);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = "#e02626";
-      this.roundRect(-13, -2, 26, 24, 6);
+      this.roundRect(-11.5, -1, 23, 21, 6);
       ctx.fill();
       ctx.stroke();
-      ctx.fillRect(-13, -15, 6.5, 14);
-      ctx.fillRect(6.5, -15, 6.5, 14);
-      ctx.strokeRect(-13, -15, 6.5, 14);
-      ctx.strokeRect(6.5, -15, 6.5, 14);
+      ctx.fillRect(-11.5, -14, 6, 14);
+      ctx.fillRect(5.5, -14, 6, 14);
+      ctx.strokeRect(-11.5, -14, 6, 14);
+      ctx.strokeRect(5.5, -14, 6, 14);
       ctx.fillStyle = "#ffd02b";
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(-9.75, -1, 3.1, 0, Math.PI * 2);
-      ctx.arc(9.75, -1, 3.1, 0, Math.PI * 2);
+      ctx.arc(-8.5, 0, 3, 0, Math.PI * 2);
+      ctx.arc(8.5, 0, 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       // cabeça grandona em formato de bola de futebol
@@ -10596,75 +10596,75 @@ export class Game {
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.ellipse(-38, -27, 5, 7, 0, 0, Math.PI * 2);
-      ctx.ellipse(38, -27, 5, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(-42, -26, 4.6, 6.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(42, -26, 4.6, 6.4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(-40, -31);
-      ctx.bezierCurveTo(-34, -52, -14, -58, 2, -58);
-      ctx.bezierCurveTo(20, -58, 36, -50, 40, -31);
-      ctx.bezierCurveTo(36, -15, 20, -8, 1, -8);
-      ctx.bezierCurveTo(-19, -8, -36, -15, -40, -31);
+      ctx.moveTo(-44, -30);
+      ctx.bezierCurveTo(-38, -51, -16, -57, 1, -57);
+      ctx.bezierCurveTo(19, -57, 39, -49, 44, -30);
+      ctx.bezierCurveTo(39, -14, 21, -7, 1, -7);
+      ctx.bezierCurveTo(-20, -7, -40, -14, -44, -30);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       // fiozinhos de cabelo no topo
       ctx.lineWidth = 2.1;
-      for (const hx of [-7, -1, 5]) {
+      for (const hx of [-6, 0, 6]) {
         ctx.beginPath();
-        ctx.moveTo(hx, -57.5);
-        ctx.quadraticCurveTo(hx + 2, -64, hx + 7, -58.5);
+        ctx.moveTo(hx, -56.5);
+        ctx.quadraticCurveTo(hx + 2, -63, hx + 7, -57.5);
         ctx.stroke();
       }
       // olhos juntinhos, meio caídos, olhando pra mira
       const lookX = clamp(Math.cos(aimLocal) * facing, -1, 1) * 3.4;
       const lookY = clamp(Math.sin(aimLocal), -1, 1) * 2;
-      for (const ex of [-3, 12]) {
+      for (const ex of [-8, 8]) {
         ctx.fillStyle = "#ffffff";
         ctx.lineWidth = 2.1;
         ctx.beginPath();
-        ctx.ellipse(ex + lookX * 0.4, -32 + lookY * 0.4, 7.6, 9.4, 0, 0, Math.PI * 2);
+        ctx.ellipse(ex + lookX * 0.4, -31 + lookY * 0.4, 8, 9.6, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         // pálpebra caída cobrindo o topo do olho
         ctx.fillStyle = "#f7cfa5";
         ctx.beginPath();
-        ctx.ellipse(ex + lookX * 0.4, -37.5 + lookY * 0.4, 7.6, 5.4, 0, Math.PI, Math.PI * 2);
+        ctx.ellipse(ex + lookX * 0.4, -36.5 + lookY * 0.4, 8, 5.8, 0, Math.PI, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = ink;
         ctx.beginPath();
-        ctx.moveTo(ex - 7.4 + lookX * 0.4, -36.5 + lookY * 0.4);
+        ctx.moveTo(ex - 7.8 + lookX * 0.4, -35.5 + lookY * 0.4);
         ctx.quadraticCurveTo(
           ex + lookX * 0.4,
-          -33.4 + lookY * 0.4,
-          ex + 7.4 + lookX * 0.4,
-          -36.8 + lookY * 0.4,
+          -32.2 + lookY * 0.4,
+          ex + 7.8 + lookX * 0.4,
+          -35.8 + lookY * 0.4,
         );
         ctx.stroke();
         ctx.fillStyle = ink;
         ctx.beginPath();
-        ctx.arc(ex + 2.6 + lookX, -30.5 + lookY, 2.5, 0, Math.PI * 2);
+        ctx.arc(ex + lookX * 1.6, -29.5 + lookY, 2.6, 0, Math.PI * 2);
         ctx.fill();
       }
       // sobrancelha brava inclinada
-      ctx.lineWidth = 2.8;
+      ctx.lineWidth = 3.6;
       ctx.beginPath();
-      ctx.moveTo(-12, -43);
-      ctx.lineTo(3, -39.5);
-      ctx.moveTo(21, -43.5);
-      ctx.lineTo(7, -39.8);
+      ctx.moveTo(-17, -44);
+      ctx.lineTo(-1, -39);
+      ctx.moveTo(17, -44);
+      ctx.lineTo(1, -39);
       ctx.stroke();
       // narizinho e boquinha emburrada
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(6, -25);
-      ctx.quadraticCurveTo(9.5, -21.5, 5.5, -20);
+      ctx.moveTo(1, -24);
+      ctx.quadraticCurveTo(4.5, -20.5, 0.5, -19);
       ctx.stroke();
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(-1, -14.5);
-      ctx.quadraticCurveTo(5, -16.8, 11, -14.8);
+      ctx.moveTo(-6, -13.5);
+      ctx.quadraticCurveTo(0, -16, 6, -13.8);
       ctx.stroke();
       ctx.restore();
     } else {
@@ -10673,16 +10673,16 @@ export class Game {
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.ellipse(0, 3, 16.5, 22, 0.06, 0, Math.PI * 2);
+      ctx.ellipse(0, 2, 15, 20, 0.06, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = "rgba(203,213,225,.5)";
       ctx.beginPath();
-      ctx.ellipse(4, 9, 9, 14, 0.06, 0, Math.PI * 2);
+      ctx.ellipse(3.5, 8, 8, 13, 0.06, 0, Math.PI * 2);
       ctx.fill();
       // coleira vermelha com medalha dourada
       ctx.strokeStyle = "#d9202a";
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 7;
       ctx.beginPath();
       ctx.moveTo(-12, -15);
       ctx.quadraticCurveTo(1, -9.5, 13, -15.5);
@@ -10691,7 +10691,7 @@ export class Game {
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1.9;
       ctx.beginPath();
-      ctx.arc(4, -8.5, 4.4, 0, Math.PI * 2);
+      ctx.arc(3, -7.5, 5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       // cabeça de perfil igual à foto: focinho comprido
@@ -10706,7 +10706,7 @@ export class Game {
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.ellipse(-15, -36 + earFlop * 0.4, 6.4, 13, 0.32 + earFlop * 0.02, 0, Math.PI * 2);
+      ctx.ellipse(-16, -35 + earFlop * 0.4, 6.6, 15, 0.3 + earFlop * 0.02, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       // crânio + focinho num contorno só
@@ -10715,8 +10715,8 @@ export class Game {
       ctx.moveTo(-17, -30);
       ctx.bezierCurveTo(-19, -48, -8, -57, 3, -56);
       ctx.bezierCurveTo(12, -55, 17, -50, 19, -44);
-      ctx.lineTo(38, -40);
-      ctx.bezierCurveTo(44, -39, 44, -30, 38, -28.5);
+      ctx.lineTo(41, -40);
+      ctx.bezierCurveTo(47, -39, 47, -29, 41, -27.5);
       ctx.lineTo(20, -26);
       ctx.bezierCurveTo(16, -19, 8, -15, 0, -15.5);
       ctx.bezierCurveTo(-10, -16, -16, -21, -17, -30);
@@ -10726,23 +10726,23 @@ export class Game {
       // nariz preto grandão na ponta do focinho
       ctx.fillStyle = "#14161c";
       ctx.beginPath();
-      ctx.ellipse(39.5, -35.5, 7.6, 6.4, -0.15, 0, Math.PI * 2);
+      ctx.ellipse(42.5, -35, 8.4, 7, -0.15, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "rgba(255,255,255,.8)";
       ctx.beginPath();
-      ctx.ellipse(36.8, -38.4, 2.4, 1.6, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(39.6, -38.2, 2.6, 1.7, -0.3, 0, Math.PI * 2);
       ctx.fill();
       // boquinha embaixo do focinho
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.1;
       ctx.beginPath();
-      ctx.moveTo(34, -26.5);
-      ctx.quadraticCurveTo(26, -22.8, 17, -24.6);
+      ctx.moveTo(37, -25.5);
+      ctx.quadraticCurveTo(28, -21.8, 18, -23.8);
       ctx.stroke();
       // olhos juntinhos no topo, meio caídos, olhando pra mira
       const lookX = clamp(Math.cos(aimLocal) * facing, -1, 1) * 2.8;
       const lookY = clamp(Math.sin(aimLocal), -1, 1) * 1.8;
-      for (const ex of [-4, 7]) {
+      for (const ex of [-3, 8]) {
         ctx.fillStyle = "#ffffff";
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -10793,20 +10793,36 @@ export class Game {
     // mira: cotovelo pra fora e pra baixo, contornando o
     // tronco pelo lado — o braço nunca atravessa o rosto
     // nem o peito, em nenhuma direção de mira
-    const elbowX = facing * (24 + upAim * 10);
-    const elbowY = 11 + upAim * 4;
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = bebe ? 10 : 8.4;
-    ctx.beginPath();
-    ctx.moveTo(facing * 11, -8);
-    ctx.quadraticCurveTo(elbowX, elbowY, gripX, gripY);
-    ctx.stroke();
-    ctx.strokeStyle = bebe ? "#f7c948" : "#ffffff";
-    ctx.lineWidth = bebe ? 7 : 5.8;
-    ctx.beginPath();
-    ctx.moveTo(facing * 11, -8);
-    ctx.quadraticCurveTo(elbowX, elbowY, gripX, gripY);
-    ctx.stroke();
+    // cotovelo dobrando com o passo e abrindo no recuo do
+    // tiro: o braço da frente também se mexe andando e
+    // atirando (b20270101-5), sempre por fora do tronco
+    const elbowX = facing * (23 + upAim * 10 - recoil * 0.7);
+    const elbowY = 12 + upAim * 4 + swing * 5 + recoil * 0.5;
+    for (const [color, width] of [
+      [ink, bebe ? 10 : 8.4],
+      [bebe ? "#f7c948" : "#ffffff", bebe ? 7 : 5.8],
+    ] as [string, number][]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(facing * 10, -8);
+      ctx.quadraticCurveTo(elbowX, elbowY, gripX, gripY);
+      ctx.stroke();
+    }
+    if (bebe) {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(elbowX, elbowY);
+      ctx.lineTo(gripX, gripY);
+      ctx.stroke();
+      ctx.strokeStyle = "#f7cfa5";
+      ctx.lineWidth = 5.4;
+      ctx.beginPath();
+      ctx.moveTo(elbowX, elbowY);
+      ctx.lineTo(gripX, gripY);
+      ctx.stroke();
+    }
     // arma na mão girando pra mira: pistola de raios laranja
     // de anéis do Bebê / pistolinha preta do Cão, igual às
     // fotos, com clarão do tiro
@@ -10815,7 +10831,7 @@ export class Game {
     ctx.rotate(aimLocal);
     // arma um pouquinho menor junto com o personagem,
     // pra ponta continuar perto de onde a bala nasce
-    ctx.scale(0.92, 0.92);
+    ctx.scale(0.88, 0.88);
     if (master || diamond) {
       ctx.shadowColor = master ? "#facc15" : "#38bdf8";
       ctx.shadowBlur = this.shadowBlurFor(10);
@@ -10859,21 +10875,19 @@ export class Game {
       this.roundRect(-4, 1, 7, 11, 2.5);
       ctx.fill();
       ctx.stroke();
-      this.roundRect(-5, -6, 32, 11, 4.5);
+      this.roundRect(-5, -5, 27, 9.5, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#11141c";
+      this.roundRect(19, -3.4, 7, 6.8, 2.6);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = master ? "#facc15" : "#22d3ee";
-      this.roundRect(3, -2.2, 17, 4.4, 2.2);
-      ctx.fill();
-      ctx.fillStyle = "#a855f7";
       ctx.beginPath();
-      ctx.arc(24.5, 0, 3.2, 0, Math.PI * 2);
+      ctx.arc(8, 0, 2.2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-      ctx.fillStyle = "rgba(255,255,255,.5)";
-      this.roundRect(-3, -5, 22, 2.6, 1.3);
+      ctx.fillStyle = "rgba(255,255,255,.45)";
+      this.roundRect(-3, -4.2, 18, 2.2, 1.1);
       ctx.fill();
     }
     if (flash > 0) {
@@ -10891,11 +10905,11 @@ export class Game {
     const handX =
       gripX +
       (Math.cos(aimLocal) * handLocalX - Math.sin(aimLocal) * handLocalY) *
-        0.92;
+        0.88;
     const handY =
       gripY +
       (Math.sin(aimLocal) * handLocalX + Math.cos(aimLocal) * handLocalY) *
-        0.92;
+        0.88;
     ctx.fillStyle = bebe ? "#f7cfa5" : "#ffffff";
     ctx.strokeStyle = ink;
     ctx.lineWidth = 2.1;
@@ -12131,7 +12145,7 @@ export class Game {
     const upright =
       p.character === "bebe-stive" || p.character === "cao-brian";
     const by =
-      p.y + this.up() * (p.r + (upright ? 18 : 34)) - (this.mirrored ? 0 : 8);
+      p.y + this.up() * (p.r + (upright ? 13 : 34)) - (this.mirrored ? 0 : 8);
     ctx.fillStyle = "rgba(2,6,23,.78)";
     this.roundRect(bx - 1.5, by - 1.5, bw + 3, 11, 4);
     ctx.fill();

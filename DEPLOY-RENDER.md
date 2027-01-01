@@ -737,3 +737,39 @@ dizer que atualizou quando `/health`, `buildInfo` E o
 rodapé no celular mostrarem `b20270101-4`. Aí ele entra
 numa partida com o Bebê Stive, mira pra cima atirando e
 confere o tamanho menor e o braço fora do rosto.
+
+## b20270101-5 — menores, cabeça maior e braços do Bebê (publicar)
+
+Dono testou a b20270101-4 e disse "Os 2 não estão
+parecidos", mandando as fotos de novo e pedindo "Deixa
+assim", menor, com os dois braços do Bebê Stive se
+mexendo ao andar e atirar. Correção: Bebê Stive e Cão
+Brian menores na partida, mas com a cabeça maior em
+proporção e corpo/pernas mais curtos igual às fotos —
+Bebê sem a mochila, olhos juntinhos de pálpebra pesada
+olhando pra mira e sobrancelha brava grossa; Cão de
+focinho mais comprido, nariz preto maior, coleira e
+medalha maiores e pistolinha preta simples. Os dois
+braços do Bebê são animados: o de trás balança ao
+contrário da perna, com cotovelo dobrando e antebraço
+de pele saindo da manga amarela, e o da frente acompanha
+o passo, dobra o cotovelo e dá o tranco do recuo ao
+atirar, sempre do lado do corpo e sem ir pro rosto. Só
+desenho: conta, rank, dano, velocidade, músicas e gemido
+intactos; sem migração nova (`drizzle/` segue até a
+`0051`).
+
+O dono autorizou publicar em 2027-01-01 ("Publica no
+GitHub agora"): enviar o código inteiro num commit só
+(regra acima, nunca `package.json`/`bun.lock`/`sdk/` da
+Muse; no repo, trocar também o marcador do
+`server/src/index.ts`/`/health` pra `b20270101-5`,
+mantendo o resto igual), conferir tamanho/SHA no repo
+(inclusive `drizzle/` até a `0051` e
+`drizzle/meta/_journal.json`), mandar o link do Render
+pro dono permitir/acompanhar o Manual Deploy e só dizer
+que atualizou quando `/health`, `buildInfo` E o rodapé
+no celular mostrarem `b20270101-5`. Aí ele entra numa
+partida com o Bebê Stive e com o Cão Brian e confere o
+tamanho, a cabeça, o nariz e os dois braços do Bebê se
+mexendo andando e atirando.
