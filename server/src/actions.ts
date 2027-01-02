@@ -250,7 +250,23 @@ import {
 // mandou subir pro GitHub num commit só — marcador
 // alinhado aqui pra health/buildInfo/rodapé provarem o
 // deploy. Conta, patente, pontos, XP e Neon intactos.
-const BUILD_MARKER = "b20270101-53";
+// b20270102-1 (dono aprovou a prévia: arena mais pra
+// cima, botões fora dela sem mudar o estilo deles e
+// chão claro do tema em volta, sem escuro): só o
+// cliente (arenaView/fundo em game.ts); marcador
+// alinhado aqui pra health/buildInfo/rodapé provarem o
+// deploy. Servidor, conta, patente, pontos, XP e Neon
+// intactos.
+// b20270102-2 (dono: "Ficou muito pequeno" + foto de
+// referência): arena larga quase de borda a borda,
+// terminando a ~76% da altura, botões embaixo fora
+// dela — só o cliente (arenaView/botões em game.ts e
+// layout.ts); marcador alinhado aqui pra
+// health/buildInfo/rodapé provarem o deploy. Servidor,
+// conta, patente, pontos, XP e Neon intactos. Dono
+// aprovou essa versão ("Eu quero essa versão") e mandou
+// publicar no GitHub num commit só.
+const BUILD_MARKER = "b20270102-2";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,

@@ -1222,3 +1222,41 @@ arquivo a arquivo (inclusive `drizzle/` até a 0051), mandar o
 link pro dono permitir/acompanhar, Manual Deploy do dono no
 Render e só dizer que atualizou com `/health`, `buildInfo` e
 rodapé no celular em b20270101-53.
+
+## b20270102-1 a b20270102-2 — arena larga entre as linhas, botões embaixo fora (publicar)
+
+Dono aprovou a prévia da arena com os botões fora
+("Deixa desse jeito mais não muda o estilo dos botões",
+depois "Coloca mais pra cima a arena", b20270102-1:
+arena logo abaixo do placar, faixa de baixo só pros
+botões, chão claro do tema em volta sem escuro), viu
+no celular e achou pequena ("Ficou muito pequeno" +
+foto de referência: "Assim"). Na b20270102-2 a arena
+fica larga igual à foto: quase de borda a borda, logo
+abaixo do placar, terminando a ~76% da altura da tela,
+com os botões todos embaixo fora dela sobre o chão
+claro do tema (areia clara na Base no Deserto); o
+conjunto padrão de botões encolhe junto em tela mais
+baixa pra caber na faixa, mesmo estilo. X1 Local e
+modo expandido como tavam. Só o cliente muda
+(game.ts/layout.ts/App.tsx); no servidor só o marcador
+sobe pra alinhar. Conta, patente, pontos, XP, dano,
+músicas e gemido intactos; sem migração nova (drizzle
+até 0051); v1.0 visível igual. Dono viu essa versão,
+disse "Eu quero essa versão" e mandou: "Publica agora
+no GitHub num commit só" — sem a câmera inclinada
+testada depois e descartada por ele ("Deixa esse como
+tava"); o 3D estilo Free Fire fica pra outro jogo
+separado, sem mexer neste.
+
+Publicar igual às anteriores: código inteiro num commit
+só (nunca `package.json`/`bun.lock`/`sdk/` da Muse;
+assets webp vão como módulos de texto
+`client/src/assets/*-data.ts` no repo, como na seção
+da b41-b51; marcador do `server/src/index.ts`/`/health`
+pra `b20270102-2`), conferir tamanho/SHA no repo
+arquivo a arquivo (inclusive `drizzle/` até a 0051),
+mandar o link pro dono permitir/acompanhar, Manual
+Deploy do dono no Render e só dizer que atualizou com
+`/health`, `buildInfo` e rodapé no celular em
+b20270102-2.

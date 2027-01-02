@@ -82,9 +82,18 @@ export function clampSpot(spot: ControlSpot): ControlSpot {
 // da granada dele. Isto só vale pro HUD padrão/editor
 // zerado: layout salvo no perfil nunca é movido por isto.
 export function defaultControlsLayout(w: number, h: number): ControlsLayout {
-  const joyX = CONTROL_BASE_R.joy + 8;
-  const fireX = w - (CONTROL_BASE_R.fire + 14);
-  const baseY = h - (CONTROL_BASE_R.joy + 14);
+  // b20270102-2: mesma conta do HUD padrão do jogo
+  // (controlFit em game.ts) — em tela em pé o conjunto
+  // encolhe junto pra caber na faixa abaixo da arena
+  // (que termina a ~76% da altura), então os centros
+  // padrão ficam todos nessa faixa, fora da arena. O
+  // scale continua 1: quem encolhe na partida é o
+  // controlFit, não o layout salvo.
+  const fit = w >= h ? 1 : clamp((h * 0.24 - 8) / 236, 0.62, 1);
+  const r = (id: ControlId) => CONTROL_BASE_R[id] * fit;
+  const joyX = r("joy") + 8;
+  const fireX = w - (r("fire") + 14);
+  const baseY = h - (r("joy") + 14 * fit);
   const spot = (x: number, y: number): ControlSpot => ({
     x: clamp(x / Math.max(1, w), 0.02, 0.98),
     y: clamp(y / Math.max(1, h), 0.02, 0.98),
@@ -96,11 +105,11 @@ export function defaultControlsLayout(w: number, h: number): ControlsLayout {
     // b20270101-42: botões bem mais separados (dono pediu
     // voltar pra posição espalhada de antes), igual ao HUD
     // padrão do jogo em buttonsFor
-    shield: spot(fireX, baseY - (CONTROL_BASE_R.fire + CONTROL_BASE_R.shield + 58)),
-    kit: spot(fireX - (CONTROL_BASE_R.fire + CONTROL_BASE_R.kit + 44), baseY + 10),
+    shield: spot(fireX, baseY - (r("fire") + r("shield") + 58 * fit)),
+    kit: spot(fireX - (r("fire") + r("kit") + 44 * fit), baseY + 10 * fit),
     grenade: spot(
-      fireX - (CONTROL_BASE_R.fire + CONTROL_BASE_R.grenade + 42),
-      baseY - (CONTROL_BASE_R.fire + 48),
+      fireX - (r("fire") + r("grenade") + 42 * fit),
+      baseY - (r("fire") + 48 * fit),
     ),
   };
 }

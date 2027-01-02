@@ -1464,7 +1464,30 @@ const GAME_VERSION = "v1.0";
 // área de acerto, dano, velocidade, conta, patente,
 // pontos e XP intactos. Dono viu a prévia, disse
 // "Pronto" e mandou subir pro GitHub num commit só.
-const BUILD_MARKER = "b20270101-53";
+// b20270102-1 (dono aprovou a prévia da arena com os
+// botões fora: "Deixa desse jeito mais não muda o
+// estilo dos botões", depois "Coloca mais pra cima a
+// arena"): nos modos de um jogador a arena sobe pra
+// logo abaixo do placar, menor no meio, com a faixa de
+// baixo só pros botões e o chão claro do tema em volta
+// (areia clara na Base no Deserto, sem escuro
+// atrapalhando). Estilo, tamanho e posição dos botões
+// intactos; X1 Local e modo expandido como tavam.
+// Conta, patente, pontos e XP intactos.
+// b20270102-2 (dono viu a -1 e disse "Ficou muito
+// pequeno", mandando a foto de referência: "Assim"): a
+// arena fica larga igual à foto — quase de borda a
+// borda, logo abaixo do placar, terminando a ~76% da
+// altura, botões todos embaixo fora dela sobre o chão
+// claro do tema; o conjunto padrão de botões encolhe
+// junto em tela mais baixa pra caber na faixa (mesmo
+// estilo). X1 Local e expandido como tavam. Conta,
+// patente, pontos e XP intactos. Dono viu essa versão,
+// disse "Eu quero essa versão" e mandou publicar no
+// GitHub num commit só — sem a câmera inclinada que foi
+// testada depois e descartada por ele ("Deixa esse como
+// tava"); o 3D estilo Free Fire fica pra outro jogo.
+const BUILD_MARKER = "b20270102-2";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)

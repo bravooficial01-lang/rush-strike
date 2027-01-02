@@ -1230,10 +1230,39 @@ interface Player {
 export const AW = 720;
 export const AH = 1280;
 const WIN_SCORE = 4; // partida é primeiro a 4 rodadas
-// faixa reservada no topo (e espelhada embaixo) só pra barrinha de
+// faixa reservada no topo só pra barrinha de
 // nomes/placar/vidas: a arena encolhe pra nunca entrar nela, então
 // "VOCÊ × ROBÔ" não fica mais por cima da área de jogo
 const HUD_SPACE = 62;
+// b20270102-1 (dono aprovou a prévia: "Deixa desse jeito
+// mais não muda o estilo dos botões" e depois "Coloca
+// mais pra cima a arena"): nos modos de um jogador
+// (Contra Bot, Duo e online) a arena sobe e encosta
+// logo abaixo da barrinha do placar, menor no meio da
+// tela, e a faixa de baixo fica só pros botões —
+// joystick, tiro, cura e granada fora da arena, sem
+// mudar estilo, tamanho nem posição de botão nenhum.
+// Ao redor da arena não é mais escuro (dono: "o escuro
+// atrapalha ainda"): fica o chão claro do tema de cada
+// arena (areia na Base no Deserto), igual à prévia sem
+// escuro que ele aprovou. X1 Local continua como tava
+// (dois conjuntos de botões, um em cada ponta) e o modo
+// expandido do botão ⛶ continua esticando a arena
+// quando o dono aperta.
+// b20270102-2 (dono viu a -1 no celular e disse "Ficou
+// muito pequeno", mandando a foto de referência de novo:
+// "Assim"): a arena fica LARGA igual à foto — quase de
+// borda a borda (6px de respiro de cada lado), encostada
+// logo abaixo do placar e terminando a ~76% da altura da
+// tela, com os botões todos embaixo dela, fora da arena,
+// sobre o chão claro do tema (areia clara na Base no
+// Deserto). Pra caber na faixa de baixo sem entrar na
+// arena, o conjunto padrão de botões encolhe junto em
+// tela mais baixa (mesmo estilo, mesmos ícones/rótulos e
+// mesma arrumação da foto — só o tamanho acompanha a
+// faixa). X1 Local e expandido como tavam.
+const ARENA_TOP = HUD_SPACE + 2;
+const ARENA_BOTTOM_FRAC = 0.76;
 // pontos pegando fogo no pós-apocalipse (carros queimados e
 // escombros): brilho tremulando, fumaça subindo e brasas voando,
 // desenhados por cima da camada estática sem custar quase nada
@@ -4651,11 +4680,32 @@ export class Game {
   // personagem/placar. Nos outros modos vale o editor
   // (scale de cada botão; 1 = padrão). k* acompanha
   // ícone/rótulo de cada um.
+  // b20270102-2: em tela em pé de um jogador, o conjunto
+  // inteiro (botões + respiros entre eles, ver
+  // buttonsFor) encolhe na mesma proporção pra caber na
+  // faixa abaixo da arena (de 76% da altura até o fundo)
+  // sem nenhum botão entrar nela — o mais alto é o
+  // escudo, com o topo a ~236px do fundo no tamanho
+  // cheio. Tela alta o bastante mantém o tamanho de
+  // sempre; X1 Local, tela deitada e expandido não mudam.
+  private controlFit() {
+    if (this.opts.mode === "local" || this.expanded || this.W >= this.H) return 1;
+    const strip = this.H * (1 - ARENA_BOTTOM_FRAC) - 8;
+    return clamp(strip / 236, 0.62, 1);
+  }
   private controlSizes() {
     const local = this.opts.mode === "local";
+    const fit = local ? 1 : this.controlFit();
     const base = local
       ? { fire: 36, joy: 46, shield: 29, kit: 20, grenade: 24, k: 0.85 }
-      : { fire: FIRE_R, joy: JOY_R, shield: SHIELD_BTN_R, kit: KIT_R, grenade: GRENADE_BTN_R, k: 1 };
+      : {
+          fire: FIRE_R * fit,
+          joy: JOY_R * fit,
+          shield: SHIELD_BTN_R * fit,
+          kit: KIT_R * fit,
+          grenade: GRENADE_BTN_R * fit,
+          k: fit,
+        };
     const c = local ? null : this.opts.controls;
     const s = (id: keyof ControlsLayout) => (c ? clamp(c[id].scale, 0.6, 1.8) : 1);
     return {
@@ -4829,14 +4879,18 @@ export class Game {
     // dos dois e cura à esquerda do tiro, com respiro de
     // verdade entre todos os círculos e os rótulos
     const sz = this.controlSizes();
+    // b20270102-2: respiros encolhem junto com os botões
+    // (controlFit) pra o conjunto inteiro caber na faixa
+    // abaixo da arena, sem mudar a arrumação
+    const fit = this.controlFit();
     const joyX = sz.joy + 8;
     const fireX = this.W - (sz.fire + 14);
-    const baseY = this.H - (sz.joy + 14);
-    const shieldY = baseY - (sz.fire + sz.shield + 58);
-    const grenadeX = fireX - (sz.fire + sz.grenade + 42);
-    const grenadeY = baseY - (sz.fire + 48);
-    const kitX = fireX - (sz.fire + sz.kit + 44);
-    const kitY = baseY + 10;
+    const baseY = this.H - (sz.joy + 14 * fit);
+    const shieldY = baseY - (sz.fire + sz.shield + 58 * fit);
+    const grenadeX = fireX - (sz.fire + sz.grenade + 42 * fit);
+    const grenadeY = baseY - (sz.fire + 48 * fit);
+    const kitX = fireX - (sz.fire + sz.kit + 44 * fit);
+    const kitY = baseY + 10 * fit;
     if (local && p === this.opp) {
       // mesmo conjunto girado 180° pra ponta de cima, com a
       // fileira de cima logo abaixo do placar (HUD_SPACE)
@@ -15093,21 +15147,27 @@ export class Game {
     }
   }
 
-  // escala da arena deixando a faixa do topo (HUD_SPACE) livre pra
-  // barrinha de nomes/placar: em celular alto a arena já cabia com
-  // sobra e nada muda; em tela baixa ela encolhe um pouco em vez de
-  // ficar atrás dos nomes
-  private arenaScale() {
-    return Math.min(this.W / AW, Math.max(200, this.H - HUD_SPACE * 2) / AH);
-  }
-
-  // onde e em que tamanho a arena é desenhada. Robô/online: escala
-  // única, arena inteira cabendo na tela (como sempre). Mesmo
-  // celular: a arena estica até encostar nas bordas — largura toda
-  // e altura toda abaixo da barrinha do placar, sem sobra embaixo —
-  // porque com a escala única ela ficava pequena demais pros dois.
-  // O esticamento tem teto (30%): em tela muito alta ou deitada ela
-  // para de deformar e só centraliza o que sobrar.
+  // onde e em que tamanho a arena é desenhada.
+  // b20270102-2 (dono: "Ficou muito pequeno" + foto de
+  // referência "Assim"): Robô/Duo/online em tela em pé —
+  // arena LARGA igual à foto, quase de borda a borda
+  // (6px de respiro de cada lado pro chão claro do tema
+  // aparecer), encostada logo abaixo da barrinha do
+  // placar (ARENA_TOP) e terminando a ~76% da altura da
+  // tela; a faixa de baixo (24%) é só pros botões, todos
+  // fora da arena (o conjunto encolhe junto em tela mais
+  // baixa, ver controlFit). A arena estica na largura pra
+  // ocupar a tela igual à foto em vez de encolher no meio
+  // com faixa larga dos lados. Tela deitada (largura
+  // maior que a altura) mantém a arena centralizada de
+  // antes, senão ela encolhia demais. Mesmo celular: a
+  // arena estica
+  // até encostar nas bordas — largura toda e altura toda
+  // abaixo da barrinha do placar, sem sobra embaixo —
+  // porque com a escala única ela ficava pequena demais
+  // pros dois. O esticamento tem teto (30%): em tela
+  // muito alta ou deitada ela para de deformar e só
+  // centraliza o que sobrar.
   private arenaView() {
     if (this.expanded) {
       // expandido: arena encostando nas bordas (largura e altura
@@ -15123,8 +15183,32 @@ export class Game {
       };
     }
     if (this.opts.mode !== "local") {
-      const s = this.arenaScale();
-      return { sx: s, sy: s, cx: this.W / 2, cy: this.H / 2 };
+      if (this.W >= this.H) {
+        const s = Math.min(
+          this.W / AW,
+          Math.max(200, this.H - HUD_SPACE * 2) / AH,
+        );
+        return { sx: s, sy: s, cx: this.W / 2, cy: this.H / 2 };
+      }
+      // b20270102-2: largura quase de borda a borda e
+      // fundo da arena a ~76% da altura, entre as linhas
+      // verdes que o dono desenhou na foto
+      // o dono mandou — sem travar a largura na altura
+      // (era isso que deixava a arena pequena no meio, com
+      // areia sobrando dos lados, na -1). Os botões padrão
+      // cabem na faixa de baixo porque encolhem junto
+      // (controlFit: topo do escudo ~8px abaixo do fundo
+      // da arena); layout salvo do editor é escolha do
+      // dono e continua valendo onde ele pôs.
+      const sx = (this.W - 12) / AW;
+      const availH = Math.max(120, this.H * ARENA_BOTTOM_FRAC - ARENA_TOP);
+      const sy = availH / AH;
+      return {
+        sx,
+        sy,
+        cx: this.W / 2,
+        cy: ARENA_TOP + (AH * sy) / 2,
+      };
     }
     const availH = Math.max(200, this.H - HUD_SPACE);
     const base = Math.min(this.W / AW, availH / AH);
@@ -15811,33 +15895,106 @@ export class Game {
     const apoc = this.arena === "pos-apocalipse";
     const port = this.arena === "porto-pirata";
     const base = this.arena === "classica";
+    // b20270102-1: em volta da arena fica o chão CLARO do
+    // tema de cada arena, sem escuro atrapalhando (dono
+    // aprovou a prévia com areia clara em volta e os
+    // botões fora da arena nessa faixa)
     const g = ctx.createLinearGradient(0, 0, 0, H);
     if (apoc) {
-      // céu alaranjado de fim do mundo: laranja queimado em cima,
-      // escurecendo pra fumaça embaixo
-      g.addColorStop(0, "#7c2d12");
-      g.addColorStop(0.32, "#431407");
-      g.addColorStop(0.62, "#1c100a");
-      g.addColorStop(1, "#120b08");
+      // poeira e cinza clara da cidade destruída
+      g.addColorStop(0, "#d8c3a5");
+      g.addColorStop(0.5, "#c3a982");
+      g.addColorStop(1, "#ab8d68");
     } else if (port) {
-      // noite no porto: azul profundo em cima, teal no
-      // horizonte e reflexo dourado embaixo
-      g.addColorStop(0, "#06182e");
-      g.addColorStop(0.34, "#0b2c4c");
-      g.addColorStop(0.62, "#11456e");
-      g.addColorStop(1, "#071c30");
+      // água clara do porto em volta do navio
+      g.addColorStop(0, "#a8d8ec");
+      g.addColorStop(0.5, "#7fbcd9");
+      g.addColorStop(1, "#5da3c6");
     } else if (base) {
-      // entardecer no deserto em volta da base no deserto
-      g.addColorStop(0, "#4a2c1a");
-      g.addColorStop(0.5, "#33200f");
-      g.addColorStop(1, "#241708");
+      // areia clara do deserto em volta da base
+      g.addColorStop(0, "#f2d7ab");
+      g.addColorStop(0.5, "#e7c28c");
+      g.addColorStop(1, "#dbab72");
     } else {
-      g.addColorStop(0, "#141b36");
-      g.addColorStop(0.5, "#0b1020");
-      g.addColorStop(1, "#101a30");
+      // chão de terra clara do ferro-velho
+      g.addColorStop(0, "#d9cdb4");
+      g.addColorStop(0.5, "#c2b294");
+      g.addColorStop(1, "#a89474");
     }
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
+    // textura leve do chão em volta (pedrinhas/poeira na
+    // terra e na areia, ondinhas na água do porto), tudo
+    // com semente e só na camada parada em cache — a
+    // arena cobre o meio e sobra nas margens e na faixa
+    // dos botões, igual à prévia
+    {
+      const rndGround = seededRand(
+        apoc ? 777 : port ? 888 : base ? 999 : 555,
+      );
+      if (port) {
+        ctx.strokeStyle = "rgba(255,255,255,.35)";
+        ctx.lineWidth = 2;
+        ctx.lineCap = "round";
+        for (let i = 0; i < 90; i++) {
+          const wx = rndGround() * W;
+          const wy = rndGround() * H;
+          const wl = 12 + rndGround() * 26;
+          ctx.beginPath();
+          ctx.moveTo(wx - wl / 2, wy);
+          ctx.quadraticCurveTo(wx, wy - 3 - rndGround() * 3, wx + wl / 2, wy);
+          ctx.stroke();
+        }
+      } else {
+        for (let i = 0; i < 300; i++) {
+          const px = rndGround() * W;
+          const py = rndGround() * H;
+          const pr = 0.8 + rndGround() * 2.4;
+          ctx.fillStyle =
+            rndGround() < 0.5
+              ? "rgba(101,72,40,.16)"
+              : "rgba(255,246,224,.28)";
+          ctx.beginPath();
+          ctx.arc(px, py, pr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // pedrinhas maiores espalhadas
+        for (let i = 0; i < 42; i++) {
+          const px = rndGround() * W;
+          const py = rndGround() * H;
+          const pr = 2.5 + rndGround() * 5;
+          ctx.fillStyle = "rgba(120,92,58,.30)";
+          ctx.beginPath();
+          ctx.ellipse(px, py, pr, pr * 0.62, rndGround() * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255,240,210,.35)";
+          ctx.beginPath();
+          ctx.ellipse(px - pr * 0.25, py - pr * 0.3, pr * 0.55, pr * 0.3, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // matinhos secos (deserto e apocalipse)
+        if (base || apoc) {
+          ctx.strokeStyle = "rgba(146,110,52,.55)";
+          ctx.lineWidth = 1.4;
+          ctx.lineCap = "round";
+          for (let i = 0; i < 46; i++) {
+            const px = rndGround() * W;
+            const py = rndGround() * H;
+            for (let b = -2; b <= 2; b++) {
+              ctx.beginPath();
+              ctx.moveTo(px, py);
+              ctx.quadraticCurveTo(
+                px + b * 2.4,
+                py - 5 - rndGround() * 4,
+                px + b * 4.2,
+                py - 8 - rndGround() * 6,
+              );
+              ctx.stroke();
+            }
+          }
+        }
+      }
+    }
     if (apoc) {
       // sol baixo e esfumaçado + silhueta de prédios destruídos no
       // horizonte (atrás da arena, aparece nas margens da tela)
@@ -15848,7 +16005,7 @@ export class Game {
       ctx.fillStyle = sun;
       ctx.fillRect(0, 0, W, H);
       const rndSky = seededRand(31337);
-      ctx.fillStyle = "rgba(16,9,6,.92)";
+      ctx.fillStyle = "rgba(104,78,56,.50)";
       let sx = -10;
       while (sx < W + 10) {
         const bw2 = 26 + rndSky() * 54;
@@ -15866,10 +16023,10 @@ export class Game {
         for (let i = 0; i < 7; i++) {
           const wx = sx + 4 + rndSky() * (bw2 - 9);
           const wy = H * 0.24 - bh2 + 6 + rndSky() * Math.max(8, bh2 - 14);
-          ctx.fillStyle = rndSky() < 0.16 ? "rgba(255,150,50,.9)" : "rgba(255,214,170,.14)";
+          ctx.fillStyle = rndSky() < 0.16 ? "rgba(255,150,50,.9)" : "rgba(70,50,32,.35)";
           ctx.fillRect(wx, wy, 3.5, 5);
         }
-        ctx.fillStyle = "rgba(16,9,6,.92)";
+        ctx.fillStyle = "rgba(104,78,56,.50)";
         sx += bw2 + 3 + rndSky() * 16;
       }
     }
@@ -15893,7 +16050,7 @@ export class Game {
       ctx.fill();
       // navios ancorados ao fundo: casco, mastros e velas
       const rndShip = seededRand(424);
-      ctx.fillStyle = "rgba(6,18,34,.92)";
+      ctx.fillStyle = "rgba(24,78,112,.50)";
       let mx = -30;
       while (mx < W + 30) {
         const sw = 90 + rndShip() * 110;
@@ -15928,9 +16085,30 @@ export class Game {
         ctx.arc(mx + sw * 0.2, baseY - 10, 2.4, 0, Math.PI * 2);
         ctx.arc(mx + sw * 0.8, baseY - 10, 2.4, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "rgba(6,18,34,.92)";
+        ctx.fillStyle = "rgba(24,78,112,.50)";
         mx += sw + 26 + rndShip() * 60;
       }
+    }
+    // sombra e moldura da arena sobre o chão claro em
+    // volta (b20270102-1): a arena menor e mais pra cima
+    // se destaca do fundo igual à prévia aprovada
+    {
+      const v0 = this.arenaView();
+      const ax = v0.cx - (AW * v0.sx) / 2;
+      const ay = v0.cy - (AH * v0.sy) / 2;
+      const aw = AW * v0.sx;
+      const ah = AH * v0.sy;
+      ctx.fillStyle = "rgba(74,48,20,.32)";
+      this.roundRect(ax + 3, ay + 9, aw, ah, 16);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,250,238,.55)";
+      ctx.lineWidth = 3;
+      this.roundRect(ax - 1.5, ay - 1.5, aw + 3, ah + 3, 16);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(96,64,32,.40)";
+      ctx.lineWidth = 1.5;
+      this.roundRect(ax - 3.5, ay - 3.5, aw + 7, ah + 7, 18);
+      ctx.stroke();
     }
     ctx.save();
     const v = this.arenaView();
@@ -16847,11 +17025,20 @@ export class Game {
       this.renderStaticLayer();
     }
     // o fundo em cache cobre a tela inteira: pintar a tela
-    // toda de escuro antes dele era um fill de tela cheia à
-    // toa por quadro. Só pinta quando não há cache ou quando
-    // a tremida desloca o fundo e sobra borda pra cobrir.
+    // toda antes dele era um fill de tela cheia à toa por
+    // quadro. Só pinta quando não há cache ou quando a
+    // tremida desloca o fundo e sobra borda pra cobrir —
+    // no tom claro do chão em volta da arena (b20270102-1),
+    // pra borda da tremida não piscar escura
     if (!this.bgCanvas || this.shake > 0) {
-      ctx.fillStyle = "#0b1020";
+      ctx.fillStyle =
+        this.arena === "pos-apocalipse"
+          ? "#c3a982"
+          : this.arena === "porto-pirata"
+            ? "#7fbcd9"
+            : this.arena === "classica"
+              ? "#e7c28c"
+              : "#c2b294";
       ctx.fillRect(0, 0, W, H);
     }
     // tremida alinhada ao pixel físico da tela: deslocar o
