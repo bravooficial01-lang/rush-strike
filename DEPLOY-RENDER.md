@@ -1162,3 +1162,38 @@ build do Render quebra por asset faltando. Nunca enviar
 `package.json`/`bun.lock`/`sdk/` daqui. Conferir SHA no repo,
 Manual Deploy do dono e só dizer que atualizou com /health,
 buildInfo e rodapé em b20270101-40.
+
+## b20270101-41 a b20270101-51 — personagens novos, Coragem inteiro, sem Rei Julien (publicar)
+
+Rodadas aprovadas pelo dono em prévia depois da b20270101-40
+(última publicada no GitHub): personagens ~20% menores na
+partida e botões mais separados (b41/b42); personagens novos
+liberados desde o começo — Alien cinza, Tung Tung sem
+taco/escudo, Homer, Peter, Kick e Coragem, frente/lado/costas
+por sprite com sombra embaixo de todos (b43); remoções a
+pedido do dono (b44/b45 e o Rei Julien na b51 — ficam 8
+personagens: Alien, Tung Tung, Homer, Peter, Kick, Coragem,
+Cão Brian na Platina e Bebê Stive no Diamante); Coragem
+refeito inteiro com olhões e nariz, sem a bola rosa, com os
+desenhos embutidos no código em `client/src/coragem-sprites.ts`
+(b46-b48); vista por cima da cabeça testada na b49 e
+DESLIGADA na b50 a pedido do dono ("deixaCOMO TAVA") — vale o
+sprite frente/lado/costas de antes. Marcador b20270101-51 nos
+três lugares (App.tsx, actions.ts e o `/health` do
+`server/src/index.ts` do repo). Sem migração nova (drizzle até
+0051); conta/rank/XP/dano/músicas/gemido intactos; v1.0
+visível igual.
+
+ATENÇÃO assets: os sprites/cartões webp novos (Alien, Tung
+Tung, Homer, Peter, Kick, cartão do Coragem e os de Bebê
+Stive/Cão Brian) não sobem como binário pelo envio de
+snapshot (só texto). No repo eles vão como módulos de texto
+`client/src/assets/*-data.ts` (data URI do webp aprovado) e o
+`client/src/game.ts`/`client/src/App.tsx` do repo importam
+desses módulos. No espaço da Muse os webp continuam em
+`client/src/assets/*.webp` e o código importa deles. Todo
+envio futuro precisa repetir essa troca no staging, senão o
+build do Render quebra por asset faltando. Nunca enviar
+`package.json`/`bun.lock`/`sdk/` daqui. Conferir SHA no repo,
+Manual Deploy do dono e só dizer que atualizou com /health,
+buildInfo e rodapé em b20270101-51.

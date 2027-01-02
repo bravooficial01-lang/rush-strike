@@ -53,6 +53,12 @@ import menuWallpaper from "./assets/menu-wallpaper.webp";
 import menuHero from "./assets/menu-hero.webp";
 import { bebeStiveImg } from "./bebe-stive-art";
 import { caoBrianImg } from "./cao-brian-art";
+import alienCard from "./assets/alien-card-data";
+import tungtungCard from "./assets/tung-tung-card-data";
+import homerCard from "./assets/homer-card-data";
+import peterCard from "./assets/peter-card-data";
+import kickCard from "./assets/kick-card-data";
+import coragemCard from "./assets/coragem-card-data";
 
 const FIELDS = actionFields<typeof Actions>();
 // marcador visível da versão no menu: num print dá pra saber
@@ -1312,13 +1318,140 @@ const FIELDS = actionFields<typeof Actions>();
 // dos botões. Outros modos, conta, rank, músicas e gemido
 // intactos; sem migração nova. Prévia do X1 Local pra
 // aprovação do dono antes de publicar fora.
+// b20270101-41 (dono: "Deixa os personagens menor" +
+// melhorar qualidade gráfica/personagens nítidos sem
+// pesar): Cão Brian e Bebê Stive ~20% menores na partida
+// em todos os modos — corpo, perninhas andando, braços,
+// arma, sombra, anel da base e barrinha de vida encolhem
+// juntos; área de acerto, dano, velocidade, escudo, conta,
+// rank e XP intactos, e a tela Personagens não muda.
+// Nitidez sem pesar: o sprite aprovado (420px) é
+// pré-reduzido em degraus uma vez só e fica em cache perto
+// do tamanho da tela, em vez de encolher de qualquer jeito
+// a cada quadro (borda firme, sem tremer, menos memória);
+// brilho da arma entrou no alívio adaptativo.
+// Sem migração nova.
+// Desempenho no celular fraco (mesma b20270101-41, dono:
+// "desempenho muito ruim, FPS estável sem perder
+// qualidade visual principal"): a adaptativa percebe e
+// alivia bem mais rápido (~1s, vários degraus de uma vez
+// quando tá feio), o alívio fica lembrado no aparelho por
+// modo gráfico/tela pra próxima partida já nascer estável
+// (qualidade principal — resolução, arena e personagem
+// nítido — continua, quem sai primeiro é efeito), perninha
+// recortada desenhando ~10x menos pixel, nome do HUD
+// medido uma vez só, rótulo de botão sem sombra borrada,
+// luz do personagem em sprite cacheado e teto de
+// subpassos pra queda de FPS não virar espiral.
+// Prévia da partida pra aprovação do dono antes de
+// publicar fora.
+// b20270101-42 (dono vendo a prévia da b41: "Deixa o botão
+// na posição que tava" / "botões muito juntos, voltar
+// posição que tava mais separados"): botões da partida bem
+// mais espalhados em todos os modos — escudo bem acima do
+// tiro, granada na diagonal longe e cura à esquerda do
+// tiro, com respiro entre círculos e rótulos; no X1 Local
+// os dois conjuntos também afastaram, e layout salvo antigo
+// com botões colados é afastado na partida (desenho e toque
+// na mesma posição). Tamanho dos botões, personagens
+// menores, qualidade, desempenho, conta, rank, músicas e
+// gemido intactos; sem migração nova. Prévia pra aprovação
+// do dono antes de publicar fora.
 const GAME_VERSION = "v1.0";
 // código interno do build, discreto no rodapé da entrada:
 // prova qual versão o celular tá rodando (a mostrada
 // continua v1.0). Tem que bater com o buildInfo do servidor
 // — se o rodapé não mostra este código, o link ainda tá na
 // versão antiga. Ver BUILD_MARKER em server/src/actions.ts.
-const BUILD_MARKER = "b20270101-40";
+// b20270101-43 (dono: "Coloca" o Alien cinza, e depois
+// Tung Tung sem taco/escudo, Homer, Peter, Rei Julien,
+// Pinguim, Bob Esponja, Pica-Pau, Bart, Lisa, Marge, Kick,
+// Mike, Coragem, Patolino, Tom, Jerry e Gato de Botas; "colocar sombra
+// embaixo personagens todos"; "prévia todos"): 18
+// personagens novos COMUM liberados desde o começo, com
+// frente/lado/costas dos turnarounds que ele mandou,
+// braços segurando a arma equipada e sombra de contato
+// embaixo de todos na partida. Cão Brian (RARA, Platina) e
+// Bebê Stive (ÉPICA, Diamante) como estavam; botões
+// separados, desempenho, conta, rank, músicas e gemido
+// intactos. Prévia pra aprovação do dono antes de
+// publicar fora.
+// b20270101-44 (dono: "Remover o pinging l [Pinguim], o
+// bob esponja, Bart, o pica pau, marge, lisa"): os seis
+// saem da tela Personagens, da escolha do bot, do Duo, do
+// sorteio dos bots e da partida (sprites e cartões fora do
+// jogo); quem tinha um deles equipado cai pra um dos que
+// ficaram, sem mexer em conta, patente, pontos nem XP.
+// Ficam 14 personagens. Na mesma build, correção do
+// print do dono ("tá bugado não tá aparecendo o
+// personagem"): sprite bem maior na partida com contorno
+// escuro separando do chão, barra de vida acompanhando e
+// trava pra sprite ainda não decodificado nunca guardar
+// desenho em branco no cache — todos aparecem, corpo e
+// não só sombra/arma. Prévia pra aprovação do dono antes
+// de publicar fora.
+// b20270101-45 (dono: "Remover o tom e jerry", "Remover
+// também Gato de Botas e Patolino", "Remover também
+// Mike" e por fim "Apagar Tom Jerry sim. Ajeitar Kick
+// Coragem. Remover Gato Patolino Mike Tom Jerry"): os
+// cinco saem da tela Personagens, da escolha do bot, do
+// Duo, do sorteio dos bots e da partida (sprites e
+// cartões fora do jogo). Quem tinha um dos removidos
+// equipado cai pra um dos que ficaram, sem mexer em
+// conta, patente, pontos nem XP. Ficam 9 personagens.
+// Kick e Coragem ajeitados aparecendo na partida (ver
+// game.ts). Prévia pra aprovação do dono antes de
+// publicar fora.
+// b20270101-46 (dono: "Ajeita o coragem"): o desenho do
+// Coragem na partida foi refeito — de frente o corpo era
+// uma bola rosa sem contorno tampando boca e pernas, de
+// lado tinha um buraco retangular cortando peito e
+// barriga e de costas sobrava um pedaço de braço/arma.
+// Agora frente/lado/costas mostram o cachorro rosa
+// inteiro, com contorno, barriguinha, mancha preta e
+// perninhas, segurando a arma equipada igual aos outros.
+// Prévia pra aprovação do dono antes de publicar fora.
+// b20270101-47 (dono com print: Coragem ainda bugado,
+// bola rosa na partida): a trava de decodificação do
+// sprite não segura mais pra sempre no celular fraco
+// (abre pelo load/prazo e tenta de novo se o arquivo
+// falhar; a trava de pixel continua barrando desenho
+// pela metade) e o desenho reserva do Coragem virou o
+// Coragem de verdade (orelhas, olhões, nariz marrom,
+// sorriso de dentes, mancha preta e pezinhos rosa).
+// Prévia pra aprovação do dono antes de publicar fora.
+// b20270101-48 (dono com print: na partida o Coragem
+// ainda era bola rosa sem rosto; no print bom ele aparece
+// inteiro): os três desenhos do Coragem vão embutidos no
+// código do jogo (data URI menor, decodifica rápido), sem
+// depender de buscar arquivo separado nem de cache velho
+// — entra na partida inteiro, igual ao print bom, junto
+// da trava e do reserva da -47. Prévia pra aprovação do
+// dono antes de publicar fora.
+// b20270101-49 (dono aprovou as prévias do Coragem e do
+// Cão Brian por cima da cabeça e pediu "faz assim em
+// todos se eu não gosta deixa como tava"): os 9
+// personagens na partida viram o topo da cabeça bem
+// grande, orelhas/capacete/coroa pros lados, corpinho
+// atrás, pezinhos alternando e arma na diagonal do lado
+// da cabeça girando com a mira. Reversível pela chave
+// TOP_HEAD_VIEW no game.ts: desligou, volta o desenho
+// de antes exatamente como tava. Prévia pra aprovação
+// do dono antes de publicar fora.
+// b20270101-50 (dono viu a prévia e disse "(deixaCOMO
+// TAVA)"): vista por cima da cabeça DESLIGADA — os 9
+// personagens voltam exatamente como tavam na -48
+// (sprite frente/lado/costas, Coragem inteiro). Nada
+// mais muda: conta, patente, pontos e XP intactos.
+// Prévia pra aprovação do dono antes de publicar fora.
+// b20270101-51 (dono: "Tira o rei julie"): o Rei Julien
+// sai da tela Personagens, da escolha do bot, do Duo, do
+// sorteio dos bots e da partida (sprites e cartão fora do
+// jogo). Quem tinha ele equipado cai pra um dos que
+// ficaram, sem mexer em conta, patente, pontos nem XP.
+// Ficam 8 personagens. Prévia pra aprovação do dono antes
+// de publicar fora.
+const BUILD_MARKER = "b20270101-51";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)
@@ -1338,7 +1471,7 @@ import {
 } from "./arena-art";
 import {
   Game,
-  MATCH_EMOJIS, normalizeArenaId,
+  MATCH_EMOJIS, isSpriteCharacter, normalizeArenaId,
   playPointsCountSound,
   preloadMatchMusic,
   preloadMenuMusic,
@@ -1413,7 +1546,15 @@ type MenuView =
 // pra equipar: todos com a mesma vida, arma e escudo, só
 // muda o desenho, e o adversário online vê o visual que tu
 // equipou.
-type VisualId = "cao-brian" | "bebe-stive";
+type VisualId =
+  | "alien"
+  | "tung-tung"
+  | "homer"
+  | "peter"
+  | "kick"
+  | "coragem"
+  | "cao-brian"
+  | "bebe-stive";
 type VisualRarity = "COMUM" | "RARA" | "ÉPICA" | "LENDÁRIA";
 interface Visual {
   id: VisualId;
@@ -1436,6 +1577,72 @@ interface Visual {
   preview: CharacterId;
 }
 const VISUALS: Visual[] = [
+  {
+    id: "alien",
+    name: "Alien",
+    short: "Alien",
+    desc: "Cinza de cabeça grandona e olhos caídos, liberado desde o começo.",
+    rarity: "COMUM",
+    unlockPoints: 0,
+    unlockRank: null,
+    unlockWins: null,
+    preview: "alien",
+  },
+  {
+    id: "tung-tung",
+    name: "Tung Tung",
+    short: "Tung",
+    desc: "Tronco de madeira de olhos grandões, sem taco e sem escudo.",
+    rarity: "COMUM",
+    unlockPoints: 0,
+    unlockRank: null,
+    unlockWins: null,
+    preview: "tung-tung",
+  },
+  {
+    id: "homer",
+    name: "Homer",
+    short: "Homer",
+    desc: "Amarelo de camisa branca e calça azul, pronto pra partida.",
+    rarity: "COMUM",
+    unlockPoints: 0,
+    unlockRank: null,
+    unlockWins: null,
+    preview: "homer",
+  },
+  {
+    id: "peter",
+    name: "Peter",
+    short: "Peter",
+    desc: "Camisa branca, calça verde e óculos, pronto pra partida.",
+    rarity: "COMUM",
+    unlockPoints: 0,
+    unlockRank: null,
+    unlockWins: null,
+    preview: "peter",
+  },
+  {
+    id: "kick",
+    name: "Kick",
+    short: "Kick",
+    desc: "Capacete branco de faixa vermelha e luvas amarelas.",
+    rarity: "COMUM",
+    unlockPoints: 0,
+    unlockRank: null,
+    unlockWins: null,
+    preview: "kick",
+  },
+  {
+    id: "coragem",
+    name: "Coragem",
+    short: "Coragem",
+    desc: "Cachorro rosa de olhos grandões e focinho marrom.",
+    rarity: "COMUM",
+    unlockPoints: 0,
+    unlockRank: null,
+    unlockWins: null,
+    preview: "coragem",
+  },
   {
     id: "cao-brian",
     name: "Cão Brian",
@@ -1462,7 +1669,7 @@ const VISUALS: Visual[] = [
 // visuais sorteados pros bots (sem o Ninja e o Rei
 // Dourado, que são prêmio de patente alto; o bot mostra os
 // outros pra dar vontade de liberar)
-const BOT_LOOKS: CharacterId[] = ["cao-brian", "bebe-stive"];
+const BOT_LOOKS: CharacterId[] = ["alien", "tung-tung", "homer", "peter", "kick", "coragem", "cao-brian", "bebe-stive"];
 
 function visualName(id: VisualId): string {
   return VISUALS.find((v) => v.id === id)?.name ?? "Cão Brian";
@@ -1475,7 +1682,7 @@ function visualName(id: VisualId): string {
 // Ninja/Rei Dourado — são prêmio de patente do jogador.
 function loadCharacter(which: "character" | "redCharacter"): CharacterId {
   const saved = settings[which];
-  if (saved === "cao-brian" || saved === "bebe-stive") return saved;
+  if (saved && isSpriteCharacter(saved)) return saved;
   // personagem removido (ou nenhum salvo): cai pra um dos
   // dois que ficaram — azul no Cão Brian, vermelho do X1
   // Local no Bebê Stive, pra os dois lados se distinguirem.
@@ -1488,7 +1695,7 @@ function loadCharacter(which: "character" | "redCharacter"): CharacterId {
 // como personagem, vira o Soldado Bravo. O Ninja vale como
 // ele mesmo (com o Diamante ativo, pelo resolveLoadout).
 function drawnCharacter(c: CharacterId): CharacterId {
-  return c === "bebe-stive" ? c : "cao-brian";
+  return isSpriteCharacter(c) ? c : "cao-brian";
 }
 
 // a skin guardada nos ajustes do perfil: só a Dourada do
@@ -1546,7 +1753,9 @@ function resolveLoadout(
   if (character === "bebe-stive" && points >= 2900) {
     return { character: "bebe-stive", skin: "padrao" };
   }
-  if (character === "cao-brian") {
+  // personagens novos (b20270101-43) liberados desde o
+  // começo e o Cão Brian como personagem de entrada
+  if (character !== "bebe-stive" && isSpriteCharacter(character)) {
     return { character, skin: "padrao" };
   }
   return {
@@ -1568,7 +1777,9 @@ function resolveRedCharacter(
 ): CharacterId {
   const red = resolveLoadout(redCharacter, "padrao", points, wins).character;
   if (red !== blueCharacter) return red;
-  return blueCharacter === "bebe-stive" ? "cao-brian" : "bebe-stive";
+  // igual ao azul: entra o Alien (liberado desde o começo),
+  // ou o Cão Brian se o azul já for o Alien
+  return blueCharacter === "alien" ? "cao-brian" : "alien";
 }
 
 interface RoomInfo {
@@ -3870,6 +4081,12 @@ function CharacterPreview({
   const proArt: Partial<Record<CharacterId, string>> = {
     "bebe-stive": bebeStiveImg,
     "cao-brian": caoBrianImg,
+    "alien": alienCard,
+    "tung-tung": tungtungCard,
+    "homer": homerCard,
+    "peter": peterCard,
+    "kick": kickCard,
+    "coragem": coragemCard,
   };
   const art = proArt[id];
   if (art) {
@@ -3878,7 +4095,7 @@ function CharacterPreview({
         src={art}
         alt=""
         aria-hidden="true"
-        className={`${className} personagem-pro-art`}
+        className={`${className} personagem-pro-art${id === "cao-brian" || id === "bebe-stive" ? "" : " personagem-transparente-art"}`}
         draggable={false}
       />
     );
@@ -4409,6 +4626,14 @@ function BravoGame() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [weapon, setWeapon] = useState<WeaponId>(() => settings.weapon);
   const [robotWeapon, setRobotWeapon] = useState<WeaponId>("fuzil");
+  // personagem do bot no treino Contra Bot (b20270101-43,
+  // dono: "no Contra Bot escolher personagem do jogador e
+  // do bot"): "aleatorio" sorteia como antes; escolher um
+  // fixa ele no treino. Na Ranqueada Contra Bot continua
+  // sorteado, pra valer igual pra todo mundo
+  const [botCharacter, setBotCharacter] = useState<
+    CharacterId | "aleatorio"
+  >("aleatorio");
   const [redWeapon, setRedWeapon] = useState<WeaponId>(() => settings.redWeapon);
   const [menuView, setMenuView] = useState<MenuView>("home");
   // modo escolhido na fileira do lobby: o botão JOGAR grande
@@ -7670,9 +7895,15 @@ function BravoGame() {
       rankedActiveRef.current = false;
     }
     const botName = randomBotName();
-    // o Bot entra com uma skin de animal sorteada (sem a
-    // Dourada, que é prêmio do Mestre)
-    const botSkin = BOT_LOOKS[Math.floor(Math.random() * BOT_LOOKS.length)] ?? "cao-brian";
+    // personagem do Bot: no treino vale o que o jogador
+    // escolheu na tela Contra Bot (ou sorteio no
+    // "Aleatório"); na Ranqueada Contra Bot é sempre
+    // sorteado, igual pra todo mundo
+    const botSkin =
+      fallbackPoints === undefined && botCharacter !== "aleatorio"
+        ? botCharacter
+        : (BOT_LOOKS[Math.floor(Math.random() * BOT_LOOKS.length)] ??
+          "cao-brian");
     const game = new Game(canvas, {
       mode: "bot",
       localSlot: 0,
@@ -7756,7 +7987,7 @@ function BravoGame() {
     const names = new Set<string>();
     while (names.size < 3) names.add(randomBotName());
     const [allyName, foe1Name, foe2Name] = [...names] as [string, string, string];
-    const duoChars: CharacterId[] = ["cao-brian", "bebe-stive"];
+    const duoChars: CharacterId[] = ["alien", "tung-tung", "homer", "peter", "kick", "coragem", "cao-brian", "bebe-stive"];
     const pickChar = () =>
       duoChars[Math.floor(Math.random() * duoChars.length)] ?? "cao-brian";
     const allWeapons: WeaponId[] = ["fuzil", "escopeta", "p40", "mp5", "p90", "thompson"];
@@ -8561,6 +8792,94 @@ function BravoGame() {
   void effectiveSkin;
   const equippedVisualId: VisualId = effectiveCharacter as VisualId;
   const equippedId: CharacterId = effectiveCharacter;
+  // fileira de miniaturas de personagem (mesma do X1
+  // Local): usada no Contra Bot pro personagem do jogador
+  // (com cadeado da patente) e pro do bot (livre, com a
+  // opção Aleatório na frente)
+  const characterMiniRow = (
+    label: string,
+    selected: CharacterId | "aleatorio",
+    onPick: (visual: Visual) => void,
+    opts: { respectLock: boolean; allowRandom?: boolean },
+  ) => (
+    <div
+      className="character-mini-row"
+      role="group"
+      aria-label={label}
+    >
+      {opts.allowRandom && (
+        <button
+          type="button"
+          className={`character-mini${selected === "aleatorio" ? " on" : ""}`}
+          aria-pressed={selected === "aleatorio"}
+          aria-label={`${label}: Aleatório`}
+          onClick={() => {
+            unlockAudio();
+            setBotCharacter("aleatorio");
+          }}
+        >
+          {selected === "aleatorio" && (
+            <span
+              className="weapon-check character-check"
+              aria-hidden="true"
+            >
+              <LobbyIcon name="check" />
+            </span>
+          )}
+          <span className="character-mini-random" aria-hidden="true">
+            ?
+          </span>
+          <small>Aleatório</small>
+        </button>
+      )}
+      {VISUALS.map((v) => {
+        const locked =
+          opts.respectLock &&
+          !visualUnlocked(v, bestPoints, rankedWins);
+        const isSelected = selected === v.preview;
+        return (
+          <button
+            key={v.id}
+            type="button"
+            className={`character-mini${isSelected ? " on" : ""}${locked ? " locked" : ""}`}
+            aria-pressed={isSelected}
+            aria-label={
+              locked
+                ? `${label}: ${v.name}, bloqueado. Libera chegando na patente ${v.unlockRank}, com ${fmtPoints(v.unlockPoints)} pontos.`
+                : `${label}: ${v.name}`
+            }
+            onClick={() => {
+              unlockAudio();
+              if (!locked) onPick(v);
+            }}
+          >
+            {isSelected && (
+              <span
+                className="weapon-check character-check"
+                aria-hidden="true"
+              >
+                <LobbyIcon name="check" />
+              </span>
+            )}
+            <CharacterPreview
+              id={v.preview}
+              className="character-mini-img"
+            />
+            <small>
+              {locked ? (
+                <>
+                  <LobbyIcon name="cadeado" />
+                  {v.unlockRank}
+                </>
+              ) : (
+                v.short
+              )}
+            </small>
+          </button>
+        );
+      })}
+    </div>
+  );
   // voltar no meio da partida sai pelo mesmo caminho do botão
   // Sair: na ranqueada perde a derrota e mostra o aviso no menu
   exitMatchRef.current = () => {
@@ -9609,7 +9928,7 @@ function BravoGame() {
                           <button
                             key={v.id}
                             type="button"
-                            className={`character-card rarity-${rarityClass}${selected ? " on" : ""}${locked ? " locked" : ""} bebe`}
+                            className={`character-card rarity-${rarityClass}${selected ? " on" : ""}${locked ? " locked" : ""}${v.id === "bebe-stive" ? " bebe" : ""}`}
                             aria-pressed={selected}
                             aria-label={
                               locked
@@ -10103,6 +10422,20 @@ function BravoGame() {
                     </div>
                     <span className="field-label">ARMA DO BOT</span>
                     {weaponSeg(robotWeapon, setRobotWeapon, "Arma do bot", true)}
+                    <span className="field-label">SEU PERSONAGEM</span>
+                    {characterMiniRow(
+                      "Seu personagem",
+                      equippedVisualId,
+                      pickVisual,
+                      { respectLock: true },
+                    )}
+                    <span className="field-label">PERSONAGEM DO BOT</span>
+                    {characterMiniRow(
+                      "Personagem do bot",
+                      botCharacter,
+                      (v) => setBotCharacter(v.preview),
+                      { respectLock: false, allowRandom: true },
+                    )}
                     <button
                       type="button"
                       className="big ranked-play bot-play"
@@ -10753,10 +11086,12 @@ function BravoGame() {
                       gema lapidada grande brilhando, com gelo e
                       cristal azul, e o de Mestre é o banner
                       vermelho de fogo, com coroa dourada.
-                      Personagens: só o Cão Brian e o Bebê
-                      Stive. Na Platina tu libera o Cão Brian
-                      (raridade RARA) e no Diamante o Bebê
-                      Stive, tudo em Personagens, e tua arma fica
+                      Personagens: Alien, Tung Tung, Homer,
+                      Peter, Kick e Coragem já vêm
+                      liberados desde o começo. Na Platina tu
+                      libera o Cão Brian (raridade RARA) e no
+                      Diamante o Bebê Stive, tudo em
+                      Personagens, e tua arma fica
                       azul brilhante na partida; no Mestre tua
                       arma fica dourada e tu também ganha o banner vermelho
                       de fogo do Mestre — o prêmio vale enquanto tu estiver na

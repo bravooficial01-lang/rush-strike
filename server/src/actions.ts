@@ -196,7 +196,53 @@ import {
 // valendo só a senha certa; nome parecido não ganha nada.
 // Ele entra logo depois do deploy, sem compartilhar o
 // link antes, porque a janela fecha no primeiro Entrar.
-const BUILD_MARKER = "b20270101-40";
+// b20270101-43: 18 personagens novos (Alien, Tung Tung,
+// Homer, Peter, Rei Julien, Pinguim, Bob Esponja, Pica-Pau,
+// Bart, Lisa, Marge, Kick, Mike, Coragem, Patolino, Tom, Jerry e
+// Gato de Botas) liberados desde o começo no cliente e aceitos
+// aqui no snapshot online e nos ajustes salvos do perfil;
+// Cão Brian e Bebê Stive com os desbloqueios de sempre
+// (Bebê só com 2.900+ conhecidos). Conta, patente, pontos,
+// XP e Neon intactos.
+// b20270101-44 (dono mandou remover Pinguim, Bob Esponja,
+// Bart, Pica-Pau, Marge e Lisa): os seis saem de
+// KEPT_CHARACTERS, então ajuste salvo, snapshot de celular
+// antigo e sala antiga com um deles caem pro fallback na
+// normalização — nunca desenha de novo. Os ids continuam
+// nos enums só pra conta/celular antigo não quebrarem.
+// Conta, patente, pontos, XP e Neon intactos.
+// b20270101-45 (dono mandou remover Gato de Botas,
+// Patolino, Mike, Tom e Jerry): os cinco saem de
+// KEPT_CHARACTERS, então ajuste salvo, snapshot de celular
+// antigo e sala antiga com um deles caem pro fallback na
+// normalização — nunca desenha de novo. Os ids continuam
+// nos enums só pra conta/celular antigo não quebrarem.
+// Conta, patente, pontos, XP e Neon intactos.
+// b20270101-46 (dono: "Ajeita o coragem"): só o desenho
+// do Coragem no cliente (frente/lado/costas refeitos);
+// servidor, conta, patente, pontos, XP e Neon intactos.
+// b20270101-47 (dono com print: Coragem ainda bugado):
+// só o cliente (trava do sprite e desenho reserva do
+// Coragem); servidor, conta, patente, pontos, XP e Neon
+// intactos.
+// b20270101-48 (dono com print: Coragem bola rosa na
+// partida): só o cliente (desenhos do Coragem embutidos
+// no código); servidor, conta, patente, pontos, XP e
+// Neon intactos.
+// b20270101-49: vista por cima da cabeça nos 9
+// personagens, só no cliente; servidor intacto (o
+// marcador daqui ficou na -48 naquela build).
+// b20270101-50 (dono: "(deixaCOMO TAVA)"): vista por
+// cima da cabeça desligada no cliente, personagens
+// voltam como tavam na -48; servidor, conta, patente,
+// pontos, XP e Neon intactos.
+// b20270101-51 (dono: "Tira o rei julie"): o Rei Julien
+// sai de KEPT_CHARACTERS, então ajuste salvo, snapshot de
+// celular antigo e sala antiga com ele caem pro fallback
+// na normalização — nunca desenha de novo. O id continua
+// nos enums só pra conta/celular antigo não quebrarem.
+// Conta, patente, pontos, XP e Neon intactos.
+const BUILD_MARKER = "b20270101-51";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
@@ -1615,6 +1661,25 @@ const snapshotSchema = z.object({
       "robo",
       "bebe-stive",
       "cao-brian",
+      "alien",
+      "tung-tung",
+      "homer",
+      "peter",
+      "rei-julien",
+      "pinguim",
+      "bob-esponja",
+      "pica-pau",
+      "bart",
+      "lisa",
+      "marge",
+      "kick",
+      "mike",
+      "coragem",
+      "patolino",
+      "tom",
+      "jerry",
+  "gato-botas",
+      "gato-botas",
       "soldado-humano",
       "ninja",
       "dourado",
@@ -1975,21 +2040,37 @@ const SKIN_UNLOCK_WINS: Record<string, number> = {
   raposa: 10,
 };
 
-// só Cão Brian e Bebê Stive no jogo (b20270101-39: dono
-// mandou tirar o Soldado Humano — "Tira esse personagem
-// ai, soldado Humano"): personagem removido salvo na
-// conta ou vindo de celular antigo cai pra um dos dois,
+// Personagens de sprite no jogo (os novos junto do Cão
+// Brian e do Bebê Stive, liberados desde o começo;
+// Pinguim, Bob Esponja, Pica-Pau, Bart, Lisa e Marge
+// saíram na b20270101-44, Mike, Patolino, Gato de
+// Botas, Tom e Jerry na b20270101-45 e o Rei Julien na
+// b20270101-51): personagem removido salvo
+// na conta ou vindo de celular antigo cai pro fallback,
 // sem mexer em conta, patente, pontos nem XP.
 // Desbloqueios como estavam (Brian Platina, Stive
-// Diamante); abaixo da Platina o Brian é o de entrada,
-// senão quem tá começando ficava sem personagem. O id
-// antigo continua nos enums só pra conta/celular antigo
-// não quebrarem — a normalização aqui nunca devolve ele
+// Diamante); abaixo da Platina o Brian é o de entrada.
+// O id antigo continua nos enums só pra conta/celular
+// antigo não quebrarem — a normalização aqui nunca
+// devolve ele
+const KEPT_CHARACTERS = [
+  "cao-brian",
+  "bebe-stive",
+  "alien",
+  "tung-tung",
+  "homer",
+  "peter",
+  "kick",
+  "coragem",
+] as const;
+type KeptCharacter = (typeof KEPT_CHARACTERS)[number];
 function keptCharacter(
   value: string | null | undefined,
   fallback: "cao-brian" | "bebe-stive",
-): "cao-brian" | "bebe-stive" {
-  return value === "cao-brian" || value === "bebe-stive" ? value : fallback;
+): KeptCharacter {
+  return (KEPT_CHARACTERS as readonly string[]).includes(value ?? "")
+    ? (value as KeptCharacter)
+    : fallback;
 }
 
 function pruneMemoryMaps(now: number) {
@@ -5376,6 +5457,24 @@ const characterSettingSchema = z.enum([
   "robo",
   "bebe-stive",
   "cao-brian",
+  "alien",
+  "tung-tung",
+  "homer",
+  "peter",
+  "rei-julien",
+  "pinguim",
+  "bob-esponja",
+  "pica-pau",
+  "bart",
+  "lisa",
+  "marge",
+  "kick",
+  "mike",
+  "coragem",
+  "patolino",
+  "tom",
+  "jerry",
+  "gato-botas",
   "soldado-humano",
   "ninja",
   "dourado",

@@ -82,9 +82,9 @@ export function clampSpot(spot: ControlSpot): ControlSpot {
 // da granada dele. Isto só vale pro HUD padrão/editor
 // zerado: layout salvo no perfil nunca é movido por isto.
 export function defaultControlsLayout(w: number, h: number): ControlsLayout {
-  const joyX = CONTROL_BASE_R.joy + 6;
+  const joyX = CONTROL_BASE_R.joy + 8;
   const fireX = w - (CONTROL_BASE_R.fire + 14);
-  const baseY = h - (CONTROL_BASE_R.joy + 12);
+  const baseY = h - (CONTROL_BASE_R.joy + 14);
   const spot = (x: number, y: number): ControlSpot => ({
     x: clamp(x / Math.max(1, w), 0.02, 0.98),
     y: clamp(y / Math.max(1, h), 0.02, 0.98),
@@ -93,9 +93,15 @@ export function defaultControlsLayout(w: number, h: number): ControlsLayout {
   return {
     joy: spot(joyX, baseY),
     fire: spot(fireX, baseY),
-    shield: spot(fireX, baseY - (CONTROL_BASE_R.fire + CONTROL_BASE_R.shield + 22)),
-    kit: spot(fireX - (CONTROL_BASE_R.fire + 26), baseY + 14),
-    grenade: spot(fireX - (CONTROL_BASE_R.fire + 22), baseY - (CONTROL_BASE_R.fire + 18)),
+    // b20270101-42: botões bem mais separados (dono pediu
+    // voltar pra posição espalhada de antes), igual ao HUD
+    // padrão do jogo em buttonsFor
+    shield: spot(fireX, baseY - (CONTROL_BASE_R.fire + CONTROL_BASE_R.shield + 58)),
+    kit: spot(fireX - (CONTROL_BASE_R.fire + CONTROL_BASE_R.kit + 44), baseY + 10),
+    grenade: spot(
+      fireX - (CONTROL_BASE_R.fire + CONTROL_BASE_R.grenade + 42),
+      baseY - (CONTROL_BASE_R.fire + 48),
+    ),
   };
 }
 

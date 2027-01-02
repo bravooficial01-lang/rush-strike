@@ -42,11 +42,116 @@ import bebeLadoUrl from "./assets/bebe-stive-lado-data";
 import caoFrenteUrl from "./assets/cao-brian-frente-data";
 import caoCostasUrl from "./assets/cao-brian-costas-data";
 import caoLadoUrl from "./assets/cao-brian-lado-data";
+// Personagens novos aprovados pelo dono (b20270101-43,
+// com Pinguim, Bob Esponja, Pica-Pau, Bart, Lisa e Marge
+// removidos a pedido dele na b20270101-44, Mike,
+// Patolino, Gato de Botas, Tom e Jerry removidos na
+// b20270101-45 e o Rei Julien removido na b20270101-51):
+// Alien cinza, Tung Tung sem taco/escudo,
+// Homer, Peter, Kick e Coragem —
+// frente/lado/costas recortados dos turnarounds que ele
+// mandou, sem a arma/braços pendurados da arte: os braços
+// e a arma equipada são desenhados pelo jogo, igual ao
+// Cão Brian e ao Bebê Stive.
+import alienFrenteUrl from "./assets/alien-frente-data";
+import alienCostasUrl from "./assets/alien-costas-data";
+import alienLadoUrl from "./assets/alien-lado-data";
+import tungtungFrenteUrl from "./assets/tung-tung-frente-data";
+import tungtungCostasUrl from "./assets/tung-tung-costas-data";
+import tungtungLadoUrl from "./assets/tung-tung-lado-data";
+import homerFrenteUrl from "./assets/homer-frente-data";
+import homerCostasUrl from "./assets/homer-costas-data";
+import homerLadoUrl from "./assets/homer-lado-data";
+import peterFrenteUrl from "./assets/peter-frente-data";
+import peterCostasUrl from "./assets/peter-costas-data";
+import peterLadoUrl from "./assets/peter-lado-data";
+import kickFrenteUrl from "./assets/kick-frente-data";
+import kickCostasUrl from "./assets/kick-costas-data";
+import kickLadoUrl from "./assets/kick-lado-data";
+// Coragem refeito (b20270101-46, dono: "Ajeita o
+// coragem"): frente sem a bola rosa que tampava o corpo,
+// lado sem o buraco retangular no peito/barriga e costas
+// sem o pedaço de braço/arma — cachorro rosa inteiro nas
+// três vistas, arma e braços desenhados pelo jogo
+// b20270101-48: desenhos do Coragem embutidos no código
+// (data URI, ver coragem-sprites.ts) — na partida ele
+// ainda caía na bola rosa sem rosto no celular do dono,
+// então o desenho não depende mais de buscar arquivo
+import {
+  CORAGEM_FRENTE as coragemFrenteUrl,
+  CORAGEM_COSTAS as coragemCostasUrl,
+  CORAGEM_LADO as coragemLadoUrl,
+} from "./coragem-sprites";
 import type { ControlsLayout } from "./layout";
 
 // sprites do Bebê Stive carregados uma vez; enquanto não
 // chegam (primeiro quadro), o desenho em código segura o
 // lugar e o sprite assume assim que carrega
+// Sprite só entra na partida DEPOIS de decodificar por
+// inteiro (b20270101-45, dono com print: Kick e Coragem
+// "bugados não tá aparecendo eles" na partida): no
+// celular fraco o webp maior podia estar "complete" com
+// a decodificação ainda no meio — o primeiro desenho
+// saía só com parte do corpo e esse desenho incompleto
+// ficava guardado no cache a partida inteira. Agora o
+// sprite só é usado (e guardado) quando o decode()
+// termina; até lá vale o desenho reserva em código, que
+// aparece inteiro. Se o decode falhar/não existir, libera
+// e a trava de pixel abaixo continua segurando o branco.
+const decodedSprites = new WeakSet<HTMLImageElement>();
+// b20270101-47 (dono com print: Coragem ainda "bugado" —
+// bola rosa do desenho reserva a partida inteira, sem o
+// desenho de verdade): no celular fraco o decode() de
+// imagem fora da tela pode nunca resolver, e a trava da
+// -45 segurava o sprite pra sempre. Agora a trava abre
+// também pelo load + uma folga curta, por um prazo máximo
+// depois de carregado e, se a busca do arquivo falhar,
+// tenta de novo até 3x (sem cache) — quem continua
+// segurando desenho em branco/pela metade é a trava de
+// pixel em armlessSprite, que não guarda nada no cache
+// até o corpo inteiro ter pixel.
+function trackSpriteDecode(img: HTMLImageElement) {
+  const base = img.src;
+  let tries = 0;
+  const release = () => decodedSprites.add(img);
+  const arm = () => {
+    img.addEventListener(
+      "load",
+      () => {
+        window.setTimeout(release, 900);
+        if (img.decode) void img.decode().then(release).catch(release);
+      },
+      { once: true },
+    );
+    img.addEventListener(
+      "error",
+      () => {
+        if (tries >= 3) {
+          release();
+          return;
+        }
+        tries += 1;
+        window.setTimeout(() => {
+          // desenho embutido (data URI, Coragem na -48) não
+          // leva "?r=" — só arquivo buscado na rede
+          img.src = base.startsWith("data:")
+            ? base
+            : `${base}${base.includes("?") ? "&" : "?"}r=${tries}`;
+          arm();
+        }, 600 * tries);
+      },
+      { once: true },
+    );
+    if (img.complete && img.naturalWidth > 0) {
+      window.setTimeout(release, 900);
+    }
+  };
+  arm();
+  if (img.decode) void img.decode().then(release).catch(() => {});
+  window.setTimeout(() => {
+    if (img.complete && img.naturalWidth > 0) release();
+  }, 2500);
+}
 const bebeSprites: Record<"front" | "back" | "side", HTMLImageElement> = {
   front: new Image(),
   back: new Image(),
@@ -55,6 +160,9 @@ const bebeSprites: Record<"front" | "back" | "side", HTMLImageElement> = {
 bebeSprites.front.src = bebeFrenteUrl;
 bebeSprites.back.src = bebeCostasUrl;
 bebeSprites.side.src = bebeLadoUrl;
+for (const img of Object.values(bebeSprites)) {
+  trackSpriteDecode(img);
+}
 const caoSprites: Record<"front" | "back" | "side", HTMLImageElement> = {
   front: new Image(),
   back: new Image(),
@@ -63,6 +171,65 @@ const caoSprites: Record<"front" | "back" | "side", HTMLImageElement> = {
 caoSprites.front.src = caoFrenteUrl;
 caoSprites.back.src = caoCostasUrl;
 caoSprites.side.src = caoLadoUrl;
+for (const img of Object.values(caoSprites)) {
+  trackSpriteDecode(img);
+}
+
+type SpriteSet = Record<"front" | "back" | "side", HTMLImageElement>;
+function spriteSet(front: string, back: string, side: string): SpriteSet {
+  const set: SpriteSet = { front: new Image(), back: new Image(), side: new Image() };
+  set.front.src = front;
+  set.back.src = back;
+  set.side.src = side;
+  // decodifica já na abertura do jogo (b20270101-44) e
+  // só libera pra partida com a decodificação completa
+  // (b20270101-45: Kick/Coragem sumindo na partida)
+  for (const img of Object.values(set)) {
+    trackSpriteDecode(img);
+  }
+  return set;
+}
+// Geometria de cada personagem de sprite na partida: altura
+// do desenho, peito onde a arma cola, escala da arma, desvio
+// do eixo dela de costas/frente, mão do escudo de costas,
+// ombros, cores de manga/antebraço/mão, grossura do braço,
+// sola do pé levantado e cores do desenho reserva enquanto
+// o sprite carrega. Cão Brian e Bebê Stive mantêm os valores
+// que já tinham; os novos foram medidos nos turnarounds.
+type SpriteGeometry = {
+  h: number; chestY: number; weaponScale: number;
+  axisBack: number; axisFront: number; shieldX: number;
+  shoulderY: number; shoulderX: number;
+  sleeveNear: string; sleeveFar: string;
+  foreNear: string; foreFar: string;
+  handNear: string; handFar: string;
+  armNear: number; armFar: number;
+  sole: string; soleEdge: string;
+  body: string; head: string;
+};
+const SPRITE_GEOMETRY: Record<string, SpriteGeometry> = {
+  "cao-brian": { h: 62, chestY: -2, weaponScale: 0.9, axisBack: 14.5, axisFront: 5.5, shieldX: 19.5, shoulderY: -7, shoulderX: 12, sleeveNear: "#ffffff", sleeveFar: "#dbe4f0", foreNear: "#ffffff", foreFar: "#dbe4f0", handNear: "#ffffff", handFar: "#e8eef7", armNear: 4.1, armFar: 3.4, sole: "rgba(244,114,182,.55)", soleEdge: "rgba(190,24,93,.5)", body: "#ffffff", head: "#ffffff" },
+  "bebe-stive": { h: 60, chestY: 4, weaponScale: 0.88, axisBack: 20, axisFront: 7, shieldX: 25, shoulderY: 4, shoulderX: 13, sleeveNear: "#f7c948", sleeveFar: "#e0aa2e", foreNear: "#f7cfa5", foreFar: "#e8b98a", handNear: "#f7cfa5", handFar: "#eab98d", armNear: 4.1, armFar: 3.4, sole: "#eef4fd", soleEdge: "#7db3e8", body: "#e02626", head: "#f7cfa5" },
+  "alien": { h: 68, chestY: 5, weaponScale: 0.86, axisBack: 15, axisFront: 6, shieldX: 18, shoulderY: 3, shoulderX: 9, sleeveNear: "#d8dad2", sleeveFar: "#bfc2ba", foreNear: "#d8dad2", foreFar: "#bfc2ba", handNear: "#e2e3da", handFar: "#c9ccc4", armNear: 3.2, armFar: 2.7, sole: "#c9ccc4", soleEdge: "#8a8f88", body: "#d8dad2", head: "#e2e3da" },
+  "tung-tung": { h: 70, chestY: -2, weaponScale: 0.88, axisBack: 14.5, axisFront: 5.5, shieldX: 19.5, shoulderY: -7, shoulderX: 13, sleeveNear: "#e99a3f", sleeveFar: "#cf7f2e", foreNear: "#e99a3f", foreFar: "#cf7f2e", handNear: "#f0a64a", handFar: "#d98a35", armNear: 3.8, armFar: 3.2, sole: "#f2b15f", soleEdge: "#b45309", body: "#e99a3f", head: "#f0a64a" },
+  "homer": { h: 62, chestY: -4, weaponScale: 0.9, axisBack: 14.5, axisFront: 5.5, shieldX: 19.5, shoulderY: -7, shoulderX: 13, sleeveNear: "#ffffff", sleeveFar: "#dbe4f0", foreNear: "#ffd90f", foreFar: "#e6c200", handNear: "#ffd90f", handFar: "#e6c200", armNear: 4, armFar: 3.4, sole: "#2b2f36", soleEdge: "#111827", body: "#ffffff", head: "#ffd90f" },
+  "peter": { h: 62, chestY: -8, weaponScale: 0.9, axisBack: 16, axisFront: 6, shieldX: 21, shoulderY: -14, shoulderX: 15, sleeveNear: "#ffffff", sleeveFar: "#dbe4f0", foreNear: "#f2c9a7", foreFar: "#e0aa82", handNear: "#f2c9a7", handFar: "#e0aa82", armNear: 4.2, armFar: 3.6, sole: "#2b2f36", soleEdge: "#111827", body: "#ffffff", head: "#f2c9a7" },
+  "kick": { h: 62, chestY: 4, weaponScale: 0.88, axisBack: 15, axisFront: 6, shieldX: 19, shoulderY: 2, shoulderX: 12, sleeveNear: "#ffffff", sleeveFar: "#dbe4f0", foreNear: "#ffe135", foreFar: "#e6c200", handNear: "#ffe135", handFar: "#e6c200", armNear: 3.8, armFar: 3.2, sole: "#ffe135", soleEdge: "#a16207", body: "#ffffff", head: "#ffffff" },
+  "coragem": { h: 64, chestY: 2, weaponScale: 0.88, axisBack: 15, axisFront: 6, shieldX: 19, shoulderY: 0, shoulderX: 12, sleeveNear: "#e79ad7", sleeveFar: "#d67fc2", foreNear: "#e79ad7", foreFar: "#d67fc2", handNear: "#f0b2e2", handFar: "#e08fcb", armNear: 3.4, armFar: 2.9, sole: "#e79ad7", soleEdge: "#9d4edd", body: "#e79ad7", head: "#e79ad7" },
+};
+const CHARACTER_SPRITES: Record<string, SpriteSet> = {
+  "cao-brian": caoSprites,
+  "bebe-stive": bebeSprites,
+  "alien": spriteSet(alienFrenteUrl, alienCostasUrl, alienLadoUrl),
+  "tung-tung": spriteSet(tungtungFrenteUrl, tungtungCostasUrl, tungtungLadoUrl),
+  "homer": spriteSet(homerFrenteUrl, homerCostasUrl, homerLadoUrl),
+  "peter": spriteSet(peterFrenteUrl, peterCostasUrl, peterLadoUrl),
+  "kick": spriteSet(kickFrenteUrl, kickCostasUrl, kickLadoUrl),
+  "coragem": spriteSet(coragemFrenteUrl, coragemCostasUrl, coragemLadoUrl),
+};
+export function isSpriteCharacter(id: CharacterId): boolean {
+  return id in SPRITE_GEOMETRY;
+}
 
 // Braços do sprite APAGADOS (b20270101-35, dono vendo o
 // vídeo: "olha o braço pra baixo, nem tá segurando a
@@ -115,6 +282,67 @@ const SPRITE_ARM_MASKS: Record<string, ArmMask[]> = {
     },
   ],
 };
+// Personagens ~20% menores NA PARTIDA (b20270101-41, dono:
+// "Deixa os personagens menor") e mais nítidos sem pesar:
+// o desenho inteiro (corpo, braços, arma, sombra e anel)
+// encolhe junto por este fator — área de acerto, dano,
+// velocidade e escudo não mudam. A nitidez vem do sprite
+// pré-reduzido em cache (ver spriteParts): o desenho
+// aprovado tem 420px de altura e era encolhido pra ~50px
+// físicos a cada quadro, o que borrava/tremia nas bordas
+// e pesava na memória do celular; reduzido uma vez só, em
+// degraus, ele desenha nítido e leve em todo quadro.
+const CHARACTER_MATCH_SCALE = 0.8;
+// Personagem de sprite BEM maior na partida
+// (b20270101-44, dono com print: "tá bugado não tá
+// aparecendo o personagem"): o desenho recortado é alto e
+// fininho (o Alien tem 183px de largura pra 420 de
+// altura), e com a escala 0.8 ele virava um fiozinho de
+// ~12px de largura na tela do celular — só sombra e arma
+// apareciam. Com 1.3 o corpo inteiro aparece (altura e
+// largura ~60% maiores), braços/arma/perninhas encolhem
+// e crescem junto na mesma proporção, e a área de acerto
+// continua a mesma de sempre.
+const SPRITE_MATCH_SCALE = 1.3;
+// Vista POR CIMA DA CABEÇA na partida (b20270101-49, dono
+// aprovou as prévias do Coragem e do Cão Brian assim e
+// pediu "faz assim em todos se eu não gosta deixa como
+// tava"): os 9 personagens viram o topo da cabeça bem
+// grande dominando o desenho, orelhas/capacete/coroa
+// pros lados, corpinho pequeno atrás, pezinhos
+// alternando atrás ao correr e a arma na diagonal do
+// lado da cabeça apontando pra mira — girando inteiro
+// com a mira, igual às prévias. REVERSÍVEL de propósito:
+// o desenho antigo (sprite frente/lado/costas) continua
+// inteiro embaixo, intocado; se o dono não gostar, é só
+// virar esta chave pra false e volta exatamente como
+// tava, sem desfazer nada.
+// b20270101-50: o dono viu a prévia e disse "(deixaCOMO
+// TAVA)" — chave DESLIGADA, os 9 personagens voltam ao
+// desenho de antes (sprite frente/lado/costas da -48,
+// Coragem inteiro com olhões e nariz). O desenho por
+// cima da cabeça continua guardado aqui embaixo,
+// desligado, sem aparecer na partida.
+const TOP_HEAD_VIEW = false;
+// Cores e tamanho do topo da cabeça de cada um dos 9
+// (head = cor base, light/shade = luz e sombra do
+// volume, body = roupa/corpo atrás da cabeça, foot =
+// pezinho que aparece atrás ao correr, rx/ry = raio da
+// cabeça no eixo da mira e de lado)
+type TopHeadSpec = {
+  head: string; light: string; shade: string;
+  body: string; foot: string; rx: number; ry: number;
+};
+const TOP_HEAD_SPECS: Record<string, TopHeadSpec> = {
+  "cao-brian": { head: "#ffffff", light: "#ffffff", shade: "#d7dee9", body: "#f4f7fb", foot: "#ffffff", rx: 19, ry: 19 },
+  "bebe-stive": { head: "#f7cfa5", light: "#ffe3c2", shade: "#e0aa7e", body: "#e02626", foot: "#dbeafe", rx: 19, ry: 23 },
+  "alien": { head: "#d8dad2", light: "#f2f3ec", shade: "#a9aca2", body: "#c9ccc4", foot: "#c9ccc4", rx: 24, ry: 16 },
+  "tung-tung": { head: "#e99a3f", light: "#f7bc72", shade: "#c97a26", body: "#cf7f2e", foot: "#e99a3f", rx: 19, ry: 19 },
+  "homer": { head: "#ffd90f", light: "#ffe95c", shade: "#e0b800", body: "#ffffff", foot: "#2b2f36", rx: 19, ry: 19 },
+  "peter": { head: "#f2c9a7", light: "#ffd9b8", shade: "#d9a87e", body: "#ffffff", foot: "#2b2f36", rx: 20, ry: 21 },
+  "kick": { head: "#ffffff", light: "#ffffff", shade: "#d7dee9", body: "#ffffff", foot: "#ffe135", rx: 20, ry: 20 },
+  "coragem": { head: "#f0a8dc", light: "#ffc4ec", shade: "#d67fc2", body: "#e79ad7", foot: "#e79ad7", rx: 19, ry: 19 },
+};
 const armlessSpriteCache = new Map<string, HTMLCanvasElement>();
 function armlessSprite(
   character: string,
@@ -125,6 +353,7 @@ function armlessSprite(
   const cached = armlessSpriteCache.get(key);
   if (cached) return cached;
   if (!img.complete || img.naturalWidth === 0) return null;
+  if (!decodedSprites.has(img)) return null;
   const w = img.naturalWidth;
   const h = img.naturalHeight;
   const canvas = document.createElement("canvas");
@@ -133,6 +362,32 @@ function armlessSprite(
   const c = canvas.getContext("2d");
   if (!c) return null;
   c.drawImage(img, 0, 0);
+  // trava anti-invisível (b20270101-44): se o desenho
+  // ainda não decodificou no celular, o drawImage sai em
+  // branco mesmo com complete/naturalWidth ok — guardar
+  // esse branco no cache deixava o personagem invisível
+  // a partida inteira (só sombra/arma). Sem pixel opaco,
+  // não guarda nada: vale o desenho reserva em código e
+  // tenta de novo no próximo quadro, até o sprite chegar
+  try {
+    const px = c.getImageData(0, 0, w, h).data;
+    // exige pixel opaco no topo, no meio E embaixo
+    // (b20270101-45): decodificação pela metade passava
+    // no teste antigo (só "algum pixel") e guardava o
+    // personagem sem corpo no cache
+    const bands = [0, 0, 0];
+    for (let y = 0; y < h; y += 7) {
+      const band = Math.min(2, Math.floor((y / h) * 3));
+      for (let x = 0; x < w; x += 7) {
+        if ((px[(y * w + x) * 4 + 3] ?? 0) > 16) {
+          bands[band] = (bands[band] ?? 0) + 1;
+        }
+      }
+    }
+    if (!bands.every((n) => n >= 8)) return null;
+  } catch {
+    /* sem leitura de pixel: segue com o desenho */
+  }
   const masks = SPRITE_ARM_MASKS[key] ?? [];
   const trace = (poly: [number, number][]) => {
     c.beginPath();
@@ -230,6 +485,26 @@ const SPRITE_LEG_REGIONS: Record<string, SpriteLegRegion[]> = {
     { x0: 54, x1: 89, px: 72 },
   ],
   "cao-brian:side": [{ x0: 33, x1: 88, px: 63 }],
+  "alien:front": [{ x0: 22, x1: 46, px: 34 }, { x0: 56, x1: 79, px: 68 }],
+  "alien:back": [{ x0: 18, x1: 48, px: 33 }, { x0: 58, x1: 88, px: 73 }],
+  "alien:side": [{ x0: 8, x1: 57, px: 32 }],
+  "tung-tung:front": [{ x0: 17, x1: 36, px: 26 }, { x0: 62, x1: 84, px: 73 }],
+  "tung-tung:back": [{ x0: 20, x1: 39, px: 29 }, { x0: 61, x1: 82, px: 71 }],
+  "tung-tung:side": [{ x0: 23, x1: 73, px: 48 }],
+  "homer:front": [{ x0: 7, x1: 46, px: 26 }, { x0: 52, x1: 94, px: 73 }],
+  "homer:back": [{ x0: 7, x1: 48, px: 27 }, { x0: 51, x1: 95, px: 73 }],
+  "homer:side": [{ x0: 28, x1: 91, px: 60 }],
+  "peter:front": [{ x0: 9, x1: 46, px: 27 }, { x0: 52, x1: 92, px: 72 }],
+  "peter:back": [{ x0: 11, x1: 51, px: 31 }, { x0: 54, x1: 97, px: 75 }],
+  "peter:side": [{ x0: 20, x1: 90, px: 55 }],
+  "kick:front": [{ x0: 17, x1: 46, px: 31 }, { x0: 57, x1: 84, px: 70 }],
+  "kick:back": [{ x0: 14, x1: 38, px: 26 }, { x0: 40, x1: 63, px: 51 }],
+  "kick:side": [{ x0: 54, x1: 77, px: 65 }],
+  // perninhas do desenho refeito (b20270101-46): pés em
+  // ~35% e ~68% de frente, ~37% e ~80% de costas
+  "coragem:front": [{ x0: 26, x1: 44, px: 35 }, { x0: 59, x1: 77, px: 68 }],
+  "coragem:back": [{ x0: 28, x1: 46, px: 37 }, { x0: 71, x1: 89, px: 80 }],
+  "coragem:side": [{ x0: 42, x1: 83, px: 62 }],
 };
 type SpriteParts = {
   body: HTMLCanvasElement;
@@ -237,6 +512,45 @@ type SpriteParts = {
   farLeg: HTMLCanvasElement | null;
   regions: SpriteLegRegion[];
 };
+// Reduz o sprite em degraus (metade por vez, suavização
+// alta) até perto do tamanho que a tela mostra de verdade
+// (b20270101-41): encolher 420px pra ~50px num drawImage
+// só, a cada quadro, amostrarava o desenho de qualquer
+// jeito — borda borrada/tremendo ao andar e textura
+// gigante na memória. Em degraus a média dos pixels sai
+// certa (contorno firme, sem serrilha), e o resultado em
+// cache ainda fica ~3x maior que o tamanho físico na tela
+// do celular, então continua nítido em tablet/tela grande
+// desenhando bem menos pixel por quadro.
+const SPRITE_CACHE_H = 176;
+function downscaleSprite(src: HTMLCanvasElement): HTMLCanvasElement {
+  if (src.height <= SPRITE_CACHE_H) return src;
+  let current = src;
+  while (current.height > SPRITE_CACHE_H * 2) {
+    const half = document.createElement("canvas");
+    half.width = Math.max(1, Math.round(current.width / 2));
+    half.height = Math.max(1, Math.round(current.height / 2));
+    const hc = half.getContext("2d");
+    if (!hc) return current;
+    hc.imageSmoothingEnabled = true;
+    hc.imageSmoothingQuality = "high";
+    hc.drawImage(current, 0, 0, half.width, half.height);
+    current = half;
+  }
+  const targetW = Math.max(
+    1,
+    Math.round((current.width * SPRITE_CACHE_H) / current.height),
+  );
+  const out = document.createElement("canvas");
+  out.width = targetW;
+  out.height = SPRITE_CACHE_H;
+  const oc = out.getContext("2d");
+  if (!oc) return current;
+  oc.imageSmoothingEnabled = true;
+  oc.imageSmoothingQuality = "high";
+  oc.drawImage(current, 0, 0, targetW, SPRITE_CACHE_H);
+  return out;
+}
 const spritePartsCache = new Map<string, SpriteParts>();
 function spriteParts(
   character: string,
@@ -253,8 +567,8 @@ function spriteParts(
   const regions = SPRITE_LEG_REGIONS[key] ?? [];
   const copyOf = (src: HTMLCanvasElement) => {
     const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = src.width;
+    canvas.height = src.height;
     canvas.getContext("2d")?.drawImage(src, 0, 0);
     return canvas;
   };
@@ -274,22 +588,26 @@ function spriteParts(
     }
   }
   // cada perninha recortada do desenho, um pouco acima do
-  // corte pra coxa tapar o vão no apoio
+  // corte pra coxa tapar o vão no apoio. O recorte é SÓ a
+  // perna (b20270101-41): antes cada perninha era uma
+  // imagem do tamanho do corpo inteiro, quase toda
+  // transparente, desenhada a cada quadro — pixel
+  // transparente também custa no celular fraco. Recortada
+  // ela desenha ~10x menos pixel, no mesmo lugar (o
+  // drawLegs posiciona pelo recorte em % do sprite).
   const legs = regions.map((region) => {
+    const sx = (region.x0 / 100) * w;
+    const sy = (SPRITE_LEG_TOP_Y / 100) * h;
+    const sw = ((region.x1 - region.x0) / 100) * w;
+    const sh = ((100 - SPRITE_LEG_TOP_Y) / 100) * h;
     const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = Math.max(1, Math.round(sw));
+    canvas.height = Math.max(1, Math.round(sh));
     const c = canvas.getContext("2d");
     if (c) {
-      c.beginPath();
-      c.rect(
-        (region.x0 / 100) * w,
-        (SPRITE_LEG_TOP_Y / 100) * h,
-        ((region.x1 - region.x0) / 100) * w,
-        ((100 - SPRITE_LEG_TOP_Y) / 100) * h,
-      );
-      c.clip();
-      c.drawImage(base, 0, 0);
+      c.imageSmoothingEnabled = true;
+      c.imageSmoothingQuality = "high";
+      c.drawImage(base, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
     }
     return canvas;
   });
@@ -303,11 +621,62 @@ function spriteParts(
     if (fc) {
       fc.globalCompositeOperation = "source-atop";
       fc.fillStyle = "rgba(30,41,59,.38)";
-      fc.fillRect(0, 0, w, h);
+      fc.fillRect(0, 0, farLeg.width, farLeg.height);
     }
   }
-  const parts: SpriteParts = { body, legs, farLeg, regions };
+  // corpo pré-reduzido pro cache nítido (b20270101-41);
+  // as perninhas recortadas já nascem pequenas e nítidas.
+  // O alinhamento corpo/perna sai das regiões em % do
+  // sprite, então não muda um pixel; o desenho grande
+  // original sai da memória
+  // contorno escuro em volta do corpo (b20270101-45):
+  // Kick (branco) e Coragem (rosa clarinho) sumiam no
+  // chão claro da arena, parecendo que não estavam na
+  // partida. A silhueta escura atrás do desenho separa
+  // o personagem do piso em qualquer arena, sem mudar a
+  // arte; vale pra todos os sprites, no mesmo tamanho e
+  // alinhamento de sempre (o contorno nasce dentro do
+  // próprio quadro do sprite)
+  const outlinedBody = (() => {
+    const baseBody = downscaleSprite(body);
+    const out = document.createElement("canvas");
+    out.width = baseBody.width;
+    out.height = baseBody.height;
+    const oc = out.getContext("2d");
+    if (!oc) return baseBody;
+    const silhouette = document.createElement("canvas");
+    silhouette.width = baseBody.width;
+    silhouette.height = baseBody.height;
+    const sc = silhouette.getContext("2d");
+    if (!sc) return baseBody;
+    sc.drawImage(baseBody, 0, 0);
+    sc.globalCompositeOperation = "source-in";
+    sc.fillStyle = "rgba(10,14,24,.92)";
+    sc.fillRect(0, 0, silhouette.width, silhouette.height);
+    const step = Math.max(2, Math.round(baseBody.height * 0.016));
+    for (const [dx, dy] of [
+      [-step, 0],
+      [step, 0],
+      [0, -step],
+      [0, step],
+      [-step, -step],
+      [step, -step],
+      [-step, step],
+      [step, step],
+    ] as [number, number][]) {
+      oc.drawImage(silhouette, dx, dy);
+    }
+    oc.drawImage(baseBody, 0, 0);
+    return out;
+  })();
+  const parts: SpriteParts = {
+    body: outlinedBody,
+    legs,
+    farLeg,
+    regions,
+  };
   spritePartsCache.set(key, parts);
+  armlessSpriteCache.delete(key);
   return parts;
 }
 
@@ -365,6 +734,24 @@ export type CharacterId =
   | "robo"
   | "bebe-stive"
   | "cao-brian"
+  | "alien"
+  | "tung-tung"
+  | "homer"
+  | "peter"
+  | "rei-julien"
+  | "pinguim"
+  | "bob-esponja"
+  | "pica-pau"
+  | "bart"
+  | "lisa"
+  | "marge"
+  | "kick"
+  | "mike"
+  | "coragem"
+  | "patolino"
+  | "tom"
+  | "jerry"
+  | "gato-botas"
   | "soldado-humano"
   | "ninja"
   | "dourado";
@@ -378,6 +765,12 @@ export const CHARACTER_IDS: CharacterId[] = [
   "robo",
   "bebe-stive",
   "cao-brian",
+  "alien",
+  "tung-tung",
+  "homer",
+  "peter",
+  "kick",
+  "coragem",
   "soldado-humano",
   "ninja",
   "dourado",
@@ -405,21 +798,44 @@ export function isCharacterId(v: unknown): v is CharacterId {
     v === "robo" ||
     v === "bebe-stive" ||
     v === "cao-brian" ||
+    v === "alien" ||
+    v === "tung-tung" ||
+    v === "homer" ||
+    v === "peter" ||
+    v === "rei-julien" ||
+    v === "pinguim" ||
+    v === "bob-esponja" ||
+    v === "pica-pau" ||
+    v === "bart" ||
+    v === "lisa" ||
+    v === "marge" ||
+    v === "kick" ||
+    v === "mike" ||
+    v === "coragem" ||
+    v === "patolino" ||
+    v === "tom" ||
+    v === "jerry" ||
+    v === "gato-botas" ||
     v === "soldado-humano" ||
     v === "ninja" ||
     v === "dourado"
   );
 }
-// só Cão Brian e Bebê Stive no jogo (b20270101-39: dono
-// mandou tirar o Soldado Humano): personagem removido
-// salvo, sorteado ou vindo de celular antigo cai pra um
-// dos dois. O id antigo continua no tipo/enum só pra
-// conta e celular antigo não quebrarem — nunca desenha
+// Personagens de sprite no jogo (Alien, Tung Tung, Homer,
+// Peter, Kick e Coragem, junto do Cão Brian
+// e do Bebê Stive; Pinguim, Bob Esponja, Pica-Pau, Bart,
+// Lisa e Marge saíram na b20270101-44, Mike, Patolino,
+// Gato de Botas, Tom e Jerry na b20270101-45 e o Rei
+// Julien na b20270101-51): personagem
+// removido salvo,
+// sorteado ou vindo de celular antigo cai pro fallback.
+// O id antigo continua no tipo/enum só pra conta e
+// celular antigo não quebrarem — nunca desenha
 function keptCharacter(
   value: CharacterId | undefined,
   fallback: "cao-brian" | "bebe-stive",
 ): CharacterId {
-  return value === "cao-brian" || value === "bebe-stive" ? value : fallback;
+  return value && value in SPRITE_GEOMETRY ? value : fallback;
 }
 // "skin" guardada no perfil/snapshot: na tela Personagens os
 // visuais são os animais (vão no desenho, CharacterId) e a Dourada
@@ -2848,6 +3264,13 @@ export class Game {
   // atirador, era custo de preenchimento à toa — o sprite é
   // o mesmo visual com um drawImage só
   private glowSprites = new Map<string, HTMLCanvasElement>();
+  // nome do HUD já medido/encurtado (b20270101-41): medir
+  // texto e cortar letra a letra a cada quadro era CPU à
+  // toa — nome, largura da barra e selo quase nunca mudam
+  private hudLabelCache = new Map<
+    string,
+    { shown: string; size: number; width: number }
+  >();
   private bgDirty = true;
   private bgSoftDirtyAt = 0;
   private dpr = 1;
@@ -2898,6 +3321,15 @@ export class Game {
   // Sobe rápido quando o aparelho não segura o ritmo e nunca
   // desce na mesma partida (sem ficar pulando de visual).
   private perfTier = 0;
+  // razão de resolução que este aparelho já provou que
+  // segura (b20270101-41, dono: desempenho muito ruim no
+  // celular fraco): fica salva no aparelho por modo
+  // gráfico/tamanho de tela, então a próxima partida já
+  // nasce no alívio certo em vez de travar de novo até a
+  // adaptativa perceber. 1 = resolução cheia, sem alívio
+  // lembrado. A recuperação continua podendo subir a
+  // qualidade se o ritmo ficar bom de verdade.
+  private savedDprRatio = 1;
   // quantos alívios a adaptativa já aplicou nesta partida:
   // a ordem é tier 1 -> resolução -> tier 2 -> resolução...
   private degradeStep = 0;
@@ -3030,6 +3462,7 @@ export class Game {
       this.lastCount = 4;
     }
     this.bindInput();
+    this.loadPerfProfile();
     this.applyResize();
   }
 
@@ -3048,10 +3481,16 @@ export class Game {
       // Sem teto baixo de dt: se o celular cair pra 20 FPS o jogo continua
       // em velocidade normal (antes o teto de 33ms deixava tudo em câmera
       // lenta). Subpassos de até 1/60 mantêm colisão e bala estáveis.
-      const dt = Math.min(0.1, rawMs / 1000 || 0);
+      // Teto de 66ms/4 subpassos (b20270101-41): abaixo de
+      // ~15 FPS, simular o tempo todo de uma vez custava
+      // ainda mais CPU e derrubava o próximo quadro junto
+      // (espiral) — assim o jogo desacelera um tiquinho no
+      // pior momento e o FPS se recupera, em vez de travar
+      // cada vez mais. Em 20 FPS pra cima nada muda.
+      const dt = Math.min(0.066, rawMs / 1000 || 0);
       const workStart = performance.now();
       if (!this.paused) {
-        const steps = Math.max(1, Math.min(6, Math.ceil(dt / (1 / 60))));
+        const steps = Math.max(1, Math.min(4, Math.ceil(dt / (1 / 60))));
         for (let i = 0; i < steps; i++) this.update(dt / steps);
       }
       this.draw();
@@ -3105,6 +3544,15 @@ export class Game {
     if (this.opts.graphics === mode) return;
     this.opts.graphics = mode;
     this.particleScale = mode === "baixo" ? 0.5 : 1;
+    // escolha manual nova merece chance limpa: esquece o
+    // alívio lembrado deste modo (se pesar de novo, a
+    // adaptativa alivia rápido e salva outra vez)
+    this.savedDprRatio = 1;
+    try {
+      window.localStorage.removeItem(this.perfStorageKey());
+    } catch {
+      // sem armazenamento: segue só com a adaptativa
+    }
     // a escolha nova manda na resolução: o teto que a
     // adaptativa baixou na partida não segura o modo novo
     // (se pesar de novo, ela baixa outra vez sozinha)
@@ -3174,6 +3622,9 @@ export class Game {
       this.opts.graphics === "baixo"
         ? 1
         : Math.min(wanted, Math.max(1.35, native * 0.72));
+    if (this.savedDprRatio < 1 && !Number.isFinite(this.dprCap)) {
+      this.dprCap = Math.max(this.dprFloor, wanted * this.savedDprRatio);
+    }
     this.dpr = Math.min(wanted, this.dprCap);
     this.applySize();
   }
@@ -3211,6 +3662,63 @@ export class Game {
     if (this.started && !this.destroyed) this.draw();
   }
 
+  // Perfil de desempenho lembrado neste aparelho
+  // (b20270101-41): o degrau de alívio e a razão de
+  // resolução que o celular provou segurar ficam salvos
+  // por modo gráfico e tamanho de tela. Sem isso, toda
+  // partida começava em qualidade cheia, travava por
+  // alguns segundos até a adaptativa aliviar, e repetia
+  // o sofrimento na partida seguinte. Com o perfil, ela
+  // já nasce estável — e a recuperação ainda sobe a
+  // qualidade se o aparelho mostrar ritmo bom de verdade
+  // (ex.: fechou os apps pesados). Só desenho: gameplay,
+  // conta e rank não sabem disso.
+  private perfStorageKey(): string {
+    const mode = this.opts.graphics ?? "alto";
+    const bucket = `${Math.round(window.innerWidth / 20) * 20}x${Math.round(window.innerHeight / 20) * 20}`;
+    return `rushStrikePerf_${mode}_${bucket}`;
+  }
+
+  private loadPerfProfile() {
+    try {
+      const raw = window.localStorage.getItem(this.perfStorageKey());
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { tier?: unknown; ratio?: unknown };
+      const tier =
+        typeof saved.tier === "number" ? clamp(Math.round(saved.tier), 0, 2) : 0;
+      const ratio =
+        typeof saved.ratio === "number" ? clamp(saved.ratio, 0.5, 1) : 1;
+      if (tier === 0 && ratio >= 0.99) return;
+      this.perfTier = tier;
+      this.degradeStep = tier;
+      this.savedDprRatio = ratio;
+      const base = this.opts.graphics === "baixo" ? 0.5 : 1;
+      this.particleScale =
+        tier >= 2 ? Math.min(base, 0.35) : tier === 1 ? Math.min(base, 0.75) : base;
+    } catch {
+      // armazenamento indisponível/corrompido: qualidade
+      // cheia e a adaptativa cuida do resto
+    }
+  }
+
+  private savePerfProfile() {
+    try {
+      const ratio =
+        this.wantedDpr > 0 ? clamp(this.dpr / this.wantedDpr, 0.5, 1) : 1;
+      this.savedDprRatio = ratio;
+      if (this.perfTier === 0 && ratio >= 0.99) {
+        window.localStorage.removeItem(this.perfStorageKey());
+        return;
+      }
+      window.localStorage.setItem(
+        this.perfStorageKey(),
+        JSON.stringify({ tier: this.perfTier, ratio }),
+      );
+    } catch {
+      // sem armazenamento: o alívio vale só nesta partida
+    }
+  }
+
   // FPS e qualidade juntos (pedido do dono, 2026-12-29:
   // "melhora FPS e qualidade juntos, HD nítido sem borrar").
   // A versão anterior derrubava a resolução até 1,0 em ~2s
@@ -3218,11 +3726,14 @@ export class Game {
   // checagem a cada 400ms, degraus de 0,3–0,5) e nunca
   // voltava: a partida ficava borrada o tempo todo num
   // aparelho que segurava 45–55 FPS. Agora:
-  //  - os primeiros 1,5s não contam (o fundo parado é
-  //    desenhado aí e a travada inicial não é o ritmo real);
+  //  - os primeiros 0,7s não contam (o fundo parado é
+  //    desenhado aí e a travada inicial não é o ritmo real;
+  //    b20270101-41 encurtou a espera e a checagem pra
+  //    ~0,45s: celular fraco estabiliza em ~1s, não em
+  //    vários segundos de partida travando);
   //  - só alivia se o ritmo cair de verdade (média acima de
-  //    ~21ms = abaixo de ~47 FPS, ou CPU do quadro estourada
-  //    junto com frame caindo), checando a cada ~0,7s;
+  //    ~20,5ms = abaixo de ~49 FPS, ou CPU do quadro
+  //    estourada junto com frame caindo);
   //  - quem sai primeiro é efeito, não nitidez: degrau 1 sem
   //    shadowBlur do que se mexe, degrau 2 sem efeitos do
   //    Alto no que se mexe, e só depois a resolução desce —
@@ -3239,20 +3750,20 @@ export class Game {
     if (!(rawMs > 0) || rawMs > 250) return;
     if (this.phase !== "play" && this.phase !== "countdown") return;
     this.qualityClock += rawMs;
-    if (this.qualityClock < 1500) return;
-    this.frameMsEma = this.frameMsEma * 0.85 + rawMs * 0.15;
-    this.workMsEma = this.workMsEma * 0.85 + workMs * 0.15;
+    if (this.qualityClock < 700) return;
+    this.frameMsEma = this.frameMsEma * 0.8 + rawMs * 0.2;
+    this.workMsEma = this.workMsEma * 0.8 + workMs * 0.2;
     this.qualityT += rawMs;
-    if (this.qualityT < 700) return;
+    if (this.qualityT < 450) return;
     this.qualityT = 0;
     const struggling =
-      this.frameMsEma > 21 ||
-      (this.frameMsEma > 19 && this.workMsEma > 13);
+      this.frameMsEma > 20.5 ||
+      (this.frameMsEma > 18.5 && this.workMsEma > 12);
     if (!struggling) {
       // ritmo bom: acumula pra recuperar a qualidade que um
       // alívio anterior tirou (resolução primeiro)
       const good = this.frameMsEma < 17.8 && this.workMsEma < 9.5;
-      this.goodMs = good ? this.goodMs + 700 : 0;
+      this.goodMs = good ? this.goodMs + 450 : 0;
       if (
         this.goodMs >= 3000 &&
         this.qualityClock - this.lastDegradeAt > 5000
@@ -3273,15 +3784,17 @@ export class Game {
             this.particleScale + 0.25,
           );
         }
+        this.savePerfProfile();
       }
       return;
     }
     this.goodMs = 0;
     this.lastDegradeAt = this.qualityClock;
-    // aparelho bem fraco (APK/WebView sofrendo): dois
-    // degraus de uma vez pra estabilizar rápido
-    const severe = this.frameMsEma > 30 || this.workMsEma > 18;
-    const stepsToApply = severe ? 2 : 1;
+    // aparelho bem fraco (APK/WebView sofrendo): vários
+    // degraus de uma vez pra estabilizar rápido, em vez
+    // de arrastar a partida travando degrau a degrau
+    const severe = this.frameMsEma > 27 || this.workMsEma > 16;
+    const stepsToApply = severe ? 3 : 1;
     for (let n = 0; n < stepsToApply; n++) {
       const step = this.degradeStep++;
       if (step === 0) {
@@ -3300,11 +3813,14 @@ export class Game {
         // o teto pra resize nenhum ressuscitar a resolução
         // alta nesta partida (ver dprCap) — a volta pra cima
         // é só pela recuperação acima, com ritmo provado
-        this.dpr = Math.max(this.dprFloor, this.dpr - 0.15);
+        this.dpr = Math.max(this.dprFloor, this.dpr - (severe ? 0.22 : 0.15));
         this.dprCap = this.dpr;
         this.applySize();
       }
     }
+    // lembra o alívio neste aparelho: a próxima partida
+    // já nasce estável, sem travar de novo do zero
+    this.savePerfProfile();
     // médias recomeçam: o próximo degrau só sai se continuar
     // lento DEPOIS deste alívio, não pelo lag de antes dele
     this.frameMsEma = 16;
@@ -4181,11 +4697,16 @@ export class Game {
       const joyX = sz.joy + 8;
       const fireX = this.W - (sz.fire + 12);
       const baseY = this.H - (sz.fire + 16);
-      const shieldY = baseY - (sz.fire + sz.shield + 14);
-      const grenadeX = fireX - (sz.fire + sz.grenade + 12);
-      const grenadeY = baseY - (sz.fire + 24);
+      // b20270101-42 (dono: "botões muito juntos, voltar
+      // posição que tava mais separados"): respiro bem maior
+      // entre tiro/escudo/granada/cura, igual ao conjunto
+      // espalhado de antes — escudo mais pra cima, granada e
+      // cura mais pra esquerda, nenhum encostando no outro
+      const shieldY = baseY - (sz.fire + sz.shield + 42);
+      const grenadeX = fireX - (sz.fire + sz.grenade + 40);
+      const grenadeY = baseY - (sz.fire + 44);
       const kitX = grenadeX;
-      const kitY = baseY;
+      const kitY = baseY + 2;
       if (p === this.opp) {
         const topY = HUD_SPACE + sz.fire + 16;
         return {
@@ -4233,6 +4754,45 @@ export class Game {
       const shield = at("shield", sz.shield);
       const kit = at("kit", sz.kit);
       const grenade = at("grenade", sz.grenade);
+      // b20270101-42 (dono: botões muito juntos, voltar pra
+      // posição mais separada): layout salvo antigo com
+      // tiro/escudo/granada/cura colados ou um em cima do
+      // outro é afastado na partida até sobrar respiro entre
+      // eles (desenho e toque usam esta mesma posição);
+      // layout já separado não muda nada
+      const thumb = [
+        { pt: fire, r: sz.fire },
+        { pt: shield, r: sz.shield },
+        { pt: kit, r: sz.kit },
+        { pt: grenade, r: sz.grenade },
+      ];
+      for (let pass = 0; pass < 10; pass++) {
+        let moved = false;
+        for (let i = 0; i < thumb.length; i++) {
+          for (let j = i + 1; j < thumb.length; j++) {
+            const a = thumb[i];
+            const b = thumb[j];
+            if (!a || !b) continue;
+            const minD = a.r + b.r + 30;
+            let dx = b.pt.x - a.pt.x;
+            let dy = b.pt.y - a.pt.y;
+            let d = Math.hypot(dx, dy);
+            if (d >= minD) continue;
+            if (d < 0.01) { dx = 1; dy = 0; d = 1; }
+            const push = ((minD - d) / 2) * (1 / d);
+            a.pt.x -= dx * push;
+            a.pt.y -= dy * push;
+            b.pt.x += dx * push;
+            b.pt.y += dy * push;
+            moved = true;
+          }
+        }
+        for (const t of thumb) {
+          t.pt.x = clamp(t.pt.x, Math.min(t.r, this.W / 2), Math.max(this.W - t.r, this.W / 2));
+          t.pt.y = clamp(t.pt.y, Math.min(t.r, this.H / 2), Math.max(this.H - t.r, this.H / 2));
+        }
+        if (!moved) break;
+      }
       return {
         jx: joy.x, jy: joy.y,
         fx: fire.x, fy: fire.y,
@@ -4247,15 +4807,21 @@ export class Game {
     // centro da ponta fica livre pro personagem nascer e
     // andar sem botão em cima dele. Só HUD padrão — layout
     // salvo no perfil entra pelo ramo de cima.
+    // b20270101-42 (dono: "botões muito juntos, voltar
+    // posição que tava mais separados"): conjunto do polegar
+    // direito bem mais espalhado que o compacto da b31 —
+    // escudo bem acima do tiro, granada na diagonal longe
+    // dos dois e cura à esquerda do tiro, com respiro de
+    // verdade entre todos os círculos e os rótulos
     const sz = this.controlSizes();
-    const joyX = sz.joy + 6;
+    const joyX = sz.joy + 8;
     const fireX = this.W - (sz.fire + 14);
-    const baseY = this.H - (sz.joy + 12);
-    const shieldY = baseY - (sz.fire + sz.shield + 22);
-    const grenadeX = fireX - (sz.fire + 22);
-    const grenadeY = baseY - (sz.fire + 18);
-    const kitX = fireX - (sz.fire + 26);
-    const kitY = baseY + 14;
+    const baseY = this.H - (sz.joy + 14);
+    const shieldY = baseY - (sz.fire + sz.shield + 58);
+    const grenadeX = fireX - (sz.fire + sz.grenade + 42);
+    const grenadeY = baseY - (sz.fire + 48);
+    const kitX = fireX - (sz.fire + sz.kit + 44);
+    const kitY = baseY + 10;
     if (local && p === this.opp) {
       // mesmo conjunto girado 180° pra ponta de cima, com a
       // fileira de cima logo abaixo do placar (HUD_SPACE)
@@ -9029,8 +9595,8 @@ export class Game {
     const ctx = this.ctx;
     const dx = Math.cos(p.aim);
     const dy = Math.sin(p.aim);
-    const sx = p.x + dx * 47;
-    const sy = p.y + dy * 47;
+    const sx = p.x + dx * 41;
+    const sy = p.y + dy * 41;
     let dist = Infinity;
     if (dx > 0) dist = Math.min(dist, (AW - sx) / dx);
     else if (dx < 0) dist = Math.min(dist, -sx / dx);
@@ -9198,9 +9764,11 @@ export class Game {
     ctx.translate(-recoil, 0);
     if (p.reward > 0) {
       ctx.shadowColor = rewardColor;
-      ctx.shadowBlur = master
-        ? 28 + Math.sin(this.time * 6 + p.slot) * 8
-        : 14 + Math.sin(this.time * 6 + p.slot) * 5;
+      ctx.shadowBlur = this.shadowBlurFor(
+        master
+          ? 28 + Math.sin(this.time * 6 + p.slot) * 8
+          : 14 + Math.sin(this.time * 6 + p.slot) * 5,
+      );
     }
     // acabamento por visual (só desenho, mesma arma/dano):
     // Gatinho Preto leva arma metálica com contorno claro
@@ -9211,6 +9779,9 @@ export class Game {
     const blackCat = p.character === "gato-preto" && !master && !diamond;
     const robot = p.character === "robo" && !master;
     const dog = p.character === "cao-brian" && !master;
+    const alien = p.character === "alien" && !master;
+    const tung = p.character === "tung-tung" && !master;
+    const simpsons = p.character === "homer" && !master;
     if (blackCat) {
       ctx.shadowColor = "rgba(226,232,240,.95)";
       ctx.shadowBlur = this.shadowBlurFor(7);
@@ -9220,6 +9791,15 @@ export class Game {
     } else if (dog && !diamond) {
       ctx.shadowColor = "rgba(168,85,247,.9)";
       ctx.shadowBlur = this.shadowBlurFor(10);
+    } else if (alien && !diamond) {
+      ctx.shadowColor = "rgba(34,211,238,.9)";
+      ctx.shadowBlur = this.shadowBlurFor(10);
+    } else if (tung && !diamond) {
+      ctx.shadowColor = "rgba(249,115,22,.85)";
+      ctx.shadowBlur = this.shadowBlurFor(9);
+    } else if (simpsons && !diamond) {
+      ctx.shadowColor = "rgba(250,204,21,.8)";
+      ctx.shadowBlur = this.shadowBlurFor(8);
     }
     const body = master
       ? "#eab308"
@@ -9236,7 +9816,7 @@ export class Game {
       ? "#fde68a"
       : diamond
         ? "#7dd3fc"
-        : robot || dog
+        : robot || dog || alien
           ? "#67e8f9"
           : blackCat
             ? "#e2e8f0"
@@ -9260,12 +9840,16 @@ export class Game {
           ? "#0e7490"
           : dog
             ? "#7c3aed"
+            : alien
+              ? "#155e75"
+              : tung
+                ? "#b45309"
             : blackCat
               ? "#5b6b82"
               : "#92400e";
     const gloss = master
       ? "rgba(255,255,255,.5)"
-      : blackCat || robot || dog
+      : blackCat || robot || dog || alien
         ? "rgba(255,255,255,.45)"
         : "rgba(255,255,255,.22)";
     let muzzleX = 40;
@@ -9655,9 +10239,16 @@ export class Game {
     // na mesma proporção no drawTopDown. Cão Brian e os
     // outros personagens ficam como estavam, e a área de
     // acerto (p.r) não muda — é só o tamanho do desenho
+    // b20270101-41: os dois personagens ~20% menores na
+    // partida (dono: "Deixa os personagens menor") — sombra,
+    // anel e efeitos encolhem aqui pelo bodyK e o desenho
+    // inteiro encolhe no drawTopDown pelo mesmo fator
+    // sombra/anel acompanham o sprite maior da
+    // b20270101-44 (SPRITE_MATCH_SCALE): sem isso a sombra
+    // ficava pequena e deslocada dos pezinhos
     const bodyK =
       (this.opts.mode === "local" ? 1.42 : 1.24) *
-      (p.character === "bebe-stive" ? 0.86 : 1);
+      (isSpriteCharacter(p.character) ? 1.05 : CHARACTER_MATCH_SCALE);
     // prêmio de patente: Mestre = personagem bem dourado e
     // brilhando forte, com halo dourado, coroa e arma dourada;
     // Diamante = soldado normal, arma azul brilhante
@@ -9689,8 +10280,7 @@ export class Game {
     // embaixo dos pezinhos, em vez da elipse larga dos
     // outros personagens
     const dogShadow =
-      p.character === "cao-brian" ||
-      p.character === "bebe-stive" ||
+      isSpriteCharacter(p.character) ||
       p.character === "soldado-humano";
     // vermelho do X1 Local desenhado girado 180° (ver
     // drawTopDown): sombra, anel da base e barra de vida
@@ -9698,6 +10288,24 @@ export class Game {
     // (esquerda da tela), pezinhos/anel pra cima da tela
     const localOpp = this.opts.mode === "local" && p === this.opp;
     const upSign = localOpp ? -1 : 1;
+    // sombra de contato embaixo de TODOS os personagens
+    // (b20270101-43, dono: "colocar sombra embaixo
+    // personagens todos"): elipse escura colada nos pés,
+    // em qualquer modo e gráfico, encolhendo/clareando
+    // quando o passo levanta o corpo — é ela que cola o
+    // personagem no chão da arena
+    ctx.fillStyle = `rgba(10,16,30,${0.42 * (1 - air * 0.35)})`;
+    ctx.beginPath();
+    ctx.ellipse(
+      p.x,
+      p.y + upSign * (dogShadow ? 27 : 14) * bodyK,
+      (dogShadow ? 19 : 22) * bodyK * shadowScale,
+      (dogShadow ? 7 : 8.5) * bodyK * shadowScale,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
     if (dogShadow) {
       const shX =
         p.x + (this.mirrored || localOpp ? -16 : 16) * bodyK;
@@ -9893,11 +10501,7 @@ export class Game {
     // costas com a direção da corrida. No online
     // espelhado o desenho desespelha pra ficar certo na
     // tela de quem vê.
-    if (
-      p.character === "bebe-stive" ||
-      p.character === "cao-brian" ||
-      p.character === "soldado-humano"
-    ) {
+    if (isSpriteCharacter(p.character) || p.character === "soldado-humano") {
       this.drawTopDown(p, bob, blend, master, diamond);
       this.drawHealthBar(p);
       return;
@@ -10814,6 +11418,406 @@ export class Game {
     this.drawHealthBar(p);
   }
 
+  // POR CIMA DA CABEÇA (b20270101-49): desenho novo dos 9
+  // personagens na partida, do jeito das prévias que o
+  // dono aprovou (Coragem e Cão Brian): a câmera olha
+  // reto de cima, o topo da cabeça redonda domina, as
+  // orelhas/capacete/coroa saem pros lados, o corpinho
+  // pequeno aparece atrás dela, os pezinhos alternam
+  // atrás ao correr e a arma fica na diagonal do lado da
+  // cabeça, agarrada nas duas mãos, apontando pra mira.
+  // O personagem inteiro gira com a mira (frente = +x
+  // neste espaço), então de qualquer direção ele tá
+  // sempre "por cima da cabeça", sem frente/lado/costas.
+  // Só desenho: área de acerto, dano, velocidade, escudo
+  // e vida continuam os mesmos. Atrás da chave
+  // TOP_HEAD_VIEW: desligou, volta o sprite de antes.
+  private drawTopHead(
+    p: Player,
+    bob: number,
+    blend: number,
+    master: boolean,
+    diamond: boolean,
+    aimLocal: number,
+    flipFrame: boolean,
+  ) {
+    const ctx = this.ctx;
+    const cfg = SPRITE_GEOMETRY[p.character];
+    const spec = TOP_HEAD_SPECS[p.character];
+    if (!cfg || !spec) return;
+    const ink = "#20242b";
+    const ch = p.character;
+    const phase = p.runPhase;
+    const knock = p.flash > 0 ? p.flash * 16 : 0;
+    const flash = p.muzzle > 0 ? Math.min(1, p.muzzle * 7) : 0;
+    const recoil = p.muzzle > 0 ? Math.min(9, p.muzzle * 60) : 0;
+    const shieldPose = p.shieldOn && !p.dead;
+    const shieldRaw = p.shieldAngle + (flipFrame ? Math.PI : 0);
+    const shieldLocal = Math.atan2(Math.sin(shieldRaw), Math.cos(shieldRaw));
+    const shieldRel = Math.atan2(
+      Math.sin(shieldLocal - aimLocal),
+      Math.cos(shieldLocal - aimLocal),
+    );
+
+    ctx.save();
+    ctx.translate(
+      p.x + Math.cos(p.hitAngle) * knock,
+      p.y + Math.sin(p.hitAngle) * knock - bob * 0.35,
+    );
+    if (flipFrame) ctx.rotate(Math.PI);
+    ctx.rotate(aimLocal);
+    // mesmo porte geral do sprite maior (b20270101-44):
+    // cabeça de ~46px de diâmetro na tela, corpo e arma
+    // na mesma proporção das prévias aprovadas
+    const K = 1.22;
+    ctx.scale(K, K);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    type Pt = { x: number; y: number };
+    const ell = (
+      x: number, y: number, rx: number, ry: number,
+      fill: string, rot = 0, strokeW = 2,
+    ) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+      ctx.fill();
+      if (strokeW > 0) {
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = strokeW;
+        ctx.stroke();
+      }
+    };
+    const seg = (a: Pt, b: Pt, c: Pt, color: string, width: number) => {
+      for (const [col, w] of [
+        [ink, width + 1.6],
+        [color, width],
+      ] as [string, number][]) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(b.x, b.y, c.x, c.y);
+        ctx.stroke();
+      }
+    };
+
+    // rabinho atrás do corpo: Cão Brian branquinho
+    // balançando, Coragem rosa curtinho
+    if (ch === "cao-brian" || ch === "coragem") {
+      const wag = Math.sin(this.time * 9 + p.slot * 2.2) * 3 * (1 - blend) +
+        Math.sin(phase) * 4 * blend;
+      seg(
+        { x: -24, y: 0 },
+        { x: -33, y: wag * 0.6 },
+        { x: -38, y: wag },
+        ch === "cao-brian" ? "#ffffff" : "#e79ad7",
+        4.2,
+      );
+    }
+
+    // pezinhos atrás do corpo alternando ao correr: um
+    // apoia atrás empurrando o chão, o outro levanta e
+    // avança escondido embaixo do corpo — parado, os dois
+    // só espiam atrás, igual às prévias
+    for (const side of [-1, 1]) {
+      const sPhase = side < 0 ? phase : phase + Math.PI;
+      const lift = Math.max(0, Math.cos(sPhase)) * blend;
+      const fx = -25 + Math.sin(sPhase) * 6.5 * blend;
+      const fy = side * 9.5;
+      ell(fx, fy, 6.4 - lift * 0.8, 4.6 - lift * 0.5, spec.foot, side * 0.12);
+      if (lift > 0.35) {
+        ctx.globalAlpha = Math.min(1, lift * 1.3);
+        ell(fx - 1, fy, 3.6, 2.4, cfg.sole, side * 0.12, 1);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // corpinho pequeno atrás da cabeça: ombros largos de
+    // roupa aparecendo dos lados e atrás dela
+    ell(-13, 0, 14.5, 16.5, spec.body);
+    // coleira vermelha do Cão Brian abraçando atrás da
+    // cabeça, com a medalha dourada espiando no meio
+    if (ch === "cao-brian") {
+      ctx.strokeStyle = "#dc2626";
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.ellipse(-6, 0, 15.5, 16.5, 0, Math.PI * 0.62, Math.PI * 1.38);
+      ctx.stroke();
+      ell(-21.5, 0, 3.4, 3.4, "#facc15", 0, 1.4);
+    }
+    // macacão do Bebê: botões vermelhos do suspensório
+    // espiando atrás da cabeçona
+    if (ch === "bebe-stive") {
+      ell(-19, -9, 2.6, 2.6, "#facc15", 0, 1.2);
+      ell(-19, 9, 2.6, 2.6, "#facc15", 0, 1.2);
+    }
+
+    // arma na diagonal do lado da cabeça (eixo deslocado
+    // pro lado direito de quem mira), coronha atrás da
+    // borda da cabeça e cano apontando pra mira; as mãos
+    // saem dos pontos de pegada do desenho da arma
+    const gunY = 16;
+    const gunX = -15 - recoil * 0.55;
+    const weaponScale = 1.08;
+    const gripHand: Pt = { x: gunX + 7 * weaponScale, y: gunY + 3.6 };
+    const supportHand: Pt = { x: gunX + 19 * weaponScale, y: gunY + 1.8 };
+    const shieldHand: Pt = {
+      x: Math.cos(shieldRel) * 27,
+      y: Math.sin(shieldRel) * 27,
+    };
+    const supportTarget = shieldPose ? shieldHand : supportHand;
+    const gripShoulder: Pt = { x: -9, y: 13.5 };
+    const supportShoulder: Pt = { x: -9, y: -13.5 };
+    const elbowOf = (shoulder: Pt, hand: Pt, out: number): Pt => ({
+      x: (shoulder.x + hand.x) / 2 - 3.5,
+      y: (shoulder.y + hand.y) / 2 + out * 6.5 +
+        Math.sin(phase + out) * 1.1 * blend,
+    });
+    // braços dobrados agarrando a arma (o de apoio atrás
+    // da cabeça, só o antebraço espiando do outro lado);
+    // com o escudo, o apoio vai pra frente fazendo a
+    // parede e o do cabo continua na arma
+    seg(
+      supportShoulder,
+      elbowOf(supportShoulder, supportTarget, -1),
+      supportTarget,
+      cfg.sleeveFar,
+      cfg.armFar + 1.2,
+    );
+    seg(
+      gripShoulder,
+      elbowOf(gripShoulder, gripHand, 1),
+      gripHand,
+      cfg.sleeveNear,
+      cfg.armNear + 1.2,
+    );
+
+    // orelhas pros lados, atrás da cabeça: caídas e
+    // compridas no Coragem e no Cão Brian (igual às
+    // prévias), pequenininhas
+    // nos humanos e no Homer; Alien e Tung Tung sem
+    // orelha, Kick de capacete tampando tudo
+    if (ch === "coragem" || ch === "cao-brian") {
+      const ear = ch === "coragem" ? "#4a2c14" : "#2b2118";
+      for (const side of [-1, 1]) {
+        const flap = Math.sin(phase + side) * 0.14 * blend;
+        ell(-4, side * 21, 11.5, 5.2, ear, side * (0.5 + flap));
+      }
+    } else if (
+      ch === "bebe-stive" || ch === "homer" || ch === "peter"
+    ) {
+      for (const side of [-1, 1]) {
+        ell(-3, side * (spec.ry + 0.5), 4.6, 3.4, spec.head, side * 0.25);
+      }
+    }
+
+    // topo da cabeça: círculo bem grande com volume
+    // (luz de um lado, sombra do outro) e contorno firme
+    const hx = 2;
+    const grad = ctx.createRadialGradient(
+      hx - 7, -8, 4, hx, 0, spec.rx * 1.3,
+    );
+    grad.addColorStop(0, spec.light);
+    grad.addColorStop(0.55, spec.head);
+    grad.addColorStop(1, spec.shade);
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.ellipse(hx, 0, spec.rx, spec.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // brilhinho no topo, pra cabeça não ficar chapada
+    ctx.globalAlpha = 0.35;
+    ell(hx - 7, -8, 6.5, 4, "#ffffff", -0.6, 0);
+    ctx.globalAlpha = 1;
+
+    // detalhes de cada um vistos de cima, recortados
+    // dentro da cabeça quando precisam
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(hx, 0, spec.rx, spec.ry, 0, 0, Math.PI * 2);
+    ctx.clip();
+    if (ch === "kick") {
+      // capacete branco com a faixa vermelha correndo de
+      // trás pra frente pelo meio do topo
+      ctx.fillStyle = "#e02626";
+      ctx.fillRect(hx - spec.rx, -5.4, spec.rx * 2, 10.8);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(hx - spec.rx, -5.4);
+      ctx.lineTo(hx + spec.rx, -5.4);
+      ctx.moveTo(hx - spec.rx, 5.4);
+      ctx.lineTo(hx + spec.rx, 5.4);
+      ctx.stroke();
+    } else if (ch === "peter") {
+      // cabelo castanho cobrindo a metade de trás do topo
+      ctx.fillStyle = "#6b4423";
+      ctx.beginPath();
+      ctx.ellipse(hx - 13, 0, 15, spec.ry + 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (ch === "tung-tung") {
+      // topo do tronco: anéis da madeira e veios
+      ctx.strokeStyle = "rgba(146,64,14,.55)";
+      for (const r of [5.5, 10, 14.5]) {
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.ellipse(hx - 1, 0, r, r * 0.92, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ell(hx - 1, 0, 2.2, 2, "#92400e", 0, 0);
+    } else if (ch === "alien") {
+      // vinco no meio da cabeçona comprida
+      ctx.strokeStyle = "rgba(90,95,88,.5)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(hx - spec.rx + 3, 0);
+      ctx.quadraticCurveTo(hx, -2.5, hx + spec.rx - 6, 0);
+      ctx.stroke();
+    } else if (ch === "coragem") {
+      // mancha escura de um lado do topo
+      ell(hx - 8, -11, 7.5, 5.5, "rgba(74,44,20,.35)", -0.5, 0);
+    }
+    ctx.restore();
+
+    // rosto espiando na borda da frente (pra onde ele
+    // mira): narizão dos cachorros, focinho do Homer,
+    // olhões do Alien, rostinho do Kick embaixo do
+    // capacete — só a pontinha, porque a câmera tá em cima
+    if (ch === "cao-brian" || ch === "coragem") {
+      ell(hx + spec.rx - 1.5, 0, 4.4, 5.4, ch === "cao-brian" ? "#14161c" : "#2b1a12");
+      ctx.globalAlpha = 0.5;
+      ell(hx + spec.rx - 3, -2, 1.5, 1.8, "#ffffff", 0, 0);
+      ctx.globalAlpha = 1;
+    } else if (ch === "homer") {
+      ell(hx + spec.rx - 3.5, 0, 5.5, 8.5, "#f7d774");
+      // dois fiozinhos de cabelo no topo
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.7;
+      for (const off of [-3.5, 1.5]) {
+        ctx.beginPath();
+        ctx.moveTo(hx - 8, off);
+        ctx.quadraticCurveTo(hx - 3, off - 4.5, hx + 2, off - 1);
+        ctx.stroke();
+      }
+    } else if (ch === "alien") {
+      for (const side of [-1, 1]) {
+        ell(hx + spec.rx - 8, side * 7.5, 5.6, 3.4, "#20242b", side * 0.45, 0);
+        ctx.globalAlpha = 0.65;
+        ell(hx + spec.rx - 9.5, side * 6.5, 1.6, 1.1, "#ffffff", side * 0.45, 0);
+        ctx.globalAlpha = 1;
+      }
+    } else if (ch === "kick") {
+      ell(hx + spec.rx - 4, 0, 5.2, 10.5, "#f2c9a7");
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.8;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(hx + spec.rx - 6.5, side * 6.8);
+        ctx.lineTo(hx + spec.rx - 2.5, side * 4.6);
+        ctx.stroke();
+      }
+    } else if (ch === "bebe-stive") {
+      // fiozinhos de cabelo do bebê no topo da cabeçona
+      ctx.strokeStyle = "#6b4423";
+      ctx.lineWidth = 1.8;
+      for (const off of [-4, 0, 4]) {
+        ctx.beginPath();
+        ctx.moveTo(hx - 4, off);
+        ctx.quadraticCurveTo(hx + 1, off - 3.4, hx + 5, off - 0.8);
+        ctx.stroke();
+      }
+    } else if (ch === "peter") {
+      // óculos espiando na borda da frente
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.7;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(hx + spec.rx - 4.5, side * 7, 3.6, 4.6, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // arma por cima da borda da cabeça, igual às prévias,
+    // e as mãozinhas agarrando por cima dela
+    ctx.save();
+    ctx.translate(gunX, gunY);
+    ctx.scale(weaponScale, weaponScale);
+    ctx.shadowColor = "rgba(226,232,240,.85)";
+    ctx.shadowBlur = this.shadowBlurFor(3);
+    this.drawWeapon(
+      p,
+      master,
+      diamond,
+      master ? "#facc15" : "#38bdf8",
+      0,
+      this.perfTier < 2,
+    );
+    ctx.restore();
+    const handOnGun = (pt: Pt, color: string) => {
+      ell(pt.x, pt.y, 4.1, 3.2, color, 0.15, 1.5);
+      ctx.strokeStyle = "rgba(32,36,43,.55)";
+      ctx.lineWidth = 1.1;
+      for (const fo of [-2, 0, 2]) {
+        ctx.beginPath();
+        ctx.moveTo(pt.x + fo, pt.y - 2.6);
+        ctx.lineTo(pt.x + fo, pt.y + 0.6);
+        ctx.stroke();
+      }
+    };
+    handOnGun(gripHand, cfg.handNear);
+    if (!shieldPose) handOnGun(supportHand, cfg.handFar);
+
+    // palma do escudo na frente, com o brilho azul
+    // saindo dela em direção à parede
+    if (shieldPose) {
+      const pulse = 0.75 + 0.25 * Math.sin(this.time * 6 + p.slot * 2);
+      ctx.save();
+      ctx.translate(shieldHand.x, shieldHand.y);
+      ctx.rotate(shieldRel);
+      ctx.strokeStyle = `rgba(125,211,252,${0.55 * pulse})`;
+      ctx.lineWidth = 2.1;
+      for (const spread of [-0.42, -0.14, 0.14, 0.42]) {
+        ctx.beginPath();
+        ctx.moveTo(3.5, spread * 6);
+        ctx.lineTo(11 + pulse * 3, spread * 13);
+        ctx.stroke();
+      }
+      ell(-0.6, 0, 3.4, 3.1, cfg.handFar, 0, 1.4);
+      ctx.fillStyle = `rgba(56,189,248,${0.85 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(0.4, 0, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f0f9ff";
+      ctx.beginPath();
+      ctx.arc(0.4, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // clarão do tiro na ponta do cano
+    if (flash > 0) {
+      ctx.save();
+      ctx.globalAlpha = flash;
+      ctx.fillStyle = "#fde68a";
+      ctx.beginPath();
+      ctx.ellipse(gunX + 41 * weaponScale, gunY, 9, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+    // piscada vermelha de quando o tiro pega
+    if (p.flash > 0) {
+      ctx.globalAlpha = Math.min(0.5, p.flash * 2.6);
+      ell(0, 0, spec.rx + 7, spec.ry + 7, "#ef4444", 0, 0);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
   // Cão Brian, Bebê Stive e Soldado Humano VISTOS DE CIMA
   // (b20270101-29): o dono mandou a referência correndo pra
   // cima e reforçou que ainda não estava olhando por cima.
@@ -10848,7 +11852,9 @@ export class Game {
     const ctx = this.ctx;
     const bebe = p.character === "bebe-stive";
     const human = p.character === "soldado-humano";
-    const dog = !bebe && !human;
+    const dog = p.character === "cao-brian";
+    const coragem = p.character === "coragem";
+    const cfg = SPRITE_GEOMETRY[p.character];
     const ink = "#20242b";
     // X1 Local (b20270101-31, dono: "nenhum dos dois está
     // na visão de cima"): o vermelho joga da ponta de cima,
@@ -10920,6 +11926,15 @@ export class Game {
     const gunAngleF = facing > 0 ? gunAngle : Math.PI - gunAngle;
     const headBob = Math.abs(Math.cos(phase)) * 1.4 * blend;
 
+    // POR CIMA DA CABEÇA (b20270101-49): os 9 personagens
+    // no desenho novo das prévias aprovadas. O sprite
+    // frente/lado/costas continua inteiro logo abaixo —
+    // desligar TOP_HEAD_VIEW volta exatamente como tava
+    if (cfg && TOP_HEAD_VIEW) {
+      this.drawTopHead(p, bob, blend, master, diamond, aimLocal, flipFrame);
+      return;
+    }
+
     // Bebê Stive e Cão Brian = sprite do desenho aprovado
     // de cada um (b20270101-31), SEM os bracinhos
     // pendurados pra baixo do desenho (b20270101-35, dono
@@ -10940,12 +11955,12 @@ export class Game {
     // coice. Com o escudo ligado, a mão de apoio sai do
     // guarda-mão e vai pra frente fazendo a parede, e a
     // arma continua agarrada na outra mão.
-    if (bebe || dog) {
-      const spriteImg = (bebe ? bebeSprites : caoSprites)[view];
-      const parts = spriteParts(p.character, view, spriteImg);
+    if (cfg) {
+      const spriteImg = CHARACTER_SPRITES[p.character]?.[view];
+      const parts = spriteImg ? spriteParts(p.character, view, spriteImg) : null;
       if (parts) {
         const sprite = parts.body;
-        const spriteH = bebe ? 60 : 62;
+        const spriteH = cfg.h;
         const spriteW = (spriteH * sprite.width) / sprite.height;
         type Pt = { x: number; y: number };
         const sGun = aimLocal;
@@ -10958,8 +11973,8 @@ export class Game {
         // dela pro ombro de quem mira quando aponta pra
         // cima/baixo (cano passando do lado da cabeça, sem
         // atravessar o rosto nem ficar longe do corpo)
-        const chest: Pt = dog ? { x: 0, y: -2 } : { x: 0, y: 4 };
-        const weaponScale = bebe ? 0.88 : 0.9;
+        const chest: Pt = { x: 0, y: cfg.chestY };
+        const weaponScale = cfg.weaponScale;
         // DE COSTAS (b20270101-37, dono vendo a prévia da
         // -36: "só aqui que tá bugado", e o Cão igual): a
         // arma sai do meio das costas/cabeça e vai pro
@@ -10984,7 +11999,7 @@ export class Game {
           : 0;
         const leftBoost = 1 + 0.5 * leftAim;
         const axisOff =
-          (backView ? (bebe ? 20 : 14.5) : bebe ? 7 : 5.5) * leftBoost;
+          (backView ? cfg.axisBack : cfg.axisFront) * leftBoost;
         const stockPull = backView ? 2.5 : 7;
         const stock: Pt = {
           x:
@@ -11020,7 +12035,7 @@ export class Game {
         // tá na frente dele), sem ficar pintada na nuca
         const shieldHand: Pt = backView
           ? {
-              x: (side.x >= 0 ? 1 : -1) * (bebe ? 25 : 19.5),
+              x: (side.x >= 0 ? 1 : -1) * cfg.shieldX,
               y: chest.y - 13,
             }
           : {
@@ -11031,8 +12046,8 @@ export class Game {
         // ombros no tronco: de frente/costas um de cada
         // lado (o do cabo é o do lado da arma); de lado o
         // do cabo atrás e o de apoio na frente do peito
-        const shoulderY = dog ? -7 : 4;
-        const shoulderX = dog ? 12 : 13;
+        const shoulderY = cfg.shoulderY;
+        const shoulderX = cfg.shoulderX;
         const gripSide = side.x >= 0 ? 1 : -1;
         const gripShoulder: Pt = sideView
           ? { x: -facing * 6, y: shoulderY }
@@ -11100,12 +12115,12 @@ export class Game {
         // cores: braço de apoio um tom mais escuro (é o de
         // trás), manga amarela e antebraço de pele no
         // Bebê, patinha branca no Cão
-        const sleeveNear = dog ? "#ffffff" : "#f7c948";
-        const sleeveFar = dog ? "#dbe4f0" : "#e0aa2e";
-        const foreNear = dog ? "#ffffff" : "#f7cfa5";
-        const foreFar = dog ? "#dbe4f0" : "#e8b98a";
-        const handColor = dog ? "#ffffff" : "#f7cfa5";
-        const handFar = dog ? "#e8eef7" : "#eab98d";
+        const sleeveNear = cfg.sleeveNear;
+        const sleeveFar = cfg.sleeveFar;
+        const foreNear = cfg.foreNear;
+        const foreFar = cfg.foreFar;
+        const handColor = cfg.handNear;
+        const handFar = cfg.handFar;
 
         ctx.save();
         ctx.translate(
@@ -11119,6 +12134,11 @@ export class Game {
           clamp(vxLocal / 440, -1, 1) * 0.07 * blend +
             Math.sin(phase) * 0.04 * blend,
         );
+        // corpo, perninhas, braços e arma crescem juntos
+        // na mesma proporção (b20270101-44: sprite maior
+        // pra aparecer de verdade na arena — ver
+        // SPRITE_MATCH_SCALE)
+        ctx.scale(SPRITE_MATCH_SCALE, SPRITE_MATCH_SCALE);
 
         // braço inteiro dobrado: braço de cima do ombro
         // até o cotovelo (manga), antebraço do cotovelo
@@ -11149,12 +12169,19 @@ export class Game {
           // bracinho fininho, proporcional ao corpinho
           // (b20270101-36, dono: "só os braços que está
           // muito grande, tá estranho")
-          armSeg(shoulder, elbow, sleeve, 4.1);
-          armSeg(elbow, handPt, fore, 3.4);
+          armSeg(shoulder, elbow, sleeve, cfg.armNear);
+          armSeg(elbow, handPt, fore, cfg.armFar);
         };
 
         const drawSprite = () => {
           ctx.save();
+          // contorno escuro atrás do corpo (b20270101-44):
+          // personagem clarinho (Alien/Cão de costas) sumia
+          // no chão claro da arena; a sombra projetada do
+          // próprio desenho separa ele do piso em qualquer
+          // arena, sem mudar a arte aprovada
+          ctx.shadowColor = "rgba(2,6,23,.7)";
+          ctx.shadowBlur = 5;
           // sprite de lado olha pra esquerda: espelha quando
           // ele corre/mira pra direita
           if (sideView && facing > 0) ctx.scale(-1, 1);
@@ -11178,6 +12205,7 @@ export class Game {
             26 - spriteH + (SPRITE_LEG_CUT_Y / 100) * spriteH;
           type LegPose = {
             img: HTMLCanvasElement;
+            region: SpriteLegRegion;
             px: number;
             dx: number;
             dy: number;
@@ -11199,6 +12227,7 @@ export class Game {
           ) => {
             poses.push({
               img,
+              region,
               px: -spriteW / 2 + (region.px / 100) * spriteW,
               dx,
               dy,
@@ -11275,13 +12304,16 @@ export class Game {
             ctx.translate(pose.px + pose.dx, cutY + pose.dy);
             ctx.rotate(pose.rot);
             ctx.scale(pose.scale, pose.scale);
-            ctx.drawImage(
-              pose.img,
-              -spriteW / 2 - pose.px,
-              26 - spriteH - cutY,
-              spriteW,
-              spriteH,
-            );
+            // perninha recortada (b20270101-41): desenha só
+            // o recorte dela, no lugar exato que ela ocupava
+            // no sprite inteiro
+            const cropX =
+              -spriteW / 2 + (pose.region.x0 / 100) * spriteW - pose.px;
+            const cropY =
+              26 - spriteH + (SPRITE_LEG_TOP_Y / 100) * spriteH - cutY;
+            const cropW = ((pose.region.x1 - pose.region.x0) / 100) * spriteW;
+            const cropH = ((100 - SPRITE_LEG_TOP_Y) / 100) * spriteH;
+            ctx.drawImage(pose.img, cropX, cropY, cropW, cropH);
             ctx.restore();
           }
           ctx.globalAlpha = 1;
@@ -11300,8 +12332,8 @@ export class Game {
               const footY = 26 - lift * 6.4 - 1.4;
               ctx.save();
               ctx.globalAlpha = Math.min(1, lift * 1.4);
-              ctx.fillStyle = dog ? "rgba(244,114,182,.55)" : "#eef4fd";
-              ctx.strokeStyle = dog ? "rgba(190,24,93,.5)" : "#7db3e8";
+              ctx.fillStyle = cfg.sole;
+              ctx.strokeStyle = cfg.soleEdge;
               ctx.lineWidth = 1;
               ctx.beginPath();
               ctx.ellipse(
@@ -11343,7 +12375,7 @@ export class Game {
           if (gunDir.x < 0) ctx.scale(1, -1);
           ctx.scale(weaponScale, weaponScale);
           ctx.shadowColor = "rgba(226,232,240,.85)";
-          ctx.shadowBlur = 3;
+          ctx.shadowBlur = this.shadowBlurFor(3);
           // coice já aplicado na origem (weaponX/weaponY),
           // pra arma e mãos recuarem juntas sem descolar
           this.drawWeapon(
@@ -11352,7 +12384,7 @@ export class Game {
             diamond,
             master ? "#facc15" : "#38bdf8",
             0,
-            true,
+            this.perfTier < 2,
           );
           ctx.restore();
         };
@@ -11502,8 +12534,16 @@ export class Game {
         Math.sin(phase) * 0.035 * blend,
     );
     // Bebê menor que os outros dois, como o dono pediu
-    // (a cabeça oval enorme dele compensa no desenho)
-    const K = bebe ? 0.88 : human ? 0.9 : 0.92;
+    // (a cabeça oval enorme dele compensa no desenho);
+    // b20270101-41: todos ~20% menores na partida, igual
+    // ao sprite
+    // desenho reserva no MESMO tamanho do sprite maior
+    // (b20270101-44): enquanto o sprite carrega/decodifica
+    // o personagem já aparece grande, e não pula de
+    // tamanho quando o desenho assume
+    const K = cfg
+      ? SPRITE_MATCH_SCALE
+      : (human ? 0.9 : 0.92) * CHARACTER_MATCH_SCALE;
     // câmera de cima de verdade (b20270101-31): o corpo
     // encurta no eixo vertical e abre um tiquinho no
     // horizontal — topo da cabeça predominando, tronco e
@@ -11610,10 +12650,10 @@ export class Game {
     // humano: manga comprida do moletom preto até o pulso
     // (um tom acima do tronco pra separar do corpo); a mão
     // continua pele — `forearm` é a cor da mão dele
-    const sleeve = dog ? "#ffffff" : bebe ? "#f7c948" : "#262a34";
-    const sleeveFar = dog ? "#dbe4f0" : bebe ? "#e0aa2e" : "#1b1e26";
-    const forearm = dog ? "#ffffff" : bebe ? "#f7cfa5" : "#e0a878";
-    const forearmFar = dog ? "#dbe4f0" : bebe ? "#e8b98a" : "#1b1e26";
+    const sleeve = cfg ? cfg.sleeveNear : "#262a34";
+    const sleeveFar = cfg ? cfg.sleeveFar : "#1b1e26";
+    const forearm = cfg ? cfg.foreNear : "#e0a878";
+    const forearmFar = cfg ? cfg.foreFar : "#1b1e26";
 
     // Pose da arma colada no peito (b20270101-35), igual
     // à do sprite do Bebê/Cão: os dois braços dobrados
@@ -11632,17 +12672,13 @@ export class Game {
       x: sideF.x * (gdF.x < 0 ? -1 : 1),
       y: sideF.y * (gdF.x < 0 ? -1 : 1),
     };
-    const chestF: Pt = dog
-      ? { x: 0, y: -2 }
-      : bebe
-        ? { x: 0, y: 4 }
-        : { x: 0, y: 0 };
-    const weaponScaleF = dog ? 0.9 : bebe ? 0.88 : 0.85;
+    const chestF: Pt = cfg ? { x: 0, y: cfg.chestY } : { x: 0, y: 0 };
+    const weaponScaleF = cfg ? cfg.weaponScale : 0.85;
     // de costas, Bebê/Cão com a arma no ombro igual ao
     // sprite (b20270101-37); o Soldado Humano não muda
     const backPoseF = backView && !human;
     const axisOffF =
-      (backPoseF ? (bebe ? 20 : 14.5) : dog ? 5.5 : bebe ? 7 : 6) *
+      (backPoseF ? (cfg ? cfg.axisBack : 14.5) : cfg ? cfg.axisFront : 6) *
       (backPoseF
         ? 1 + 0.5 * Math.min(1, Math.max(0, -gdF.x / 0.6))
         : 1);
@@ -11665,14 +12701,14 @@ export class Game {
     const shieldLocalF =
       facing > 0 ? shieldLocal : Math.PI - shieldLocal;
     const shieldHandF: Pt = backPoseF
-      ? { x: (sideF.x >= 0 ? 1 : -1) * (bebe ? 25 : 19.5), y: chestF.y - 13 }
+      ? { x: (sideF.x >= 0 ? 1 : -1) * (cfg ? cfg.shieldX : 19.5), y: chestF.y - 13 }
       : {
           x: Math.cos(shieldLocalF) * 20 - sideF.x * 4,
           y: chestF.y + 3 + Math.sin(shieldLocalF) * 18 - sideF.y * 4,
         };
     const supportTargetF = shieldPose ? shieldHandF : supportHandF;
-    const shoulderYF = dog ? -7 : bebe ? 4 : -2;
-    const shoulderXF = dog ? 12 : 13;
+    const shoulderYF = cfg ? cfg.shoulderY : -2;
+    const shoulderXF = cfg ? cfg.shoulderX : 13;
     const gripSideF = sideF.x >= 0 ? 1 : -1;
     const gripShoulderF: Pt = sideView
       ? { x: -6, y: shoulderYF }
@@ -11800,17 +12836,33 @@ export class Game {
           ? side < 0
             ? "#dde5ef"
             : "#ffffff"
-          : bebe
+          : coragem
             ? side < 0
-              ? "#1d4fa3"
-              : "#2563c9"
-            : side < 0
-              ? "#101216"
-              : "#1a1d24",
+              ? "#d67fc2"
+              : "#e79ad7"
+              : bebe
+                ? side < 0
+                  ? "#1d4fa3"
+                  : "#2563c9"
+                : side < 0
+                  ? "#101216"
+                  : "#1a1d24",
         // calça azul larga do Bebê: perna mais grossa
         dog ? 6.4 : bebe ? 9.5 : 7.4,
       );
-      if (dog) {
+      if (coragem) {
+        // pezinho rosa do Coragem (b20270101-47): nada de
+        // tênis branco solto embaixo da bola rosa
+        blob(footX, footY, 5.4, 6.6, "#e79ad7", side * 0.08);
+        ctx.strokeStyle = "rgba(26,26,26,.45)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(footX - 2.2, footY + 3.8);
+        ctx.lineTo(footX - 2.2, footY + 5.6);
+        ctx.moveTo(footX + 2, footY + 3.8);
+        ctx.lineTo(footX + 2, footY + 5.6);
+        ctx.stroke();
+      } else if (dog) {
         // patinha alongada pra baixo; levantada mostra a
         // solinha com a almofadinha rosa
         blob(footX, footY, 5.2, 7.4, "#ffffff", side * 0.1);
@@ -11989,6 +13041,29 @@ export class Game {
       this.roundRect(-13.5, 14.5, 27, 7.5, 3);
       ctx.fill();
       ctx.stroke();
+    } else if (coragem) {
+      // tronco reserva do Coragem (b20270101-47): barriga
+      // rosa com as linhazinhas e a mancha preta do lado,
+      // igual ao desenho — nunca um retângulo rosa liso
+      torso("#e79ad7");
+      ctx.fillStyle = "#14161c";
+      ctx.beginPath();
+      ctx.ellipse(sideView ? -11 : 13.5, 4, 4.6, 7.5, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      if (!backView) {
+        ctx.strokeStyle = "rgba(26,26,26,.55)";
+        ctx.lineWidth = 1.6;
+        for (const ly of [6, 12]) {
+          ctx.beginPath();
+          ctx.moveTo(-9, ly);
+          ctx.quadraticCurveTo(0, ly + 3, 9, ly);
+          ctx.stroke();
+        }
+      }
+    } else if (cfg) {
+      // desenho reserva dos personagens novos enquanto o
+      // sprite carrega: tronco nas cores deles
+      torso(cfg.body);
     } else {
       // moletom preto com capuz da referência (sem logo):
       // tronco preto, capuz atrás do pescoço, cordões e
@@ -12335,6 +13410,129 @@ export class Game {
         }
         ctx.stroke();
       }
+    } else if (coragem) {
+      // cabeça reserva do Coragem (b20270101-47, print do
+      // dono: bola rosa com dois olhinhos): orelhas, olhos
+      // GRANDÕES, nariz marrom grandão e sorriso de dentes
+      // igual ao desenho, nas três vistas — enquanto o
+      // sprite não assume, já é o Coragem, não uma bola
+      if (sideView) {
+        blob(-13, -36, 8, 4.6, "#3a2317", -0.5);
+        blob(0, -24, 17, 15.5, "#e79ad7");
+        ctx.fillStyle = "#14161c";
+        ctx.beginPath();
+        ctx.ellipse(-11, -27, 5.4, 7, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        // focinho comprido com o nariz marrom na ponta
+        blob(14, -19, 10, 6.4, "#e79ad7");
+        ctx.fillStyle = "#3a2317";
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(22, -20.5, 6.4, 5, -0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // olhão branco com pupila grande
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.ellipse(3, -27, 6.4, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = ink;
+        ctx.beginPath();
+        ctx.ellipse(4.6, -26, 3, 4.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(3.6, -28.6, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+        // sorriso de dentes
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.moveTo(6, -13.5);
+        ctx.quadraticCurveTo(13, -11, 17, -14.5);
+        ctx.quadraticCurveTo(13, -8.5, 7.5, -10.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // orelhas caídas dos lados (uma marrom, outra rosa)
+        blob(-17, -33, 8.5, 4.4, "#e79ad7", 0.55);
+        blob(17.5, -34, 8.5, 4.6, "#3a2317", -0.55);
+        blob(0, -24, 18, 16, "#e79ad7");
+        if (backView) {
+          // nuca rosa com as manchas pretas, sem rosto
+          ctx.fillStyle = "#14161c";
+          ctx.beginPath();
+          ctx.ellipse(9, -29, 5.6, 7.4, 0.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(13, -14, 4, 5.4, 0.1, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // olhos grandões juntinhos no topo da cabeça
+          for (const ex of [-6.4, 6.4]) {
+            ctx.fillStyle = "#ffffff";
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 1.9;
+            ctx.beginPath();
+            ctx.ellipse(ex, -29, 6.2, 8.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = ink;
+            ctx.beginPath();
+            ctx.ellipse(ex + 0.8, -27.6, 3, 4.6, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(ex - 0.4, -30.4, 1.25, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // nariz marrom grandão de um lado do focinho
+          ctx.fillStyle = "#3a2317";
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(-11.5, -17.5, 7.6, 5.2, -0.06, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // sorriso largo de dentes do outro lado
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.moveTo(1, -16.5);
+          ctx.quadraticCurveTo(9, -19.5, 14.5, -17);
+          ctx.quadraticCurveTo(12, -10, 4.5, -10.8);
+          ctx.quadraticCurveTo(1.5, -13, 1, -16.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          for (const tx of [5.5, 9.5]) {
+            ctx.moveTo(tx, -17.6);
+            ctx.lineTo(tx - 0.6, -11.6);
+          }
+          ctx.stroke();
+        }
+      }
+    } else if (cfg) {
+      // cabeça reserva dos personagens novos enquanto o
+      // sprite carrega, nas cores deles
+      blob(0, -24, 17, 15, cfg.head);
+      if (!backView && !sideView) {
+        for (const ex of [-6, 6]) {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.ellipse(ex, -25, 3.4, 4.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = ink;
+          ctx.beginPath();
+          ctx.arc(ex, -24.4, 1.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     } else {
       // Soldado Humano da referência: cabelo preto
       // CACHEADO bem volumoso cobrindo o topo e as
@@ -12485,14 +13683,14 @@ export class Game {
     if (gdF.x < 0) ctx.scale(1, -1);
     ctx.scale(weaponScaleF, weaponScaleF);
     ctx.shadowColor = "rgba(226,232,240,.85)";
-    ctx.shadowBlur = 3;
+    ctx.shadowBlur = this.shadowBlurFor(3);
     this.drawWeapon(
       p,
       master,
       diamond,
       master ? "#facc15" : "#38bdf8",
       0,
-      true,
+      this.perfTier < 2,
     );
     ctx.restore();
     if (dog) {
@@ -13736,7 +14934,7 @@ export class Game {
     }
     const float = Math.min(8, age * 7);
     const bx = p.x + wiggleX;
-    const by = p.y + this.up() * (p.r + 52 + float) + wiggleY * -this.up();
+    const by = p.y + this.up() * (p.r + 44 + float) + wiggleY * -this.up();
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(bx, by);
@@ -13809,35 +15007,41 @@ export class Game {
   private drawHealthBar(p: Player) {
     const ctx = this.ctx;
     const master = p.reward === 2;
+    // b20270101-41: barrinha acompanha o personagem ~20%
+    // menor (um pouco menos que 20% pra vida continuar
+    // fácil de ler no celular)
     const bw =
       p.character === "bebe-stive"
         ? this.opts.mode === "local"
-          ? 42
-          : 38
-        : p.character === "cao-brian" || p.character === "soldado-humano"
+          ? 50
+          : 46
+        : isSpriteCharacter(p.character)
           ? this.opts.mode === "local"
-            ? 46
-            : 42
-          : this.opts.mode === "local"
-            ? 62
-            : 56;
+            ? 56
+            : 52
+          : p.character === "soldado-humano"
+            ? this.opts.mode === "local"
+              ? 42
+              : 38
+            : this.opts.mode === "local"
+              ? 62
+              : 56;
     const bx = p.x - bw / 2;
     // b20270101-25: os dois agora são vistos de cima, com
     // o corpo encurtado — a barra desce junto, coladinha
     // acima do topo da cabeça, sem flutuar longe. Na -26
     // o Bebê ficou 20% menor e a barra dele desceu e
     // encurtou junto; a do Cão não mudou
+    // sprite maior (b20270101-44): a barra sobe junto com
+    // o topo da cabeça, coladinha acima dela sem cobrir o
+    // rosto — Bebê um pouco menos (cabeça mais baixa)
     const uprightLift =
       p.character === "bebe-stive"
-        ? // cabeça oval enorme (b20270101-31): a barra sobe
-          // pra não cobrir o topo dela nem os fiozinhos
-          19
+        ? 34
         : p.character === "soldado-humano"
-          ? // cabelo cacheado volumoso (b20270101-30): a
-            // barra sobe um pouco pra não cobrir o topo
-            20
-          : p.character === "cao-brian"
-            ? 16
+          ? 20
+          : isSpriteCharacter(p.character)
+            ? 42
             : 34;
     // vermelho do X1 Local girado 180°: a cabeça dele fica
     // pro centro da tela, então a barra vai do lado da
@@ -14070,27 +15274,40 @@ export class Game {
     for (const side of sides) {
       const nx = cx + side.dir * nameOff;
       const badgeW = side.verified ? 17 : 0;
-      let nameSize = barW < 200 ? 12 : 13;
-      ctx.font = `900 ${nameSize}px system-ui`;
-      const labelW = ctx.measureText(side.label).width;
-      if (labelW + badgeW > maxNameW) {
-        nameSize = Math.max(
-          11,
-          (nameSize * Math.max(36, maxNameW - badgeW)) / labelW,
-        );
+      const cacheKey = `${side.label}|${Math.round(barW)}|${badgeW}`;
+      let cachedLabel = this.hudLabelCache.get(cacheKey);
+      if (!cachedLabel) {
+        let nameSize = barW < 200 ? 12 : 13;
         ctx.font = `900 ${nameSize}px system-ui`;
-      }
-      let shownLabel = side.label;
-      if (ctx.measureText(shownLabel).width + badgeW > maxNameW) {
-        while (
-          shownLabel.length > 3 &&
-          ctx.measureText(`${shownLabel}…`).width + badgeW > maxNameW
-        ) {
-          shownLabel = shownLabel.slice(0, -1);
+        const labelW = ctx.measureText(side.label).width;
+        if (labelW + badgeW > maxNameW) {
+          nameSize = Math.max(
+            11,
+            (nameSize * Math.max(36, maxNameW - badgeW)) / labelW,
+          );
+          ctx.font = `900 ${nameSize}px system-ui`;
         }
-        shownLabel = `${shownLabel}…`;
+        let shownLabel = side.label;
+        if (ctx.measureText(shownLabel).width + badgeW > maxNameW) {
+          while (
+            shownLabel.length > 3 &&
+            ctx.measureText(`${shownLabel}…`).width + badgeW > maxNameW
+          ) {
+            shownLabel = shownLabel.slice(0, -1);
+          }
+          shownLabel = `${shownLabel}…`;
+        }
+        cachedLabel = {
+          shown: shownLabel,
+          size: nameSize,
+          width: ctx.measureText(shownLabel).width,
+        };
+        if (this.hudLabelCache.size > 24) this.hudLabelCache.clear();
+        this.hudLabelCache.set(cacheKey, cachedLabel);
       }
-      const shownW = ctx.measureText(shownLabel).width;
+      ctx.font = `900 ${cachedLabel.size}px system-ui`;
+      const shownLabel = cachedLabel.shown;
+      const shownW = cachedLabel.width;
       ctx.fillStyle = side.p.color;
       // verificado primeiro, depois o nome, centralizados juntos
       // no lado dele
@@ -14156,15 +15373,21 @@ export class Game {
   // texto do botão virado pra quem joga da ponta de cima ler certo
   private controlText(text: string, x: number, y: number, flip: boolean) {
     const ctx = this.ctx;
+    // contorno escuro em vez de sombra borrada
+    // (b20270101-41): shadowBlur em 5 rótulos a cada
+    // quadro (10 no X1 Local) pesava no celular fraco;
+    // o contorno lê igual ou melhor e custa quase nada
     ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,.85)";
-    ctx.shadowBlur = this.shadowBlurFor(4);
-    ctx.shadowOffsetY = 1;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(2,6,23,.85)";
+    ctx.lineWidth = 3;
     if (!flip) {
+      ctx.strokeText(text, x, y);
       ctx.fillText(text, x, y);
     } else {
       ctx.translate(x, y);
       ctx.rotate(Math.PI);
+      ctx.strokeText(text, 0, 0);
       ctx.fillText(text, 0, 0);
     }
     ctx.restore();
@@ -15631,6 +16854,7 @@ export class Game {
         this.bgCanvas.height / this.dpr,
       );
       ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
     }
     ctx.save();
     if (this.shake > 0) ctx.translate(shakeX, shakeY);
@@ -15664,8 +16888,8 @@ export class Game {
       for (const p of this.players) {
         if (p.dead || p.muzzle <= 0.03) continue;
         if (p === this.opp && !this.oppSeenOrBot()) continue;
-        const gx = p.x + Math.cos(p.aim) * 45;
-        const gy = p.y + Math.sin(p.aim) * 45;
+        const gx = p.x + Math.cos(p.aim) * 39;
+        const gy = p.y + Math.sin(p.aim) * 39;
         const strength = Math.min(1, p.muzzle / 0.09);
         const r = (p.weapon === "escopeta" ? 150 : 105) * (0.7 + strength * 0.3) * (this.perfTier >= 1 ? 0.7 : 1);
         const rgb = p.reward === 2 ? "250,204,21" : p.reward === 1 ? "56,189,248" : "251,191,36";
@@ -15739,15 +16963,13 @@ export class Game {
       for (const p of this.players) {
         if (p.dead) continue;
         if (p === this.opp && !this.oppSeenOrBot()) continue;
-        const lx = p.x - L.dx * 13;
-        const ly = p.y - L.dy * 13;
-        const grad = ctx.createRadialGradient(lx, ly, 2, lx, ly, 34);
-        grad.addColorStop(0, `rgba(${L.tint},.20)`);
-        grad.addColorStop(1, `rgba(${L.tint},0)`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(lx, ly, 34, 0, Math.PI * 2);
-        ctx.fill();
+        const lx = p.x - L.dx * 11;
+        const ly = p.y - L.dy * 11;
+        // sprite de brilho em cache (b20270101-41) em vez
+        // de degradê radial novo por jogador a cada quadro
+        ctx.globalAlpha = 0.6;
+        ctx.drawImage(this.glowSprite(L.tint), lx - 28, ly - 28, 56, 56);
+        ctx.globalAlpha = 1;
       }
       ctx.restore();
       // lado oposto à luz escurece um tiquinho (sombreamento)
@@ -15756,14 +16978,14 @@ export class Game {
       for (const p of this.players) {
         if (p.dead) continue;
         if (p === this.opp && !this.oppSeenOrBot()) continue;
-        const sx2 = p.x + L.dx * 15;
-        const sy2 = p.y + L.dy * 15;
-        const grad = ctx.createRadialGradient(sx2, sy2, 2, sx2, sy2, 32);
+        const sx2 = p.x + L.dx * 12;
+        const sy2 = p.y + L.dy * 12;
+        const grad = ctx.createRadialGradient(sx2, sy2, 2, sx2, sy2, 26);
         grad.addColorStop(0, "rgba(120,120,140,.55)");
         grad.addColorStop(1, "rgba(255,255,255,0)");
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(sx2, sy2, 32, 0, Math.PI * 2);
+        ctx.arc(sx2, sy2, 26, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -15852,7 +17074,7 @@ export class Game {
       for (const p of this.players) {
         if (p === this.me || p.dead || !p.name) continue;
         ctx.fillStyle = p.color;
-        this.worldText(p.name, p.x, p.y - 46, "rgba(2,6,23,.85)");
+        this.worldText(p.name, p.x, p.y - 40, "rgba(2,6,23,.85)");
       }
     }
     // bolhinhas de emoji por cima de tudo (partida online:
