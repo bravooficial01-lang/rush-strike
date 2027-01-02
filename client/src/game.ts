@@ -292,7 +292,15 @@ const SPRITE_ARM_MASKS: Record<string, ArmMask[]> = {
 // físicos a cada quadro, o que borrava/tremia nas bordas
 // e pesava na memória do celular; reduzido uma vez só, em
 // degraus, ele desenha nítido e leve em todo quadro.
-const CHARACTER_MATCH_SCALE = 0.8;
+// b20270101-52 (dono: "Os personagens ta grande deixa
+// menor"): todos os personagens ~23% menores na partida
+// de novo — desenho, braços, arma, sombra, anel e
+// barrinha de vida encolhem juntos; área de acerto,
+// dano, velocidade e escudo não mudam
+// b20270101-53 (dono viu a prévia da -52 e pediu de novo:
+// "Deixa meno"): mais ~20% menores na partida, do mesmo
+// jeito — tudo encolhe junto e a jogabilidade não muda
+const CHARACTER_MATCH_SCALE = 0.5;
 // Personagem de sprite BEM maior na partida
 // (b20270101-44, dono com print: "tá bugado não tá
 // aparecendo o personagem"): o desenho recortado é alto e
@@ -303,7 +311,14 @@ const CHARACTER_MATCH_SCALE = 0.8;
 // largura ~60% maiores), braços/arma/perninhas encolhem
 // e crescem junto na mesma proporção, e a área de acerto
 // continua a mesma de sempre.
-const SPRITE_MATCH_SCALE = 1.3;
+// b20270101-52: de 1.3 pra 1.0 — o dono achou os
+// personagens grandes demais na partida
+// b20270101-53: de 1.0 pra 0.8 — o dono viu a prévia da
+// -52 e pediu menor de novo ("Deixa meno"). O desenho
+// reserva, a sombra e o anel encolhem junto pela mesma
+// escala, então o corpo continua inteiro e reconhecível,
+// só ocupando menos da arena
+const SPRITE_MATCH_SCALE = 0.8;
 // Vista POR CIMA DA CABEÇA na partida (b20270101-49, dono
 // aprovou as prévias do Coragem e do Cão Brian assim e
 // pediu "faz assim em todos se eu não gosta deixa como
@@ -10248,7 +10263,9 @@ export class Game {
     // ficava pequena e deslocada dos pezinhos
     const bodyK =
       (this.opts.mode === "local" ? 1.42 : 1.24) *
-      (isSpriteCharacter(p.character) ? 1.05 : CHARACTER_MATCH_SCALE);
+      (isSpriteCharacter(p.character)
+        ? SPRITE_MATCH_SCALE * 0.81
+        : CHARACTER_MATCH_SCALE);
     // prêmio de patente: Mestre = personagem bem dourado e
     // brilhando forte, com halo dourado, coroa e arma dourada;
     // Diamante = soldado normal, arma azul brilhante
@@ -15010,22 +15027,25 @@ export class Game {
     // b20270101-41: barrinha acompanha o personagem ~20%
     // menor (um pouco menos que 20% pra vida continuar
     // fácil de ler no celular)
+    // b20270101-53: barrinha ~15% mais curta junto com o
+    // personagem menor (não os 20% inteiros, pra vida
+    // continuar fácil de ler no celular)
     const bw =
       p.character === "bebe-stive"
         ? this.opts.mode === "local"
-          ? 50
-          : 46
+          ? 44
+          : 40
         : isSpriteCharacter(p.character)
           ? this.opts.mode === "local"
-            ? 56
-            : 52
+            ? 48
+            : 45
           : p.character === "soldado-humano"
             ? this.opts.mode === "local"
-              ? 42
-              : 38
+              ? 37
+              : 34
             : this.opts.mode === "local"
-              ? 62
-              : 56;
+              ? 53
+              : 48;
     const bx = p.x - bw / 2;
     // b20270101-25: os dois agora são vistos de cima, com
     // o corpo encurtado — a barra desce junto, coladinha
@@ -15035,14 +15055,18 @@ export class Game {
     // sprite maior (b20270101-44): a barra sobe junto com
     // o topo da cabeça, coladinha acima dela sem cobrir o
     // rosto — Bebê um pouco menos (cabeça mais baixa)
+    // b20270101-52: personagem menor, a barra desce junto
+    // pra continuar coladinha acima da cabeça
+    // b20270101-53: desce mais um pouco, acompanhando os
+    // ~20% a menos do desenho
     const uprightLift =
       p.character === "bebe-stive"
-        ? 34
+        ? 22
         : p.character === "soldado-humano"
-          ? 20
+          ? 17
           : isSpriteCharacter(p.character)
-            ? 42
-            : 34;
+            ? 27
+            : 22;
     // vermelho do X1 Local girado 180°: a cabeça dele fica
     // pro centro da tela, então a barra vai do lado da
     // cabeça (embaixo na tela), não em cima dos pezinhos

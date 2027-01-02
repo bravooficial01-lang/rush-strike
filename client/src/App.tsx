@@ -1451,7 +1451,20 @@ const GAME_VERSION = "v1.0";
 // ficaram, sem mexer em conta, patente, pontos nem XP.
 // Ficam 8 personagens. Prévia pra aprovação do dono antes
 // de publicar fora.
-const BUILD_MARKER = "b20270101-51";
+// b20270101-52 (dono: "Os personagens ta grande deixa
+// menor"): os 8 personagens ~23% menores na partida
+// (sprite de 1.3 pra 1.0), com sombra, anel e barrinha
+// de vida encolhendo junto. Área de acerto, dano,
+// velocidade, conta, patente, pontos e XP intactos.
+// Prévia pra aprovação do dono antes de publicar fora.
+// b20270101-53 (dono viu a prévia da -52 e pediu de novo:
+// "Deixa meno"): os 8 personagens mais ~20% menores na
+// partida (sprite de 1.0 pra 0.8), com sombra, anel e
+// barrinha de vida encolhendo junto. Só o desenho muda:
+// área de acerto, dano, velocidade, conta, patente,
+// pontos e XP intactos. Dono viu a prévia, disse
+// "Pronto" e mandou subir pro GitHub num commit só.
+const BUILD_MARKER = "b20270101-53";
 type Leaderboard = ApiResponse<typeof api, "getLeaderboard">;
 // ID do jogador + amigos: cartão público e listas vindas do
 // servidor (nome, patente, nível sem XP, selo, foto)

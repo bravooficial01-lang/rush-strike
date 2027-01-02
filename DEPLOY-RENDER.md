@@ -1197,3 +1197,28 @@ build do Render quebra por asset faltando. Nunca enviar
 `package.json`/`bun.lock`/`sdk/` daqui. Conferir SHA no repo,
 Manual Deploy do dono e só dizer que atualizou com /health,
 buildInfo e rodapé em b20270101-51.
+
+## b20270101-52 a b20270101-53 — personagens menores na partida (publicar)
+
+Dono testou a b20270101-51 (já publicada no GitHub) e achou
+os personagens grandes na partida: "Os personagens ta grande
+deixa menor" (b52, sprite de 1.3 pra 1.0, ~23% menores) e,
+vendo a prévia, "Deixa meno" de novo (b53, de 1.0 pra 0.8,
+mais ~20% menores). Sombra, anel e barrinha de vida encolhem
+junto; área de acerto, dano, velocidade e jogabilidade não
+mudam. Só o cliente muda (game.ts/App.tsx); no servidor só o
+marcador sobe pra alinhar. Dono viu a prévia da b53, disse
+"Pronto" e mandou: "Agora sobe pro GitHub num commit só".
+Marcador b20270101-53 nos três lugares (App.tsx, actions.ts
+e o `/health` do `server/src/index.ts` do repo). Sem migração
+nova (drizzle até 0051); conta/rank/XP/dano/músicas/gemido
+intactos; v1.0 visível igual.
+
+Publicar igual às anteriores: código inteiro num commit só
+(nunca `package.json`/`bun.lock`/`sdk/` da Muse; assets webp
+vão como módulos de texto `client/src/assets/*-data.ts` no
+repo, como na seção da b41-b51), conferir tamanho/SHA no repo
+arquivo a arquivo (inclusive `drizzle/` até a 0051), mandar o
+link pro dono permitir/acompanhar, Manual Deploy do dono no
+Render e só dizer que atualizou com `/health`, `buildInfo` e
+rodapé no celular em b20270101-53.

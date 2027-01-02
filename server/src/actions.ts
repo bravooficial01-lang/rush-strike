@@ -242,7 +242,15 @@ import {
 // na normalização — nunca desenha de novo. O id continua
 // nos enums só pra conta/celular antigo não quebrarem.
 // Conta, patente, pontos, XP e Neon intactos.
-const BUILD_MARKER = "b20270101-51";
+// b20270101-52 e -53 (dono: "Os personagens ta grande
+// deixa menor", depois "Deixa meno"): os 8 personagens
+// menores na partida em duas rodadas (sprite de 1.3 pra
+// 1.0 e depois pra 0.8, sombra/anel/barrinha junto), só
+// no cliente. Dono viu a prévia da -53, disse "Pronto" e
+// mandou subir pro GitHub num commit só — marcador
+// alinhado aqui pra health/buildInfo/rodapé provarem o
+// deploy. Conta, patente, pontos, XP e Neon intactos.
+const BUILD_MARKER = "b20270101-53";
 
 // Ação durável: mexe em conta, pontos, rank, XP, perfil, HUD
 // ou histórico. Com NEON_DATABASE_URL no servidor externo,
